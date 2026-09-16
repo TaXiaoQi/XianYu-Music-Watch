@@ -1,10 +1,25 @@
 
 {
   "app": {
-    "signingConfigs": [],
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "C:\\Users\\小奇\\.ohos\\config\\default_ohos_qFRiZBEIRmHA4sssAF4ofZAwJYiNUbh0ljLRmTkJP2g=.cer",
+          "keyAlias": "debugKey",
+          "keyPassword": "***",
+          "profile": "C:\\Users\\小奇\\.ohos\\config\\default_ohos_qFRiZBEIRmHA4sssAF4ofZAwJYiNUbh0ljLRmTkJP2g=.p7b",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "C:\\Users\\小奇\\.ohos\\config\\default_ohos_qFRiZBEIRmHA4sssAF4ofZAwJYiNUbh0ljLRmTkJP2g=.p12",
+          "storePassword": "***"
+        }
+      }
+    ],
     "products": [
       {
         "name": "default",
+        "signingConfig": "default",
         "compatibleSdkVersion": "5.1.0(18)",
         "runtimeOS": "HarmonyOS",
         "buildOption": {
