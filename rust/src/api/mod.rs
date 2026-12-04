@@ -2087,6 +2087,17 @@ pub fn quality_candidates(preferred: String, policy: String, declared_keys: Vec<
     xianyu_core::music::quality::quality_candidates(&preferred, p, &refs)
 }
 
+/// 生成 MusicFree 插件原生音质候选序列（对齐 Mobile
+/// `_pluginMusicFreeNativeCandidates`：无损档位后插入 `super`、声明键经
+/// 归一比对、declared 为空只取首个候选）。
+/// `policy` 为 "lower" / "higher" / "pause"（未知值按 lower 处理）。
+#[frb(sync)]
+pub fn mf_native_candidates(preferred: String, policy: String, declared_keys: Vec<String>) -> Vec<String> {
+    let p = xianyu_core::music::quality::QualityFallbackPolicy::parse(&policy);
+    let refs: Vec<&str> = declared_keys.iter().map(|s| s.as_str()).collect();
+    xianyu_core::music::quality::mf_native_candidates(&preferred, p, &refs)
+}
+
 /// Baka 插件 legacy 音质降级映射（mgg/128k→low 等），未知键返回 None。
 #[frb(sync)]
 pub fn baka_to_mf_quality(q: String) -> Option<String> {
@@ -2149,5 +2160,108 @@ pub fn compare_versions(a: String, b: String) -> i32 {
         std::cmp::Ordering::Greater => 1,
         std::cmp::Ordering::Less => -1,
         std::cmp::Ordering::Equal => 0,
+    }
+}
+
+// =========================================================================
+// 每日推荐算法 DSL 解析单点（XianYu-Music-Core music::recommend）
+// =========================================================================
+
+/// 解析每日推荐算法 DSL（Core `recommend::parse_dsl`，对齐 Watch
+/// `daily_recommend.dart fromJson` 语义：queries trim 滤空、weight>0 过滤、
+/// 空策略报错、top_artist_names 取 3）。
+/// 入参为服务端下发的算法 JSON 字符串；解析成功返回归一化结果 JSON 字符串
+/// （date/daily_seed/target_count/strategies/exclusions/top_artist_names），
+/// JSON 非法或策略过滤后为空返回 None（Dart 端回退本地解析）。
+#[frb(sync)]
+pub fn parse_recommend_dsl(json: String) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(&json).ok()?;
+    let parsed = xianyu_core::music::recommend::parse_dsl(&value).ok()?;
+    let payload = serde_json::json!({
+        "date": parsed.date,
+        "daily_seed": parsed.daily_seed,
+        "target_count": parsed.target_count,
+        "strategies": parsed
+            .strategies
+            .iter()
+            .map(|s| serde_json::json!({
+                "id": s.id,
+                "type": s.strategy_type,
+                "weight": s.weight,
+                "queries": s.queries,
+                "reason": s.reason,
+            }))
+            .collect::<Vec<_>>(),
+        "exclusions": parsed
+            .exclusions
+            .iter()
+            .map(|e| serde_json::json!({"title": e.title, "artist": e.artist}))
+            .collect::<Vec<_>>(),
+        "top_artist_names": parsed.top_artist_names,
+    });
+    serde_json::to_string(&payload).ok()
+}
+
+#[cfg(test)]
+mod recommend_quality_api_tests {
+    use super::*;
+
+    #[test]
+    fn mf_native_candidates_inserts_super_after_lossless() {
+        let got = mf_native_candidates(
+            "320k".into(),
+            "higher".into(),
+            vec!["320k".into(), "flac".into()],
+        );
+        // 320k → flac 为无损档位 → 紧随插入 super
+        assert_eq!(got, vec!["320k", "flac", "super"]);
+    }
+
+    #[test]
+    fn mf_native_candidates_filters_by_declared_normalized() {
+        let got = mf_native_candidates("320k".into(), "higher".into(), vec!["flac".into()]);
+        // flac 为无损档位 → 插入 super（归一 flac 命中声明表）；320k 未声明 → 被过滤
+        assert_eq!(got, vec!["flac", "super"]);
+    }
+
+    #[test]
+    fn mf_native_candidates_empty_declared_takes_first_only() {
+        let got = mf_native_candidates("192k".into(), "higher".into(), vec![]);
+        // declared 为空 → Dart `take(1)` 语义，只取首个候选（192k 原样透传）
+        assert_eq!(got, vec!["192k"]);
+    }
+
+    #[test]
+    fn parse_recommend_dsl_normalizes_and_fills_defaults() {
+        let json = r#"{"strategies":[{"id":"a","type":"fresh","weight":0.5,"queries":[" 晴天 ",""],"reason":"r"},
+            {"id":"b","type":"hot","weight":0,"queries":["x"],"reason":""}]}"#;
+        let out = parse_recommend_dsl(json.into()).expect("should parse");
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let strategies = v["strategies"].as_array().unwrap();
+        assert_eq!(strategies.len(), 1);
+        assert_eq!(strategies[0]["queries"][0], "晴天");
+        assert_eq!(v["target_count"], 30);
+        assert_eq!(v["daily_seed"], 0);
+        assert_eq!(v["top_artist_names"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn parse_recommend_dsl_top_artists_take_3() {
+        let json = r#"{"profile":{"top_artists":[{"name":"A"},{"name":""},{"name":"B"},{"name":"C"},{"name":"D"}]},"strategies":[{"type":"fresh","weight":1,"queries":["q"]}]}"#;
+        let out = parse_recommend_dsl(json.into()).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let names: Vec<&str> = v["top_artist_names"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap())
+            .collect();
+        assert_eq!(names, vec!["A", "B", "C"]);
+    }
+
+    #[test]
+    fn parse_recommend_dsl_rejects_invalid() {
+        assert!(parse_recommend_dsl("not json".into()).is_none());
+        assert!(parse_recommend_dsl(r#"{"strategies":[]}"#.into()).is_none());
     }
 }

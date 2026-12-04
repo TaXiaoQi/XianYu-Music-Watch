@@ -1472,6 +1472,20 @@ List<String> qualityCandidates({
   declaredKeys: declaredKeys,
 );
 
+/// 生成 MusicFree 插件原生音质候选序列（对齐 Mobile
+/// `_pluginMusicFreeNativeCandidates`：无损档位后插入 `super`、声明键经
+/// 归一比对、declared 为空只取首个候选）。
+/// `policy` 为 "lower" / "higher" / "pause"（未知值按 lower 处理）。
+List<String> mfNativeCandidates({
+  required String preferred,
+  required String policy,
+  required List<String> declaredKeys,
+}) => RustLib.instance.api.crateApiMfNativeCandidates(
+  preferred: preferred,
+  policy: policy,
+  declaredKeys: declaredKeys,
+);
+
 /// Baka 插件 legacy 音质降级映射（mgg/128k→low 等），未知键返回 None。
 String? bakaToMfQuality({required String q}) =>
     RustLib.instance.api.crateApiBakaToMfQuality(q: q);
@@ -1503,6 +1517,15 @@ String? extractFirstUrl({required String text}) =>
 /// 返回 a>b → 1，a<b → -1，相等 → 0（对齐 Dart compareVersions 语义）。
 int compareVersions({required String a, required String b}) =>
     RustLib.instance.api.crateApiCompareVersions(a: a, b: b);
+
+/// 解析每日推荐算法 DSL（Core `recommend::parse_dsl`，对齐 Watch
+/// `daily_recommend.dart fromJson` 语义：queries trim 滤空、weight>0 过滤、
+/// 空策略报错、top_artist_names 取 3）。
+/// 入参为服务端下发的算法 JSON 字符串；解析成功返回归一化结果 JSON 字符串
+/// （date/daily_seed/target_count/strategies/exclusions/top_artist_names），
+/// JSON 非法或策略过滤后为空返回 None（Dart 端回退本地解析）。
+String? parseRecommendDsl({required String json}) =>
+    RustLib.instance.api.crateApiParseRecommendDsl(json: json);
 
 class WebdavSourceOverrides {
   final String? baseUrl;
