@@ -1,5 +1,12 @@
 // 分享链接归属识别：输入任意分享 URL，识别属于哪张盘并提取分享码/提取码。
 // 具体解析（列文件/转存/直链）由各 provider.parseShareLink 完成。
+//
+// 单点实现在 Rust core（cloud/parser parse_share_url，11 盘正则），
+// 识别失败或 Rust 不可用时回退本文件内置实现（与 Core 逐盘一致），
+// provider id 以 Dart 现值为准（当前两端取值一致）。
+import 'dart:convert';
+
+import '../rust/api.dart' as frb;
 
 class ShareLinkInfo {
   const ShareLinkInfo({
@@ -18,7 +25,29 @@ class ShareLinkInfo {
 }
 
 /// 按域名/路径正则逐盘匹配；未识别返回 null。
+/// Rust（Core parse_share_url）优先，失败/未识别回退本地实现。
 ShareLinkInfo? parseUrlToProvider(String raw) {
+  try {
+    final json = frb.parseShareLink(raw: raw);
+    if (json != null) {
+      final obj = jsonDecode(json);
+      if (obj is Map && obj['providerId'] is String && obj['shareId'] != null) {
+        return ShareLinkInfo(
+          providerId: obj['providerId'] as String,
+          shareId: obj['shareId']?.toString() ?? '',
+          passcode: obj['passcode']?.toString(),
+          url: obj['url']?.toString() ?? raw.trim(),
+        );
+      }
+    }
+    return _parseUrlToProviderLocal(raw);
+  } catch (_) {
+    return _parseUrlToProviderLocal(raw);
+  }
+}
+
+/// 本地 fallback：按域名/路径正则逐盘匹配；未识别返回 null。
+ShareLinkInfo? _parseUrlToProviderLocal(String raw) {
   final url = raw.trim();
   if (url.isEmpty) return null;
 
