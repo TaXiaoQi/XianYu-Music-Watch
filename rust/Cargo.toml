@@ -15,7 +15,8 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 # api 层自身依赖（复合类型走 JSON 字符串约定）
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.38.0", features = ["bundled"] }
+# 与 Core（2c21194 起统一 libsqlite3-sys 0.30，供 Server git 依赖引入）对齐
+rusqlite = { version = "0.32.1", features = ["bundled"] }
 tokio = { version = "1.48.0", features = ["sync", "rt-multi-thread", "time", "macros", "fs", "io-util", "net"] }
 flutter_rust_bridge = "=2.12.0"
 # 共享纯逻辑核心（git submodule：rust/core → XianYu-Music-Core）

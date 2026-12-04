@@ -632,11 +632,24 @@ class PluginEngine {
     return order;
   }
 
+  /// mf 插件原生音质候选：单点实现在 Rust core
+  /// （mf_native_candidates：无损档位后插 `super`、声明键归一比对、
+  /// declared 为空只取首个候选），Rust 不可用时回退内置实现。
   static List<String> _musicFreeNativeCandidates(
     String preferred,
     String fallback,
     Set<String> declaredKeys,
   ) {
+    try {
+      final rust = frb.mfNativeCandidates(
+        preferred: preferred,
+        policy: fallback,
+        declaredKeys: declaredKeys.toList(),
+      );
+      if (rust.isNotEmpty) return rust;
+    } catch (_) {
+      // native 库未加载：走内置 fallback
+    }
     final ladderDesc = _ladder.reversed.toList();
     final candidates = <String>[];
     final seen = <String>{};
