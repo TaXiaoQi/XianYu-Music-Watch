@@ -2099,6 +2099,12 @@ pub fn quality_key_to_plugin_string(q: String) -> String {
     xianyu_core::music::quality::quality_key_to_plugin_string(&q).to_string()
 }
 
+/// 梯子排名 → MusicFree 档位（low/standard/high/super），未知键返回 standard。
+#[frb(sync)]
+pub fn quality_key_to_mf_quality(q: String) -> String {
+    xianyu_core::music::quality::quality_key_to_mf_quality(&q).to_string()
+}
+
 /// 音质梯子（从低到高）。
 #[frb(sync)]
 pub fn quality_ladder() -> Vec<String> {

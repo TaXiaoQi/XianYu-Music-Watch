@@ -587,7 +587,16 @@ class PluginEngine {
   static bool _isLossless(String q) =>
       _ladder.indexOf(q) >= _ladder.indexOf('flac');
 
-  static String _qualityKeyToMfQuality(String q) {
+  /// 梯子排名 → MusicFree 档位。单点实现在 Rust core
+  /// （quality_key_to_mf_quality），失败回退内置逻辑（与 Core 逐字一致）。
+  static String _qualityKeyToMfQuality(String q) =>
+      _rustQualityCall(
+            () => frb.qualityKeyToMfQuality(q: q),
+          ) ??
+      _localQualityKeyToMfQuality(q);
+
+  /// 本地 fallback：梯子排名 → MF 档位（对齐 Core quality.rs）。
+  static String _localQualityKeyToMfQuality(String q) {
     final rank = _ladder.indexOf(q);
     if (rank < 0) return 'standard';
     if (rank >= 5) return 'super';
