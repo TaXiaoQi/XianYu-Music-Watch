@@ -1,6 +1,7 @@
 
 use xianyu_core::music::lyrics::build_structured_lyrics_payload;
 use xianyu_core::music::url_resolver::LxUrlSongInfo;
+use flutter_rust_bridge::frb;
 
 // =========================================================================
 // 歌词解析（第三批）
@@ -2051,4 +2052,58 @@ pub async fn cloud_proxy(req_json: String) -> Result<String, String> {
         .await
         .map_err(|(_, m)| m)
         .and_then(|v| serde_json::to_string(&v).map_err(|e| e.to_string()))
+}
+
+// =========================================================================
+// 音质 / 歌单链接单点逻辑（XianYu-Music-Core music/quality + music/playlist_link）
+// =========================================================================
+
+/// 歌单分享链接规范化：提取平台与纯歌单 ID。
+/// 返回 `{"platform":"netease","id":"123456"}` 的 JSON 字符串；
+/// 未提取到 ID 时返回 None（调用方应原样透传输入）。
+pub fn normalize_sheet_link_keyword(input: String) -> Option<String> {
+    let r = xianyu_core::music::playlist_link::normalize_sheet_link_keyword(&input)?;
+    let payload = serde_json::json!({
+        "platform": r.platform.as_str(),
+        "id": r.id,
+    });
+    serde_json::to_string(&payload).ok()
+}
+
+/// 音质键规范化：trim + 小写 + 去空白 + `-`→`_`，查梯子/别名表。
+/// 未知键返回 None。
+#[frb(sync)]
+pub fn normalize_quality_key(raw: String) -> Option<String> {
+    xianyu_core::music::quality::normalize_quality_key(&raw).map(|s| s.to_string())
+}
+
+/// 生成插件原生音质尝试序列。
+/// `policy` 为 "lower" / "higher" / "pause"（未知值按 lower 处理）；
+/// `declared_keys` 为插件声明音质键（空表示未声明）。
+#[frb(sync)]
+pub fn quality_candidates(preferred: String, policy: String, declared_keys: Vec<String>) -> Vec<String> {
+    let p = xianyu_core::music::quality::QualityFallbackPolicy::parse(&policy);
+    let refs: Vec<&str> = declared_keys.iter().map(|s| s.as_str()).collect();
+    xianyu_core::music::quality::quality_candidates(&preferred, p, &refs)
+}
+
+/// Baka 插件 legacy 音质降级映射（mgg/128k→low 等），未知键返回 None。
+#[frb(sync)]
+pub fn baka_to_mf_quality(q: String) -> Option<String> {
+    xianyu_core::music::quality::baka_to_mf_quality(&q).map(|s| s.to_string())
+}
+
+/// 内部规范键 → 插件字符串（`mgg` → `96k`，其余原样）。
+#[frb(sync)]
+pub fn quality_key_to_plugin_string(q: String) -> String {
+    xianyu_core::music::quality::quality_key_to_plugin_string(&q).to_string()
+}
+
+/// 音质梯子（从低到高）。
+#[frb(sync)]
+pub fn quality_ladder() -> Vec<String> {
+    xianyu_core::music::quality::quality_ladder()
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
 }

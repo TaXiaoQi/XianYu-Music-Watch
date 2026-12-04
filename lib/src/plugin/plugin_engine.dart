@@ -58,8 +58,46 @@ class PluginEngine {
 
   PluginEngine(this.dataDir, this.store);
 
-  String _resolveId(String pluginId) => _aliases[pluginId] ?? pluginId;
+  // ==================== 服务端格式规则下发（plugin_format_rules） ====================
 
+  /// 统一 /api action 调用签名（复用登录态 token 通道）。
+  static Future<Map<String, dynamic>> Function(
+    String action,
+    Map<String, dynamic> body,
+  )?
+  serverActionProvider;
+
+  static Map<String, dynamic>? _formatRules;
+  static String? _formatRulesVersion;
+  static DateTime _formatRulesAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static const Duration _formatRulesTtl = Duration(hours: 6);
+
+  static String? get formatRulesVersion => _formatRulesVersion;
+
+  /// 拉取服务端格式判定规则（带 TTL + rulesVersion 缓存）。
+  /// 失败静默：isLx/isBakaV2 判定回退内置规则。
+  static Future<void> ensureFormatRules({bool force = false}) async {
+    final invoker = serverActionProvider;
+    if (invoker == null) return;
+    final fresh = DateTime.now().difference(_formatRulesAt) < _formatRulesTtl;
+    if (!force && _formatRules != null && fresh) return;
+    try {
+      final data = await invoker('plugin_format_rules', {});
+      final version = data['rulesVersion']?.toString() ?? '';
+      if (version.isEmpty) return;
+      if (_formatRulesVersion == version && _formatRules != null && !force) {
+        _formatRulesAt = DateTime.now();
+        return;
+      }
+      _formatRulesVersion = version;
+      _formatRules = data;
+      _formatRulesAt = DateTime.now();
+    } catch (_) {
+      // 未登录/网络失败：保持内置规则
+    }
+  }
+
+  String _resolveId(String pluginId) => _aliases[pluginId] ?? pluginId;
   bool isReady(String pluginId) => _ready.contains(_resolveId(pluginId));
 
   Map<String, dynamic>? metadataOf(String pluginId) =>
@@ -87,6 +125,23 @@ class PluginEngine {
     ).hasMatch(trimmed);
 
     if (hasMusicFreeExport || (hasMusicFreePlatform && hasMusicFreeSearch)) {
+      return false;
+    }
+
+    // 服务端下发规则优先（ensureFormatRules 缓存），未拉到/为空回退内置
+    final lxPatterns = _formatRules?['lxPatterns'];
+    if (lxPatterns is List && lxPatterns.isNotEmpty) {
+      for (final entry in lxPatterns) {
+        if (entry is! Map) continue;
+        final pattern = entry['pattern']?.toString() ?? '';
+        if (pattern.isEmpty) continue;
+        if (!RegExp(pattern).hasMatch(trimmed)) continue;
+        final require = entry['require']?.toString() ?? '';
+        if (require.isNotEmpty && !RegExp(require).hasMatch(trimmed)) {
+          continue;
+        }
+        return true;
+      }
       return false;
     }
 
@@ -124,12 +179,16 @@ class PluginEngine {
   bool isAnimePluginScript(String script) =>
       RegExp(r"""["']animemusic\/1["']""").hasMatch(script);
 
-  /// Baka V2 插件：首行必须精确为 `// @baka-provider 2`（允许 BOM/\r）
+  /// Baka V2 插件：首行精确等于标记（服务端下发 bakaV2Marker 优先，
+  /// 默认 `// @baka-provider 2`，允许 BOM/\r）
   bool isBakaV2PluginScript(String script) {
     var body = script.startsWith('\uFEFF') ? script.substring(1) : script;
     final nl = body.indexOf('\n');
     final first = nl < 0 ? body : body.substring(0, nl);
-    return first.replaceAll('\r', '') == '// @baka-provider 2';
+    final marker =
+        (_formatRules?['bakaV2Marker'] as String?)?.trim() ?? '';
+    final effective = marker.isNotEmpty ? marker : '// @baka-provider 2';
+    return first.replaceAll('\r', '') == effective;
   }
 
   Map<String, String> parseLxScriptInfo(String script) {
@@ -407,8 +466,9 @@ class PluginEngine {
     }
   }
 
-  // ==================== MusicFree 播放直链 ====================
+  // ==================== 音质（单点逻辑在 Rust core，内置常量留 fallback） ====================
 
+  /// 内置 fallback：Rust 不可用（测试环境/加载失败）时的兜底常量。
   static const List<String> _qualityLadder = [
     'mgg',
     '128k',
@@ -467,6 +527,30 @@ class PluginEngine {
     'master': 'master',
   };
 
+  /// Rust 侧调用状态：null=未探测，true=可用，false=不可用（走内置 fallback）。
+  static bool? _rustQualityOk;
+
+  /// Rust 音质梯子缓存（一次成功后不再重复调用）。
+  static List<String>? _rustLadder;
+
+  static T? _rustQualityCall<T>(T? Function() call) {
+    if (_rustQualityOk == false) return null;
+    try {
+      final r = call();
+      _rustQualityOk = true;
+      return r;
+    } catch (_) {
+      // 测试环境或 native 库未加载：降级内置实现
+      _rustQualityOk = false;
+      return null;
+    }
+  }
+
+  /// 梯子（Rust 缓存优先，fallback 内置常量）。
+  static List<String> get _ladder =>
+      _rustLadder ??
+      _qualityLadder;
+
   static String? _normalizeQualityKey(dynamic raw) {
     if (raw is! String) return null;
     final normalized = raw
@@ -475,6 +559,9 @@ class PluginEngine {
         .replaceAll(RegExp(r'\s+'), '')
         .replaceAll('-', '_');
     if (normalized.isEmpty) return null;
+    // 单点实现在 Rust core（normalize_quality_key），失败回退内置表
+    final rust = _rustQualityCall(() => frb.normalizeQualityKey(raw: normalized));
+    if (rust != null) return rust;
     return _qualityLadder.contains(normalized)
         ? normalized
         : _qualityAliases[normalized];
@@ -482,18 +569,26 @@ class PluginEngine {
 
   static String? normalizeQualityKey(dynamic raw) => _normalizeQualityKey(raw);
 
-  static String _qualityKeyToPluginString(String q) => q == 'mgg' ? '96k' : q;
+  static String _qualityKeyToPluginString(String q) =>
+      _rustQualityCall(() => frb.qualityKeyToPluginString(q: q)) ??
+      (q == 'mgg' ? '96k' : q);
 
-  static const List<String> qualityLadder = _qualityLadder;
+  static List<String> get qualityLadder {
+    if (_rustLadder == null) {
+      final v = _rustQualityCall(() => frb.qualityLadder());
+      if (v != null && v.isNotEmpty) _rustLadder = List<String>.from(v);
+    }
+    return _rustLadder ?? _qualityLadder;
+  }
 
   static String qualityKeyToPluginString(String q) =>
       _qualityKeyToPluginString(q);
 
   static bool _isLossless(String q) =>
-      _qualityLadder.indexOf(q) >= _qualityLadder.indexOf('flac');
+      _ladder.indexOf(q) >= _ladder.indexOf('flac');
 
   static String _qualityKeyToMfQuality(String q) {
-    final rank = _qualityLadder.indexOf(q);
+    final rank = _ladder.indexOf(q);
     if (rank < 0) return 'standard';
     if (rank >= 5) return 'super';
     if (rank >= 4) return 'high';
@@ -533,7 +628,7 @@ class PluginEngine {
     String fallback,
     Set<String> declaredKeys,
   ) {
-    final ladderDesc = _qualityLadder.reversed.toList();
+    final ladderDesc = _ladder.reversed.toList();
     final candidates = <String>[];
     final seen = <String>{};
     void add(String qk) {
@@ -545,10 +640,10 @@ class PluginEngine {
     if (fallback == 'pause') {
       add(preferred);
     } else if (fallback == 'higher') {
-      final start = _qualityLadder.indexOf(preferred);
+      final start = _ladder.indexOf(preferred);
       if (start >= 0) {
-        for (var i = start; i < _qualityLadder.length; i++) {
-          add(_qualityLadder[i]);
+        for (var i = start; i < _ladder.length; i++) {
+          add(_ladder[i]);
         }
       } else {
         add(preferred);
@@ -1334,7 +1429,8 @@ class LxSongLevelError extends PluginEngineException {
 }
 
 bool isSongLevelError(String message) {
-  const patterns = [
+  // 服务端下发规则优先（plugin_format_rules.songLevelErrorPatterns），内置留 fallback
+  const builtinPatterns = [
     r'歌曲不存在',
     r'歌曲已下架',
     r'已?下架',
@@ -1348,7 +1444,18 @@ bool isSongLevelError(String message) {
     r'无版权',
     r'暂无版权',
   ];
-  for (final pattern in patterns) {
+  final rules = PluginEngine._formatRules?['songLevelErrorPatterns'];
+  final patterns = <String>[];
+  if (rules is List && rules.isNotEmpty) {
+    for (final entry in rules) {
+      if (entry is Map) {
+        final p = entry['pattern']?.toString() ?? '';
+        if (p.isNotEmpty) patterns.add(p);
+      }
+    }
+  }
+  final effective = patterns.isNotEmpty ? patterns : builtinPatterns;
+  for (final pattern in effective) {
     if (RegExp(pattern, caseSensitive: false).hasMatch(message)) return true;
   }
   return false;

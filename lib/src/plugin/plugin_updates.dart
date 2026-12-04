@@ -104,7 +104,20 @@ class PluginUpdateService {
 
   final List<PluginSubscription> Function()? subscriptionsReader;
 
-  PluginUpdateService(this.engine, this.manager, {this.subscriptionsReader});
+  /// 统一 /api action 调用通道（复用登录态请求 client）；
+  /// 为 null 时全部走本地逻辑。
+  final Future<Map<String, dynamic>> Function(
+    String action,
+    Map<String, dynamic> body,
+  )?
+  serverAction;
+
+  PluginUpdateService(
+    this.engine,
+    this.manager, {
+    this.subscriptionsReader,
+    this.serverAction,
+  });
 
   final Map<
     String,
@@ -197,6 +210,40 @@ class PluginUpdateService {
     inFlight = _subFetchInFlight[subUrl];
     if (inFlight == null) {
       inFlight = (() async {
+        // 服务端 plugin_subscription_resolve 优先（含 8 分钟服务端缓存），
+        // 失败/未配置回退本地抓取 + bakav2 拼包
+        final invoker = serverAction;
+        if (invoker != null) {
+          try {
+            final data = await invoker('plugin_subscription_resolve', {
+              'url': subUrl,
+            });
+            final rawItems = data['items'];
+            if (rawItems is List) {
+              final items = <({String url, String? version, String? name})>[];
+              for (final it in rawItems) {
+                if (it is! Map) continue;
+                final u = (it['url'] as String?)?.trim() ?? '';
+                if (u.isEmpty) continue;
+                items.add((
+                  url: u,
+                  version: it['version'] is String
+                      ? (it['version'] as String).trim()
+                      : null,
+                  name: it['name'] is String ? it['name'] as String : null,
+                ));
+              }
+              if (items.isNotEmpty) {
+                return (
+                  at: DateTime.now().millisecondsSinceEpoch,
+                  items: items,
+                );
+              }
+            }
+          } catch (_) {
+            // 服务端不可用：回退本地抓取
+          }
+        }
         final content = await fetchPluginScript(subUrl);
         return (
           at: DateTime.now().millisecondsSinceEpoch,
@@ -407,7 +454,34 @@ class PluginUpdateService {
 
   Future<Map<String, PluginUpdateCheckResult>> checkAll() async {
     final results = <String, PluginUpdateCheckResult>{};
+
+    // 服务端批量 plugin_update_check 优先（≤50 个）；
+    // 命中 hasUpdate 的直接取脚本，未命中/失败/未配置逐条回退本地检查。
+    final serverResults = await _serverBatchUpdateCheck();
+    final pendingFallback = <PluginSource>[];
     for (final source in manager.sources) {
+      final hit = serverResults?[source.id];
+      if (hit != null && hit.hasUpdate) {
+        try {
+          final newScript = await fetchPluginScript(hit.updateUrl);
+          if (newScript != null && newScript.isNotEmpty) {
+            results[source.id] = PluginUpdateCheckResult(
+              hasUpdate: true,
+              currentVersion: source.version,
+              newVersion: hit.newVersion,
+              newScript: newScript,
+              updateUrl: hit.updateUrl,
+            );
+            continue;
+          }
+        } catch (e) {
+          AppLog.warn('plugin', '[update] ${source.name} 服务端更新脚本拉取失败: $e');
+        }
+      }
+      pendingFallback.add(source);
+    }
+
+    for (final source in pendingFallback) {
       try {
         final result = await checkPluginUpdate(source);
         if (result != null) results[source.id] = result;
@@ -416,5 +490,57 @@ class PluginUpdateService {
       }
     }
     return results;
+  }
+
+  static const int _serverBatchLimit = 50;
+
+  Future<Map<String, ({bool hasUpdate, String newVersion, String updateUrl})>?>
+  _serverBatchUpdateCheck() async {
+    final invoker = serverAction;
+    if (invoker == null) return null;
+    try {
+      await PluginEngine.ensureFormatRules();
+      final subs = subscriptionsReader?.call() ?? const [];
+      final plugins = <Map<String, dynamic>>[];
+      final idToSource = <String, PluginSource>{};
+      for (final source in manager.sources.take(_serverBatchLimit)) {
+        if (await PluginPreferences.getSkipUpdateCheck(source.id)) continue;
+        final entry = <String, dynamic>{
+          'id': source.id,
+          'version': source.version,
+          'format': source.format.value,
+          'srcUrl': source.sourceUrl.startsWith('http') ? source.sourceUrl : '',
+        };
+        // 订阅归属本地无法廉价确定；仅一个订阅时直接下发（server 端
+        // 按 srcUrl / 条目名匹配订阅清单，服务端带 8 分钟解析缓存）
+        if (subs.length == 1 && subs.first.url.isNotEmpty) {
+          entry['subscriptionUrl'] = subs.first.url;
+        }
+        plugins.add(entry);
+        idToSource[source.id] = source;
+      }
+      if (plugins.isEmpty) return {};
+      final data = await invoker('plugin_update_check', {
+        'plugins': plugins,
+      });
+      final raw = data['results'];
+      if (raw is! List) return null;
+      final out =
+          <String, ({bool hasUpdate, String newVersion, String updateUrl})>{};
+      for (final r in raw) {
+        if (r is! Map) continue;
+        final id = (r['id'] ?? '').toString();
+        if (!idToSource.containsKey(id)) continue;
+        out[id] = (
+          hasUpdate: r['hasUpdate'] == true,
+          newVersion: (r['newVersion'] ?? '').toString(),
+          updateUrl: (r['updateUrl'] ?? '').toString(),
+        );
+      }
+      return out;
+    } catch (_) {
+      // 服务端不可用：整体回退本地检查
+      return null;
+    }
   }
 }

@@ -8,6 +8,7 @@ import '../core/app_http.dart' show appGet;
 import '../core/application_logger.dart';
 import '../core/db_path.dart';
 import '../core/rust_init.dart';
+import '../auth/auth_provider.dart';
 import '../rust/api.dart' as frb;
 import 'baka_plugin_manager.dart';
 import '../sync/plugin_update_tombstones.dart';
@@ -82,6 +83,11 @@ final pluginEngineProvider = FutureProvider<PluginEngine>((ref) async {
   final dataDir = await ref.watch(appDataDirProvider.future);
   final store = PluginStore(dataDir);
   final engine = PluginEngine(dataDir, store);
+  // 服务端 action 通道（plugin_format_rules 等下发接口复用登录态请求 client）
+  PluginEngine.serverActionProvider ??= (action, body) =>
+      ref.read(authProvider.notifier).requestAction(action, body);
+  // 格式判定规则预热（失败静默，判定走内置规则）
+  unawaited(PluginEngine.ensureFormatRules());
   engine.userVarsProvider = (pluginId) =>
       ref.read(pluginUserVarValuesProvider.notifier).valuesOf(pluginId);
   try {

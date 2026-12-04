@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app.dart';
 import '../core/application_logger.dart';
 import '../core/watch_fit.dart';
+import '../auth/auth_provider.dart';
 import '../i18n/i18n.dart';
 import '../ui/common/full_dialog.dart';
 import 'plugin_models.dart';
@@ -160,7 +161,12 @@ class _LxUpdateAlertDialogState extends ConsumerState<_LxUpdateAlertDialog> {
         } else {
           final newVersion = engine.parseLxScriptInfo(script)['version'] ?? '';
           final manager = ref.read(pluginManagerProvider.notifier);
-          final service = PluginUpdateService(engine, manager);
+          final service = PluginUpdateService(
+            engine,
+            manager,
+            serverAction: (action, body) =>
+                ref.read(authProvider.notifier).requestAction(action, body),
+          );
           final outcome = await service.performPluginUpdate(
             source,
             PluginUpdateCheckResult(

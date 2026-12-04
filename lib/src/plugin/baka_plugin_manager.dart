@@ -1,4 +1,5 @@
 import '../player/media_url.dart';
+import '../rust/api.dart' as frb;
 import 'plugin_engine.dart';
 import 'plugin_models.dart';
 
@@ -171,11 +172,23 @@ class BakaPluginManager {
     }
   }
 
+  /// 音质尝试序列：单点实现在 Rust core（quality_candidates），
+  /// Rust 不可用（测试环境/加载失败）时回退内置实现。
   static List<String> _qualityCandidates(
     String preferred,
     String fallback,
     Set<String> declaredKeys,
   ) {
+    try {
+      final rust = frb.qualityCandidates(
+        preferred: preferred,
+        policy: fallback,
+        declaredKeys: declaredKeys.toList(),
+      );
+      if (rust.isNotEmpty) return rust;
+    } catch (_) {
+      // native 库未加载：走内置 fallback
+    }
     final ladder = PluginEngine.qualityLadder;
     final ladderDesc = ladder.reversed.toList();
     final native = <String>[];
@@ -225,7 +238,14 @@ class BakaPluginManager {
     return native;
   }
 
+  /// legacy 音质映射：Rust 单点优先，失败回退内置 switch。
   static String? _legacyQuality(String q) {
+    try {
+      final rust = frb.bakaToMfQuality(q: q);
+      if (rust != null) return rust;
+    } catch (_) {
+      // native 库未加载：走内置 fallback
+    }
     switch (q) {
       case 'mgg':
       case '128k':
