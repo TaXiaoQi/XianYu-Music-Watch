@@ -1448,6 +1448,41 @@ Future<void> dlnaDmrReportPlayback({
 Future<String> cloudProxy({required String reqJson}) =>
     RustLib.instance.api.crateApiCloudProxy(reqJson: reqJson);
 
+/// 歌单分享链接规范化：提取平台与纯歌单 ID。
+/// 返回 `{"platform":"netease","id":"123456"}` 的 JSON 字符串；
+/// 未提取到 ID 时返回 None（调用方应原样透传输入）。
+Future<String?> normalizeSheetLinkKeyword({required String input}) =>
+    RustLib.instance.api.crateApiNormalizeSheetLinkKeyword(input: input);
+
+/// 音质键规范化：trim + 小写 + 去空白 + `-`→`_`，查梯子/别名表。
+/// 未知键返回 None。
+String? normalizeQualityKey({required String raw}) =>
+    RustLib.instance.api.crateApiNormalizeQualityKey(raw: raw);
+
+/// 生成插件原生音质尝试序列。
+/// `policy` 为 "lower" / "higher" / "pause"（未知值按 lower 处理）；
+/// `declared_keys` 为插件声明音质键（空表示未声明）。
+List<String> qualityCandidates({
+  required String preferred,
+  required String policy,
+  required List<String> declaredKeys,
+}) => RustLib.instance.api.crateApiQualityCandidates(
+  preferred: preferred,
+  policy: policy,
+  declaredKeys: declaredKeys,
+);
+
+/// Baka 插件 legacy 音质降级映射（mgg/128k→low 等），未知键返回 None。
+String? bakaToMfQuality({required String q}) =>
+    RustLib.instance.api.crateApiBakaToMfQuality(q: q);
+
+/// 内部规范键 → 插件字符串（`mgg` → `96k`，其余原样）。
+String qualityKeyToPluginString({required String q}) =>
+    RustLib.instance.api.crateApiQualityKeyToPluginString(q: q);
+
+/// 音质梯子（从低到高）。
+List<String> qualityLadder() => RustLib.instance.api.crateApiQualityLadder();
+
 class WebdavSourceOverrides {
   final String? baseUrl;
   final String? username;

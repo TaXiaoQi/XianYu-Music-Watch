@@ -3,13 +3,12 @@ import 'dart:async';
 import 'dart:collection';
 
 import '../core/application_logger.dart';
+import '../plugin/plugin_engine.dart';
 import 'media_url.dart';
 
-const List<String> kQualityLadder = [
-  'mgg', '128k', '192k', '320k', 'flac', 'flac24bit',
-  'hires', 'vinyl', 'dolby', 'dts', 'atmos', 'atmos_plus', 'atmos_pro',
-  'master',
-];
+/// 内置 fallback 档位梯子由 [PluginEngine] 持有；运行时以 Rust 单点
+/// [PluginEngine.qualityLadder] 为准，Rust 不可用时其内部回退内置常量。
+List<String> get kQualityLadder => PluginEngine.qualityLadder;
 
 const int _losslessStart = 4;
 

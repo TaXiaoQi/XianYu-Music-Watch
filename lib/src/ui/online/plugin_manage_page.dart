@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../cloud/cloud_credentials_store.dart';
 import '../../cloud/cloud_registry.dart';
+import '../../auth/auth_provider.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../plugin/cloud_source_prefs.dart';
@@ -136,6 +137,8 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       engine,
       ref.read(pluginManagerProvider.notifier),
       subscriptionsReader: () => ref.read(pluginSubscriptionsProvider),
+      serverAction: (action, body) =>
+          ref.read(authProvider.notifier).requestAction(action, body),
     );
   }
 
