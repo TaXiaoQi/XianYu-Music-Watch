@@ -75,30 +75,32 @@ git clone https://github.com/TaXiaoQi/XianYu-Music-Watch.git
 cd XianYu-Music-Watch
 flutter pub get
 
-flutter run          # 开发调试（热重载 r / 热重启 R）
+flutter dev          # 安卓调试（自动适配模拟器 x86_64 / 真机 arm64·armv7；自动同步版本号 + 预生成 Rust，绑定更新不断一次）
+flutter run          # 同上（等价 flutter dev）
+flutter hap          # 鸿蒙调试运行（自动适配模拟器 x86_64 / 真机 arm64）
 flutter test         # 单测（协议编解码 / 分片重组 / CRC 容错）
 ```
 
-> `flutter run` / `flutter build` 均自动检测并编译 Rust（`XIANMU_SKIP_RUST=1` 跳过）；改 Rust API 时首次构建会中止，重跑一次即可。
+> `flutter dev` / `flutter run`（安卓）/ `flutter hap`（鸿蒙）均自动检测并编译 Rust（`XIANMU_SKIP_RUST=1` 跳过）；Rust 逻辑变更（未动 API）绑定逐字节不变，构建不断一次直接放行，API 变更时 release 构建当轮生效、debug 重跑一次即可。`flutter dev` / `flutter run` / `flutter hap` 为项目扩展命令（Windows 经 PowerShell profile 的 flutter 包装函数分发，参数透传）；腕上端无 iOS 平台，`flutter ios` / `flutter build ios` 仅移动端可用。
 
 ### 构建安装包
 
 ```bash
-# Android（.apk，Rust 自动编译；PowerShell 包装函数未指定 --flavor 时默认 prod 正式包）
-flutter build apk --v8                      # 正式包·64 位表（Wear OS 3+：三星 GW4/GW5/GW6、小米 S、OPPO Watch 等）
-flutter build apk --v7                      # 正式包·32 位国表（华为 GLL-AL00 等 armeabi-v7a）
-flutter build apk --release                 # 正式包·全量双 ABI（单包兼容 32/64 位，体积更大）
-flutter build apk --release --flavor beta   # 测试包（包名 .test 后缀、应用名「腕上弦予·测试」，与正式包并存）
+# Android（.apk，Rust 自动编译；裸命令即正式构建，未指定 flavor 默认 prod）
+flutter build apk            # 正式包·arm64（64 位表，Wear OS 3+：三星 GW4/GW5/GW6、小米 S、OPPO Watch 等）
+flutter build apk-v7         # 正式包·arm32（32 位国表，华为 GLL-AL00 等 armeabi-v7a）
+flutter build apk-v8         # 正式包·arm64（等价 flutter build apk）
+flutter build apk-all        # 正式包·全量双 ABI（单包兼容 32/64 位，体积更大）
+flutter build apk --flavor beta   # 测试包（包名 .test 后缀、应用名「腕上弦予·测试」，与正式包并存）
 # flutter run 同理：默认正式包，打测试包加 --flavor beta
+# 兼容旧写法：flutter build apk --v7 / --v8 等价 apk-v7 / apk-v8
 
 # 鸿蒙（.hap / .app，腕上端根目录内执行）
-flutter hap                  # 调试运行
-flutter build hap            # 安装包（release，仅 ohos-arm64）
-flutter build app            # 商店包（AppGallery 上架用）
-.\scripts\ohos\build-ohos.ps1            # 全自动：编 Rust + 构建 + 归档 releases\ohos
+flutter build hap            # 正式安装包（release，ohos-arm64，真机/模拟器通吃）
+flutter build app            # 商店包（AppGallery 上架用 .app）
 ```
 
-- `--v7`/`--v8` 由本机 PowerShell profile 的 flutter 包装函数注入 ABI 参数（等价 `$env:XIANMU_RUST_ABI='v8'; flutter build apk --release --target-platform android-arm64`）
+- 裸 `build apk` 默认 arm64 正式包（Rust 只编 v8）；`apk-v7`/`apk-v8`/`apk-all` 与 `--v7`/`--v8` 等价，`XIANMU_RUST_ABI` 支持 `v8`/`v7`/`x64` 或逗号组合（如 `v8,x64`，x86_64 供 Wear OS 模拟器）
 - 产物自动归档到 `releases/android/` 与 `releases/ohos/`：`弦予音乐v<版本>-Watch-<架构>.apk/.hap`（版本号取自 `version.ts`）
 - 正式签名 alias `xianyu_watch`，`key.properties` 缺失时回退 debug 签名；鸿蒙构建期间必须**完全关闭 DevEco Studio**；装机 `hdc install -r <HAP>`
 
