@@ -1480,6 +1480,10 @@ String? bakaToMfQuality({required String q}) =>
 String qualityKeyToPluginString({required String q}) =>
     RustLib.instance.api.crateApiQualityKeyToPluginString(q: q);
 
+/// 梯子排名 → MusicFree 档位（low/standard/high/super），未知键返回 standard。
+String qualityKeyToMfQuality({required String q}) =>
+    RustLib.instance.api.crateApiQualityKeyToMfQuality(q: q);
+
 /// 音质梯子（从低到高）。
 List<String> qualityLadder() => RustLib.instance.api.crateApiQualityLadder();
 
