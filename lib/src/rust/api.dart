@@ -1487,6 +1487,23 @@ String qualityKeyToMfQuality({required String q}) =>
 /// 音质梯子（从低到高）。
 List<String> qualityLadder() => RustLib.instance.api.crateApiQualityLadder();
 
+/// 分享链接归属识别（Core cloud/parser 统一入口，11 盘正则）。
+/// 返回 `{"providerId":"baidu","shareId":"...","passcode":null,"url":"..."}` 的
+/// JSON 字符串；未识别返回 None。
+String? parseShareLink({required String raw}) =>
+    RustLib.instance.api.crateApiParseShareLink(raw: raw);
+
+/// 从混合文本抽取第一条 URL（照搬桌面 URL_EXTRACTOR：遇空白与
+/// `<>\"{}|\\^\`[]` 终止）。未抽取到返回 None。
+String? extractFirstUrl({required String text}) =>
+    RustLib.instance.api.crateApiExtractFirstUrl(text: text);
+
+/// 版本号比较（Core version 单点，对齐 TS compareVersions：
+/// prerelease < stable、数值>字符串、缺段补 0）。
+/// 返回 a>b → 1，a<b → -1，相等 → 0（对齐 Dart compareVersions 语义）。
+int compareVersions({required String a, required String b}) =>
+    RustLib.instance.api.crateApiCompareVersions(a: a, b: b);
+
 class WebdavSourceOverrides {
   final String? baseUrl;
   final String? username;

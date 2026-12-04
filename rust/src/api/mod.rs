@@ -2113,3 +2113,41 @@ pub fn quality_ladder() -> Vec<String> {
         .map(|s| s.to_string())
         .collect()
 }
+
+// =========================================================================
+// 分享链接 / 版本号单点逻辑（XianYu-Music-Core cloud/parser + version）
+// =========================================================================
+
+/// 分享链接归属识别（Core cloud/parser 统一入口，11 盘正则）。
+/// 返回 `{"providerId":"baidu","shareId":"...","passcode":null,"url":"..."}` 的
+/// JSON 字符串；未识别返回 None。
+#[frb(sync)]
+pub fn parse_share_link(raw: String) -> Option<String> {
+    let i = xianyu_core::cloud::parser::parse_share_url(&raw)?;
+    let payload = serde_json::json!({
+        "providerId": i.provider_id,
+        "shareId": i.share_id,
+        "passcode": i.passcode,
+        "url": i.url,
+    });
+    serde_json::to_string(&payload).ok()
+}
+
+/// 从混合文本抽取第一条 URL（照搬桌面 URL_EXTRACTOR：遇空白与
+/// `<>\"{}|\\^\`[]` 终止）。未抽取到返回 None。
+#[frb(sync)]
+pub fn extract_first_url(text: String) -> Option<String> {
+    xianyu_core::music::playlist_link::extract_first_url(&text)
+}
+
+/// 版本号比较（Core version 单点，对齐 TS compareVersions：
+/// prerelease < stable、数值>字符串、缺段补 0）。
+/// 返回 a>b → 1，a<b → -1，相等 → 0（对齐 Dart compareVersions 语义）。
+#[frb(sync)]
+pub fn compare_versions(a: String, b: String) -> i32 {
+    match xianyu_core::version::compare_versions(&a, &b) {
+        std::cmp::Ordering::Greater => 1,
+        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Equal => 0,
+    }
+}

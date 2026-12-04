@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../core/application_logger.dart';
+import '../rust/api.dart' as frb;
 import '../sync/plugin_update_tombstones.dart';
 import 'plugin_engine.dart';
 import 'plugin_models.dart';
@@ -26,50 +27,76 @@ class PluginUpdateCheckResult {
   });
 }
 
+/// 版本号比较：Rust（Core version 单点，对齐 TS compareVersions）优先，
+/// 失败回退本地实现（语义对齐 Core：prerelease < stable、数值>字符串、
+/// 缺段补数值 0、数字/字母边界拆分）。
 int compareVersions(String a, String b) {
-  final pa = _parseVersion(a);
-  final pb = _parseVersion(b);
-  final maxLen = pa.fields.length > pb.fields.length
-      ? pa.fields.length
-      : pb.fields.length;
+  try {
+    return frb.compareVersions(a: a, b: b);
+  } catch (_) {
+    return _compareVersionsLocal(a, b);
+  }
+}
+
+/// 本地 fallback（与 Core version.rs 逐字对齐）。
+int _compareVersionsLocal(String a, String b) {
+  final pa = _parseVersionParts(a);
+  final pb = _parseVersionParts(b);
+  final maxLen = pa.length > pb.length ? pa.length : pb.length;
   for (var i = 0; i < maxLen; i++) {
-    final av = i < pa.fields.length ? pa.fields[i] : 0;
-    final bv = i < pb.fields.length ? pb.fields[i] : 0;
-    if (av != bv) return av.compareTo(bv);
+    final av = i < pa.length ? pa[i] : const _Token.num(0);
+    final bv = i < pb.length ? pb[i] : const _Token.num(0);
+    final diff = _compareToken(av, bv);
+    if (diff != 0) return diff;
   }
-  if (pa.pre == null || pb.pre == null) return 0;
-  if (pa.preToken != pb.preToken) {
-    return pa.preToken.compareTo(pb.preToken);
-  }
-  return pa.preNum.compareTo(pb.preNum);
+  return 0;
 }
 
-class _VersionParts {
-  final List<int> fields;
-  final String? pre;
-  final String preToken;
-  final int preNum;
-  const _VersionParts(this.fields, this.pre, this.preToken, this.preNum);
+class _Token {
+  final int? num;
+  final String? str;
+  const _Token.num(this.num) : str = null;
+  const _Token.str(this.str) : num = null;
 }
 
-_VersionParts _parseVersion(String v) {
+/// 数值 vs 数值比大小；数值恒大于字符串；字符串按字典序。
+int _compareToken(_Token a, _Token b) {
+  final an = a.num, bn = b.num;
+  if (an != null && bn != null) return an.compareTo(bn);
+  if (an != null) return 1;
+  if (bn != null) return -1;
+  return a.str!.compareTo(b.str!);
+}
+
+/// TS parseVersionParts：剥 v 前缀、数字/字母边界插点、按 `[.\-_+]+`
+/// 分段、数字段转数值、其余段转小写字符串。
+List<_Token> _parseVersionParts(String v) {
   var s = v.trim();
-  if (s.startsWith('v') || s.startsWith('V')) s = s.substring(1);
-  final dash = s.indexOf('-');
-  final main = dash >= 0 ? s.substring(0, dash) : s;
-  final preStr = dash >= 0 ? s.substring(dash + 1) : null;
-  final fields = main
-      .split(RegExp(r'[._+]'))
-      .map((p) => int.tryParse(p) ?? 0)
-      .toList();
-  var preToken = '';
-  var preNum = 0;
-  if (preStr != null) {
-    preToken = RegExp(r'^[a-zA-Z]*').firstMatch(preStr)?.group(0) ?? '';
-    final num = RegExp(r'(\d+)').firstMatch(preStr);
-    preNum = num != null ? int.tryParse(num.group(1)!) ?? 0 : 0;
+  // /^[vV]\s*/：只剥一次 v/V 及紧随空白。
+  if (s.startsWith('v') || s.startsWith('V')) {
+    s = s.substring(1).trimLeft();
   }
-  return _VersionParts(fields, preStr, preToken, preNum);
+  // 数字/字母边界插 '.'。
+  final spaced = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    final c = s[i];
+    spaced.write(c);
+    if (i + 1 < s.length) {
+      final n = s[i + 1];
+      final boundary =
+          (RegExp(r'\d').hasMatch(c) && RegExp(r'[a-zA-Z]').hasMatch(n)) ||
+              (RegExp(r'[a-zA-Z]').hasMatch(c) && RegExp(r'\d').hasMatch(n));
+      if (boundary) spaced.write('.');
+    }
+  }
+  return spaced
+      .toString()
+      .split(RegExp(r'[.\-_+]'))
+      .where((p) => p.isNotEmpty)
+      .map((p) => RegExp(r'^\d+$').hasMatch(p)
+          ? _Token.num(int.tryParse(p) ?? 0)
+          : _Token.str(p.toLowerCase()))
+      .toList();
 }
 
 String? _extractMusicFreeVersion(String script) {
