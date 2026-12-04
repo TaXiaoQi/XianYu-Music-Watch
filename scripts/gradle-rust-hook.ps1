@@ -5,10 +5,15 @@ if ($env:XIANMU_SKIP_RUST -eq "1") { exit 0 }
 
 $bindings   = Join-Path $realSource "lib\src\rust\frb_generated.dart"
 $rustSrcDir = Join-Path $realSource "rust\src"
+# 核心引擎 crate（引擎代码都在这里，漏掉会导致改动后 .so 判定「新鲜」跳过重编译）
+$coreSrcDir = Join-Path $realSource "rust\core\src"
 $hookLog    = Join-Path $realSource "build\rust-hook.log"
 New-Item (Split-Path $hookLog) -ItemType Directory -Force | Out-Null
 
-$rustFiles = Get-ChildItem $rustSrcDir -Recurse -Filter "*.rs" -File | Where-Object { $_.Name -ne "frb_generated.rs" }
+$rustFiles = @(
+    Get-ChildItem $rustSrcDir -Recurse -Filter "*.rs" -File
+    Get-ChildItem $coreSrcDir -Recurse -Filter "*.rs" -File -ErrorAction SilentlyContinue
+) | Where-Object { $_.Name -ne "frb_generated.rs" }
 $configFiles = @()
 foreach ($f in @("rust\Cargo.toml", "rust\Cargo.lock", "flutter_rust_bridge.yaml")) {
     $p = Join-Path $realSource $f
@@ -16,15 +21,19 @@ foreach ($f in @("rust\Cargo.toml", "rust\Cargo.lock", "flutter_rust_bridge.yaml
 }
 $newestRust = ($rustFiles | Measure-Object LastWriteTime -Maximum).Maximum
 
-# ABI 选择：XIANMU_RUST_ABI=v8 只编 arm64，=v7 只编 armv7（32 位国表），缺省双 ABI 全编。
-# 对应出包命令见 README「构建安装包」。
+# ABI 选择：XIANMU_RUST_ABI 支持 v8 / v7 / x64 或逗号组合（如 v8,x64），缺省双 ABI
+# 全编。x86_64 供 Wear OS 模拟器使用；对应出包命令见 README「构建安装包」。
 $abiTable = @{
-    'arm64-v8a'  = 'aarch64-linux-android'
+    'arm64-v8a'   = 'aarch64-linux-android'
     'armeabi-v7a' = 'armv7-linux-androideabi'
+    'x86_64'      = 'x86_64-linux-android'
 }
-$abiSel = if ($env:XIANMU_RUST_ABI -eq 'v8') { @('arm64-v8a') }
-          elseif ($env:XIANMU_RUST_ABI -eq 'v7') { @('armeabi-v7a') }
-          else { @('arm64-v8a', 'armeabi-v7a') }
+$abiTokenMap = @{ 'v8' = 'arm64-v8a'; 'v7' = 'armeabi-v7a'; 'x64' = 'x86_64' }
+$abiSel = if ($env:XIANMU_RUST_ABI) {
+    @($env:XIANMU_RUST_ABI -split ',' | ForEach-Object { $abiTokenMap[$_.Trim()] } | Where-Object { $_ })
+} else {
+    @('arm64-v8a', 'armeabi-v7a')
+}
 $soPaths = @{}
 foreach ($abi in $abiSel) {
     $soPaths[$abi] = Join-Path $realSource "android\app\src\main\jniLibs\$abi\libxianyu_core.so"
@@ -85,6 +94,14 @@ $env:Path = "$cargoBin;" + $env:Path
 
 if ($needCodegen) {
     Write-Host "[rust-hook] Generating Dart bindings..." -ForegroundColor Cyan
+    # 先快照现有 Dart 绑定内容：codegen 产出是确定性的，Rust 逻辑变更（未动
+    # API）时产物逐字节不变 → debug 构建无需中断（Dart 内核快照编译先于
+    # Gradle，只有绑定内容真的变了才必须重跑，与移动端的一轮过体验对齐）。
+    $dartGenDir = Join-Path $realSource "lib\src\rust"
+    $beforeHash = @{}
+    Get-ChildItem $dartGenDir -Recurse -Filter "*.dart" -File | ForEach-Object {
+        $beforeHash[$_.FullName] = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+    }
     $codegenExe = Join-Path $cargoBin "flutter_rust_bridge_codegen.exe"
     if (-not (Test-Path $codegenExe)) { $codegenExe = "flutter_rust_bridge_codegen" }
     $uncPrefix = [string][char]92 + [char]92 + [char]63 + [char]92
@@ -132,6 +149,23 @@ if ($needCodegen) {
             Get-Content $hookLog -Tail 20 | Write-Host
             throw "[rust-hook] Codegen failed (exit=$($p.ExitCode))"
         }
+        # codegen 产出与现有绑定内容相同时不重写文件 → mtime 不更新 →
+        # 下次仍判定 needCodegen → debug 构建死循环退出码 3。强制刷新
+        # mtime 保证与 rust 源的新旧比较必然收敛。
+        if (Test-Path $bindings) {
+            (Get-Item $bindings).LastWriteTime = Get-Date
+        }
+        # 对比 codegen 前后绑定内容：逐字节一致说明只是 Rust 逻辑变更，
+        # 本轮构建直接放行；内容变了（API 变更）才在末尾以退出码 3 提示重跑。
+        $bindingsChanged = $false
+        $afterFiles = Get-ChildItem $dartGenDir -Recurse -Filter "*.dart" -File
+        foreach ($f in $afterFiles) {
+            $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash
+            if (-not $beforeHash.ContainsKey($f.FullName) -or $beforeHash[$f.FullName] -ne $h) {
+                $bindingsChanged = $true; break
+            }
+        }
+        if (-not $bindingsChanged -and $afterFiles.Count -ne $beforeHash.Count) { $bindingsChanged = $true }
     } finally { Pop-Location }
 }
 
@@ -148,9 +182,13 @@ if ($needSo) {
         $pInfo.Arguments = "ndk $targetArgs build --release"
         $pInfo.WorkingDirectory = Join-Path $realSource "rust"
         $pInfo.UseShellExecute = $false
-        $pInfo.RedirectStandardOutput = $true
-        $pInfo.RedirectStandardError = $true
         $pInfo.CreateNoWindow = $true
+        # XIANMU_RUST_LIVE=1：包装器/profile 在终端前台前置调用时开启——cargo 输出
+        # 直出终端（进度条实时可见），不重定向不落日志；gradle rustHook 内部调用
+        # 保持「重定向 + 落 rust-hook.log」行为不变。
+        $live = ($env:XIANMU_RUST_LIVE -eq "1")
+        $pInfo.RedirectStandardOutput = (-not $live)
+        $pInfo.RedirectStandardError = (-not $live)
         # rquickjs-sys 0.12+ 的 bindgen 需要 libclang：机器装有 LLVM 时自动注入路径
         # （Gradle daemon 不继承新装软件的 PATH 变更，须显式传入）。
         $llvmBin = "C:\Program Files\LLVM\bin"
@@ -172,15 +210,33 @@ if ($needSo) {
                 }
             }
         }
+        # Google Play 16 KB page size（targetSdk 35+ 硬性要求）：显式钉死 LOAD 段
+        # 16KB 对齐，不依赖 NDK r27+ 的默认行为（ascii-env 的 ndk-copy 等旧版工具链
+        # 会回退 4KB 对齐导致 Play 拒审）。对 4KB 内核设备完全兼容，仅段填充变大。
+        # RUSTFLAGS 环境变量优先级高于 cargo config；已设置时追加而非覆盖。
+        $alignFlag = "-C link-arg=-Wl,-z,max-page-size=16384"
+        if ($pInfo.EnvironmentVariables.ContainsKey("RUSTFLAGS")) {
+            if ($pInfo.EnvironmentVariables["RUSTFLAGS"] -notlike "*max-page-size*") {
+                $pInfo.EnvironmentVariables["RUSTFLAGS"] += " $alignFlag"
+            }
+        } else {
+            $pInfo.EnvironmentVariables["RUSTFLAGS"] = $alignFlag
+        }
         $p = [System.Diagnostics.Process]::Start($pInfo)
-        $tOut = $p.StandardOutput.ReadToEndAsync()
-        $tErr = $p.StandardError.ReadToEndAsync()
-        $p.WaitForExit()
-        $stdout = $tOut.Result
-        $stderr = $tErr.Result
-        Set-Content -Path $hookLog -Value ($stdout + "`n" + $stderr) -Encoding UTF8
+        if ($live) {
+            $p.WaitForExit()
+        } else {
+            $tOut = $p.StandardOutput.ReadToEndAsync()
+            $tErr = $p.StandardError.ReadToEndAsync()
+            $p.WaitForExit()
+            $stdout = $tOut.Result
+            $stderr = $tErr.Result
+            Set-Content -Path $hookLog -Value ($stdout + "`n" + $stderr) -Encoding UTF8
+            if ($p.ExitCode -ne 0) {
+                Get-Content $hookLog -Tail 30 | Write-Host
+            }
+        }
         if ($p.ExitCode -ne 0) {
-            Get-Content $hookLog -Tail 30 | Write-Host
             throw "[rust-hook] cargo ndk build failed (exit=$($p.ExitCode))"
         }
     } finally { Pop-Location }
@@ -190,18 +246,24 @@ if ($needSo) {
         New-Item -ItemType Directory -Force -Path $dst | Out-Null
         Copy-Item $src -Destination $dst -Force
     }
-    # 只保留两个标准 ABI 的 libxianyu_core.so，其余过期 .so 清理
-    # （未选 ABI 的既有产物保留不动，下次构建该 ABI 时走过期检测）。
+    # 只保留本次所选 ABI 的 libxianyu_core.so，其余（非 core 命名的杂散 so、
+    # 未选 ABI 的历史产物）清理——jniLibs 全目录都会进 APK，单架构出包
+    # （apk-v7/apk-v8）残留其他架构 .so 会体积爆炸（移动端同款语义；
+    # apk-all/缺省双编时 $abiSel 即两个标准 ABI，不受影响）。
     Get-ChildItem (Join-Path $realSource "android\app\src\main\jniLibs") -Recurse -Filter "*.so" |
         Where-Object { $_.Name -ne "libxianyu_core.so" -or
-            ($_.Directory.Name -notin @('arm64-v8a', 'armeabi-v7a')) } |
+            ($_.Directory.Name -notin $abiSel) } |
         Remove-Item -Force
 }
 
-if ($needCodegen) {
+if ($needCodegen -and $bindingsChanged) {
     Write-Host "[rust-hook] Rust API bindings regenerated. Please re-run flutter run." -ForegroundColor Yellow
     exit 3
 }
-
-Write-Host "[rust-hook] .so updated successfully" -ForegroundColor Green
+if ($needCodegen) {
+    Write-Host "[rust-hook] Bindings byte-identical (Rust logic-only change); continuing." -ForegroundColor Green
+}
+if ($needSo) {
+    Write-Host "[rust-hook] .so updated successfully" -ForegroundColor Green
+}
 exit 0
