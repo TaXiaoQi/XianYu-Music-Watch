@@ -88,6 +88,8 @@ final pluginEngineProvider = FutureProvider<PluginEngine>((ref) async {
       ref.read(authProvider.notifier).requestAction(action, body);
   // 格式判定规则预热（失败静默，判定走内置规则）
   unawaited(PluginEngine.ensureFormatRules());
+  // Core error_patterns 错误正则预热（同步拉取，失败静默回退 Dart 内置常量）
+  PluginEngine.ensureErrorPatterns();
   engine.userVarsProvider = (pluginId) =>
       ref.read(pluginUserVarValuesProvider.notifier).valuesOf(pluginId);
   try {

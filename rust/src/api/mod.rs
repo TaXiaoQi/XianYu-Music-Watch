@@ -476,7 +476,14 @@ pub fn scan_saf_songs_commit(
     let mut conn = open_scan_conn(&db_path)?;
     let options = xianyu_core::music::scanner::ScanOptions::new(minimum_duration_seconds, None)
         .with_minimum_file_size_bytes(minimum_file_size_bytes.map(|v| v.max(0) as u64));
-    xianyu_core::music::scanner::commit_saf_scan_songs(&mut conn, &folder_key, songs, &options)?;
+    // Watch 桌面端不走 Android SAF 枚举清单，None = 不做删除对账（沿用旧口径）
+    xianyu_core::music::scanner::commit_saf_scan_songs(
+        &mut conn,
+        &folder_key,
+        songs,
+        &options,
+        None,
+    )?;
     Ok("ok".to_string())
 }
 
@@ -2085,6 +2092,30 @@ pub fn quality_candidates(preferred: String, policy: String, declared_keys: Vec<
     let p = xianyu_core::music::quality::QualityFallbackPolicy::parse(&policy);
     let refs: Vec<&str> = declared_keys.iter().map(|s| s.as_str()).collect();
     xianyu_core::music::quality::quality_candidates(&preferred, p, &refs)
+}
+
+/// 插件错误识别正则常量（Core plugins::error_patterns 三端单点）。
+/// `kind` 取值：quality_unsupported / platform_banned / capability /
+/// auth_fail / deterministic_failure / quality_banned，未知值返回空表。
+/// Watch 引擎创建时按类别拉取一次缓存，失败回退 Dart 内置常量。
+#[frb(sync)]
+pub fn plugin_error_patterns(kind: String) -> Vec<String> {
+    let patterns: &'static [&'static str] = match kind.as_str() {
+        "quality_unsupported" => {
+            xianyu_core::plugins::error_patterns::quality_unsupported_patterns()
+        }
+        "platform_banned" => {
+            xianyu_core::plugins::error_patterns::platform_banned_patterns()
+        }
+        "capability" => xianyu_core::plugins::error_patterns::capability_patterns(),
+        "auth_fail" => xianyu_core::plugins::error_patterns::auth_fail_patterns(),
+        "deterministic_failure" => {
+            xianyu_core::plugins::error_patterns::deterministic_failure_patterns()
+        }
+        "quality_banned" => xianyu_core::plugins::error_patterns::quality_banned_patterns(),
+        _ => &[],
+    };
+    patterns.iter().map(|s| s.to_string()).collect()
 }
 
 /// 生成 MusicFree 插件原生音质候选序列（对齐 Mobile
