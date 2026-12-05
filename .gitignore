@@ -57,6 +57,7 @@ migrate_working_dir/
 /android/app/*.jks
 
 # Symbolication related
+app*.symbols
 app.*.symbols
 
 # Obfuscation related
