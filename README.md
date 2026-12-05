@@ -34,7 +34,7 @@
 
 - 🌐 **插件音源扩展**
 
-  - **双格式插件**：兼容 MusicFree / LX 落雪插件，QuickJS 沙箱执行，HTTP 请求经 Rust 代理无 CORS 限制；URL 一键安装。
+  - **双格式插件**：兼容 MusicFree / LX 落雪插件与 Baka V2 插件规范（`// @baka-provider 2` 头部标记），支持 lx 变种 `SCRIPT_MD5` / `MUSIC_QUALITY` 头部签名识别，QuickJS 沙箱执行，HTTP 请求经 Rust 代理无 CORS 限制；URL 一键安装、多订阅管理与插件更新检查。
   - **插件取流播放**：插件取流 + 防盗链 headers，音质偏好持久化。
 
 - ☁️ **账号、歌单与云同步**
