@@ -28,6 +28,9 @@ subprojects {
 gradle.taskGraph.whenReady {
     allTasks.filterIsInstance<JavaCompile>().forEach {
         it.options.compilerArgs.removeAll(listOf("-Werror"))
+        // Flutter SDK / 移植插件硬编码 source/target 8，无法在项目侧升级，
+        // 静音「源值 8 已过时」系列噪音警告（不影响编译结果）
+        it.options.compilerArgs.add("-Xlint:-options")
     }
 }
 
