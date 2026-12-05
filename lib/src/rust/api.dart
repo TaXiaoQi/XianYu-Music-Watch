@@ -150,92 +150,6 @@ Future<void> webdavTestSavedSource({
   overridesJson: overridesJson,
 );
 
-Future<double> loudnessPlaybackGainForFile({
-  required String filePath,
-  required double gainOffsetDb,
-  required bool preventClipping,
-}) => RustLib.instance.api.crateApiLoudnessPlaybackGainForFile(
-  filePath: filePath,
-  gainOffsetDb: gainOffsetDb,
-  preventClipping: preventClipping,
-);
-
-Future<String> getTrackLoudnessInfo({
-  required String dbPath,
-  required PlatformInt64 songId,
-}) => RustLib.instance.api.crateApiGetTrackLoudnessInfo(
-  dbPath: dbPath,
-  songId: songId,
-);
-
-Future<void> statsRecordPlay({
-  required String dbPath,
-  required String payloadJson,
-}) => RustLib.instance.api.crateApiStatsRecordPlay(
-  dbPath: dbPath,
-  payloadJson: payloadJson,
-);
-
-Future<String> statsGetListenDurations({required String dbPath}) =>
-    RustLib.instance.api.crateApiStatsGetListenDurations(dbPath: dbPath);
-
-Future<String> statsGetBehaviorStats({
-  required String dbPath,
-  required String timeRangeJson,
-}) => RustLib.instance.api.crateApiStatsGetBehaviorStats(
-  dbPath: dbPath,
-  timeRangeJson: timeRangeJson,
-);
-
-Future<String> statsGetRecentHistory({required String dbPath, BigInt? limit}) =>
-    RustLib.instance.api.crateApiStatsGetRecentHistory(
-      dbPath: dbPath,
-      limit: limit,
-    );
-
-Future<void> statsAddToHistory({
-  required String dbPath,
-  required String songPath,
-}) => RustLib.instance.api.crateApiStatsAddToHistory(
-  dbPath: dbPath,
-  songPath: songPath,
-);
-
-Future<void> statsClearRecentHistory({required String dbPath}) =>
-    RustLib.instance.api.crateApiStatsClearRecentHistory(dbPath: dbPath);
-
-Future<void> statsRemoveFromRecentHistory({
-  required String dbPath,
-  required List<String> songPaths,
-}) => RustLib.instance.api.crateApiStatsRemoveFromRecentHistory(
-  dbPath: dbPath,
-  songPaths: songPaths,
-);
-
-Future<String> statsExportStatisticsFile({
-  required String dbPath,
-  required String optionsJson,
-}) => RustLib.instance.api.crateApiStatsExportStatisticsFile(
-  dbPath: dbPath,
-  optionsJson: optionsJson,
-);
-
-Future<String> statsPreviewStatisticsImport({
-  required String dbPath,
-  required String optionsJson,
-}) => RustLib.instance.api.crateApiStatsPreviewStatisticsImport(
-  dbPath: dbPath,
-  optionsJson: optionsJson,
-);
-
-Future<String> statsImportStatisticsFile({
-  required String dbPath,
-  required String optionsJson,
-}) => RustLib.instance.api.crateApiStatsImportStatisticsFile(
-  dbPath: dbPath,
-  optionsJson: optionsJson,
-);
-
 Future<String> scanMusicFolder({
   required String dbPath,
   required String folderPath,
@@ -250,93 +164,6 @@ Future<String> scanMusicFolder({
   allowedFormats: allowedFormats,
 );
 
-Future<String> parseAudioFiles({
-  required List<String> paths,
-  int? minimumDurationSeconds,
-  PlatformInt64? minimumFileSizeBytes,
-}) => RustLib.instance.api.crateApiParseAudioFiles(
-  paths: paths,
-  minimumDurationSeconds: minimumDurationSeconds,
-  minimumFileSizeBytes: minimumFileSizeBytes,
-);
-
-Future<String> parseMusicFolder({
-  required String folderPath,
-  int? minimumDurationSeconds,
-  PlatformInt64? minimumFileSizeBytes,
-}) => RustLib.instance.api.crateApiParseMusicFolder(
-  folderPath: folderPath,
-  minimumDurationSeconds: minimumDurationSeconds,
-  minimumFileSizeBytes: minimumFileSizeBytes,
-);
-
-Future<String> parseAudioFromFdAndroid({
-  required int fd,
-  required String fileName,
-  required String pathKey,
-  required String format,
-}) => RustLib.instance.api.crateApiParseAudioFromFdAndroid(
-  fd: fd,
-  fileName: fileName,
-  pathKey: pathKey,
-  format: format,
-);
-
-Future<String> parseAudioFromPathAndroid({
-  required String filePath,
-  required String fileName,
-  required String pathKey,
-  required String format,
-}) => RustLib.instance.api.crateApiParseAudioFromPathAndroid(
-  filePath: filePath,
-  fileName: fileName,
-  pathKey: pathKey,
-  format: format,
-);
-
-Future<String> extractSongCoverThumbnailFromPath({
-  required String cacheRoot,
-  required String sourceKey,
-  required String realPath,
-}) => RustLib.instance.api.crateApiExtractSongCoverThumbnailFromPath(
-  cacheRoot: cacheRoot,
-  sourceKey: sourceKey,
-  realPath: realPath,
-);
-
-Future<String> scanSafSongsCommit({
-  required String dbPath,
-  required String folderKey,
-  required String songsJson,
-  int? minimumDurationSeconds,
-  PlatformInt64? minimumFileSizeBytes,
-}) => RustLib.instance.api.crateApiScanSafSongsCommit(
-  dbPath: dbPath,
-  folderKey: folderKey,
-  songsJson: songsJson,
-  minimumDurationSeconds: minimumDurationSeconds,
-  minimumFileSizeBytes: minimumFileSizeBytes,
-);
-
-Future<String> listRemoteSources({required String dbPath}) =>
-    RustLib.instance.api.crateApiListRemoteSources(dbPath: dbPath);
-
-Future<String> saveRemoteSource({
-  required String dbPath,
-  required String sourceJson,
-}) => RustLib.instance.api.crateApiSaveRemoteSource(
-  dbPath: dbPath,
-  sourceJson: sourceJson,
-);
-
-Future<void> removeRemoteSource({
-  required String dbPath,
-  required String sourceId,
-}) => RustLib.instance.api.crateApiRemoveRemoteSource(
-  dbPath: dbPath,
-  sourceId: sourceId,
-);
-
 Future<String> syncRemoteSource({
   required String dbPath,
   required String cacheRoot,
@@ -345,20 +172,6 @@ Future<String> syncRemoteSource({
   dbPath: dbPath,
   cacheRoot: cacheRoot,
   sourceId: sourceId,
-);
-
-Future<String> getRemoteCacheUsage({required String cacheRoot}) =>
-    RustLib.instance.api.crateApiGetRemoteCacheUsage(cacheRoot: cacheRoot);
-
-Future<String> clearRemoteCache({required String cacheRoot}) =>
-    RustLib.instance.api.crateApiClearRemoteCache(cacheRoot: cacheRoot);
-
-Future<String> remotePlaybackSource({
-  required String dbPath,
-  required String remoteUri,
-}) => RustLib.instance.api.crateApiRemotePlaybackSource(
-  dbPath: dbPath,
-  remoteUri: remoteUri,
 );
 
 Future<String> authAuthedRequest({
@@ -389,22 +202,6 @@ Future<String> authGetCredentials({required String dataDir}) =>
 Future<void> authClearCredentials({required String dataDir}) =>
     RustLib.instance.api.crateApiAuthClearCredentials(dataDir: dataDir);
 
-Future<void> authSetBaseUrl({
-  required String dataDir,
-  required String baseUrl,
-}) => RustLib.instance.api.crateApiAuthSetBaseUrl(
-  dataDir: dataDir,
-  baseUrl: baseUrl,
-);
-
-Future<void> authSetApiSecret({
-  required String dataDir,
-  required String apiSecret,
-}) => RustLib.instance.api.crateApiAuthSetApiSecret(
-  dataDir: dataDir,
-  apiSecret: apiSecret,
-);
-
 Future<String> getLibraryFolders({required String dbPath}) =>
     RustLib.instance.api.crateApiGetLibraryFolders(dbPath: dbPath);
 
@@ -428,16 +225,6 @@ Future<String> getLibrarySongsByPaths({
 }) => RustLib.instance.api.crateApiGetLibrarySongsByPaths(
   dbPath: dbPath,
   paths: paths,
-);
-
-Future<String> searchLibrarySongs({
-  required String dbPath,
-  required String query,
-  BigInt? limit,
-}) => RustLib.instance.api.crateApiSearchLibrarySongs(
-  dbPath: dbPath,
-  query: query,
-  limit: limit,
 );
 
 Future<String> getLibraryArtistCatalog({required String dbPath}) =>
@@ -497,16 +284,6 @@ Future<String> getSongCover({
   path: path,
 );
 
-Future<String> extractSongCoverThumbnailFromFd({
-  required String cacheRoot,
-  required String path,
-  required int fd,
-}) => RustLib.instance.api.crateApiExtractSongCoverThumbnailFromFd(
-  cacheRoot: cacheRoot,
-  path: path,
-  fd: fd,
-);
-
 Future<String> getSongLyricsPayload({
   required String dbPath,
   required String path,
@@ -533,52 +310,6 @@ Future<String> saveSongLyrics({
 Future<String> getSongLyrics({required String dbPath, required String path}) =>
     RustLib.instance.api.crateApiGetSongLyrics(dbPath: dbPath, path: path);
 
-Future<String> readLyricsFile({required String path}) =>
-    RustLib.instance.api.crateApiReadLyricsFile(path: path);
-
-Future<String> saveSongBackground({
-  required String dbPath,
-  required String songBackgroundsRoot,
-  required String songPath,
-  required String backgroundPath,
-}) => RustLib.instance.api.crateApiSaveSongBackground(
-  dbPath: dbPath,
-  songBackgroundsRoot: songBackgroundsRoot,
-  songPath: songPath,
-  backgroundPath: backgroundPath,
-);
-
-Future<String> getSongBackground({
-  required String dbPath,
-  required String songPath,
-}) => RustLib.instance.api.crateApiGetSongBackground(
-  dbPath: dbPath,
-  songPath: songPath,
-);
-
-Future<void> clearSongBackground({
-  required String dbPath,
-  required String songBackgroundsRoot,
-  required String songPath,
-}) => RustLib.instance.api.crateApiClearSongBackground(
-  dbPath: dbPath,
-  songBackgroundsRoot: songBackgroundsRoot,
-  songPath: songPath,
-);
-
-Future<String> saveSongInfo({
-  required String dbPath,
-  required String path,
-  required String payloadJson,
-}) => RustLib.instance.api.crateApiSaveSongInfo(
-  dbPath: dbPath,
-  path: path,
-  payloadJson: payloadJson,
-);
-
-Future<String> getSongDetail({required String dbPath, required String path}) =>
-    RustLib.instance.api.crateApiGetSongDetail(dbPath: dbPath, path: path);
-
 Future<void> savePlaybackSession({
   required String dbPath,
   required String sessionJson,
@@ -590,12 +321,6 @@ Future<void> savePlaybackSession({
 Future<String> loadPlaybackSession({required String dbPath}) =>
     RustLib.instance.api.crateApiLoadPlaybackSession(dbPath: dbPath);
 
-Future<String> sessionGetPlaybackSession({required String dbPath}) =>
-    RustLib.instance.api.crateApiSessionGetPlaybackSession(dbPath: dbPath);
-
-Future<void> sessionFlushPlaybackSession({required String dbPath}) =>
-    RustLib.instance.api.crateApiSessionFlushPlaybackSession(dbPath: dbPath);
-
 Future<void> updatePlaybackPosition({
   required String dbPath,
   required double positionSecs,
@@ -604,51 +329,6 @@ Future<void> updatePlaybackPosition({
   dbPath: dbPath,
   positionSecs: positionSecs,
   isPlaying: isPlaying,
-);
-
-Future<String> previewRename({
-  required String rootPath,
-  required String configJson,
-}) => RustLib.instance.api.crateApiPreviewRename(
-  rootPath: rootPath,
-  configJson: configJson,
-);
-
-Future<int> applyRename({required String operationsJson}) =>
-    RustLib.instance.api.crateApiApplyRename(operationsJson: operationsJson);
-
-Future<String> refreshFolderSongs({
-  required String dbPath,
-  required String folderPath,
-  int? minimumDurationSeconds,
-  PlatformInt64? minimumFileSizeBytes,
-}) => RustLib.instance.api.crateApiRefreshFolderSongs(
-  dbPath: dbPath,
-  folderPath: folderPath,
-  minimumDurationSeconds: minimumDurationSeconds,
-  minimumFileSizeBytes: minimumFileSizeBytes,
-);
-
-Future<String> resolveDownloadFullPath({
-  required String directory,
-  required String title,
-  required String artist,
-  required String album,
-  required String url,
-  required String quality,
-  required bool keepSourceFilename,
-  required String fileNameStyle,
-  required bool overwriteExisting,
-}) => RustLib.instance.api.crateApiResolveDownloadFullPath(
-  directory: directory,
-  title: title,
-  artist: artist,
-  album: album,
-  url: url,
-  quality: quality,
-  keepSourceFilename: keepSourceFilename,
-  fileNameStyle: fileNameStyle,
-  overwriteExisting: overwriteExisting,
 );
 
 /// 启动 AAudio 共享模式 DSP 播放（走系统混音器，输出到当前默认设备）。返回设备名或错误信息。
@@ -704,9 +384,6 @@ Future<void> seekUsbExclusive({
 Future<void> setUsbExclusiveVolume({required double volume}) =>
     RustLib.instance.api.crateApiSetUsbExclusiveVolume(volume: volume);
 
-Future<void> setUsbExclusiveVolumeBalanceGain({required double gain}) =>
-    RustLib.instance.api.crateApiSetUsbExclusiveVolumeBalanceGain(gain: gain);
-
 Future<void> setUsbExclusiveEqualizer({required String settingsJson}) => RustLib
     .instance
     .api
@@ -734,32 +411,6 @@ Future<void> setUsbExclusiveSkipSilence({
   thresholdDb: thresholdDb,
   keepMs: keepMs,
 );
-
-/// 预排下一首：格式与当前流一致时，当前曲播完直接接上（无缝），
-/// 不一致或准备失败会自动退回普通切歌，不需要前端处理。
-Future<void> setUsbExclusiveNext({
-  required String path,
-  String? streamCacheUrl,
-  String? streamCacheHeadersJson,
-}) => RustLib.instance.api.crateApiSetUsbExclusiveNext(
-  path: path,
-  streamCacheUrl: streamCacheUrl,
-  streamCacheHeadersJson: streamCacheHeadersJson,
-);
-
-/// 取消预排（手动切歌/插队/seek 越界时调用）。
-Future<void> cancelUsbExclusiveNext() =>
-    RustLib.instance.api.crateApiCancelUsbExclusiveNext();
-
-/// 设置曲间交叉淡入淡出时长（毫秒，0 = 关闭）。运行期可改，不用重启管线。
-Future<void> setUsbExclusiveCrossfade({required int ms}) =>
-    RustLib.instance.api.crateApiSetUsbExclusiveCrossfade(ms: ms);
-
-/// 取出并清空当前管线的诊断信息（seek/拼接/交叉/跳过静音等关键事件）。
-///
-/// 供前端在排查「无缝/淡入淡出/跳静音有没有真的生效」时打日志用。
-Future<String> takeUsbExclusivePipelineDiag() =>
-    RustLib.instance.api.crateApiTakeUsbExclusivePipelineDiag();
 
 /// 下载在线歌曲真实音源直链到指定路径（流式写入 + QMC2/CENC 解密），返回最终路径。
 ///
@@ -791,14 +442,6 @@ Future<String> resolveQsPlay({
   quality: quality,
 );
 
-Future<String> decryptQmcFileStandalone({
-  required String filePath,
-  String? ekey,
-}) => RustLib.instance.api.crateApiDecryptQmcFileStandalone(
-  filePath: filePath,
-  ekey: ekey,
-);
-
 Future<String> finalizeDownloadExtras({required String requestJson}) => RustLib
     .instance
     .api
@@ -824,9 +467,6 @@ Future<String> readPluginFile({required String path}) =>
 Future<String> proxyImage({required String url, String? referer}) =>
     RustLib.instance.api.crateApiProxyImage(url: url, referer: referer);
 
-Future<String> readImageBase64({required String path}) =>
-    RustLib.instance.api.crateApiReadImageBase64(path: path);
-
 Future<String> downloadVideoToCache({
   required String cacheDir,
   required String url,
@@ -845,33 +485,8 @@ Future<void> removeCachedBackgroundVideo({
   path: path,
 );
 
-Future<String> hostZzcSign({required String text}) =>
-    RustLib.instance.api.crateApiHostZzcSign(text: text);
-
-Future<String> hostKugouSign({
-  required String params,
-  required String platform,
-  String? body,
-}) => RustLib.instance.api.crateApiHostKugouSign(
-  params: params,
-  platform: platform,
-  body: body,
-);
-
-Future<String> hostKugouRequestKey() =>
-    RustLib.instance.api.crateApiHostKugouRequestKey();
-
-Future<String> hostMiguSign({required String text, required String time}) =>
-    RustLib.instance.api.crateApiHostMiguSign(text: text, time: time);
-
-Future<String> hostLinuxapiEncrypt({required String payload}) =>
-    RustLib.instance.api.crateApiHostLinuxapiEncrypt(payload: payload);
-
 Future<String> hostWeapiEncrypt({required String payload}) =>
     RustLib.instance.api.crateApiHostWeapiEncrypt(payload: payload);
-
-Future<String> hostSha256Hex({required String text}) =>
-    RustLib.instance.api.crateApiHostSha256Hex(text: text);
 
 /// 校验服务端下发的兜底配置签名（ed25519，双公钥槽位）。
 /// `key_id` 为响应携带的 keyId（可选）：已知 keyId 仅对该槽位严格验签，
@@ -956,98 +571,11 @@ Future<void> pluginEngineDestroy({
 Future<void> pluginEngineDestroyAll({required String dataDir}) =>
     RustLib.instance.api.crateApiPluginEngineDestroyAll(dataDir: dataDir);
 
-Future<void> cancelRecognizeSystemAudio() =>
-    RustLib.instance.api.crateApiCancelRecognizeSystemAudio();
-
 Future<String> recognizeWithPcm({required List<int> pcm}) =>
     RustLib.instance.api.crateApiRecognizeWithPcm(pcm: pcm);
 
-Future<void> setStreamCacheMaxSizeBytes({required BigInt bytes}) =>
-    RustLib.instance.api.crateApiSetStreamCacheMaxSizeBytes(bytes: bytes);
-
-Future<BigInt> streamCacheCurrentBytes() =>
-    RustLib.instance.api.crateApiStreamCacheCurrentBytes();
-
-Future<BigInt> streamCacheMaxBytes() =>
-    RustLib.instance.api.crateApiStreamCacheMaxBytes();
-
 Future<void> clearStreamCache() =>
     RustLib.instance.api.crateApiClearStreamCache();
-
-Future<String> statsGetQualityDistribution({required String dbPath}) =>
-    RustLib.instance.api.crateApiStatsGetQualityDistribution(dbPath: dbPath);
-
-Future<String> statsGetFormatDistribution({required String dbPath}) =>
-    RustLib.instance.api.crateApiStatsGetFormatDistribution(dbPath: dbPath);
-
-Future<String> statsGetLibraryStats({required String dbPath}) =>
-    RustLib.instance.api.crateApiStatsGetLibraryStats(dbPath: dbPath);
-
-Future<void> statsResetLocalStatistics({required String dbPath}) =>
-    RustLib.instance.api.crateApiStatsResetLocalStatistics(dbPath: dbPath);
-
-Future<String> statsGetFavoriteArtistCatalog({
-  required String dbPath,
-  required List<String> favoritePaths,
-}) => RustLib.instance.api.crateApiStatsGetFavoriteArtistCatalog(
-  dbPath: dbPath,
-  favoritePaths: favoritePaths,
-);
-
-Future<String> statsGetFavoriteAlbumCatalog({
-  required String dbPath,
-  required List<String> favoritePaths,
-}) => RustLib.instance.api.crateApiStatsGetFavoriteAlbumCatalog(
-  dbPath: dbPath,
-  favoritePaths: favoritePaths,
-);
-
-Future<String> statsGetFavoriteSongPathsView({
-  required String dbPath,
-  required List<String> favoritePaths,
-  String? query,
-  required String sortMode,
-  String? detailFilterType,
-  String? detailFilterValue,
-}) => RustLib.instance.api.crateApiStatsGetFavoriteSongPathsView(
-  dbPath: dbPath,
-  favoritePaths: favoritePaths,
-  query: query,
-  sortMode: sortMode,
-  detailFilterType: detailFilterType,
-  detailFilterValue: detailFilterValue,
-);
-
-Future<String> statsGetRecentAlbumCatalog({
-  required String dbPath,
-  required String recentEntriesJson,
-}) => RustLib.instance.api.crateApiStatsGetRecentAlbumCatalog(
-  dbPath: dbPath,
-  recentEntriesJson: recentEntriesJson,
-);
-
-Future<String> statsGetRecentSongPathsView({
-  required String dbPath,
-  required String recentEntriesJson,
-  String? query,
-  required String sortMode,
-}) => RustLib.instance.api.crateApiStatsGetRecentSongPathsView(
-  dbPath: dbPath,
-  recentEntriesJson: recentEntriesJson,
-  query: query,
-  sortMode: sortMode,
-);
-
-Future<String> statsGetRecentPlaylistCatalog({
-  required String playlistsJson,
-  required String recentEntriesJson,
-}) => RustLib.instance.api.crateApiStatsGetRecentPlaylistCatalog(
-  playlistsJson: playlistsJson,
-  recentEntriesJson: recentEntriesJson,
-);
-
-Future<void> clearCoverCache({required String cacheDir}) =>
-    RustLib.instance.api.crateApiClearCoverCache(cacheDir: cacheDir);
 
 Future<String> getLxCover({required String songInfoJson}) =>
     RustLib.instance.api.crateApiGetLxCover(songInfoJson: songInfoJson);
@@ -1120,104 +648,6 @@ Future<String> fetchImageBytes({required String url}) =>
 Future<void> embedAudioMetadata({required String requestJson}) =>
     RustLib.instance.api.crateApiEmbedAudioMetadata(requestJson: requestJson);
 
-Future<bool> isDirectory({required String path}) =>
-    RustLib.instance.api.crateApiIsDirectory(path: path);
-
-Future<String> saveArtistAvatar({
-  required String dbPath,
-  required String coversRoot,
-  required PlatformInt64 artistId,
-  required String imagePath,
-  required bool writeToTags,
-}) => RustLib.instance.api.crateApiSaveArtistAvatar(
-  dbPath: dbPath,
-  coversRoot: coversRoot,
-  artistId: artistId,
-  imagePath: imagePath,
-  writeToTags: writeToTags,
-);
-
-Future<String> getLibrarySongPathsForAllView({
-  required String dbPath,
-  String? query,
-  String? artistFilter,
-  String? albumFilter,
-  required String sortMode,
-}) => RustLib.instance.api.crateApiGetLibrarySongPathsForAllView(
-  dbPath: dbPath,
-  query: query,
-  artistFilter: artistFilter,
-  albumFilter: albumFilter,
-  sortMode: sortMode,
-);
-
-Future<String> scanLibrary({
-  required String dbPath,
-  int? minimumDurationSeconds,
-  PlatformInt64? minimumFileSizeBytes,
-}) => RustLib.instance.api.crateApiScanLibrary(
-  dbPath: dbPath,
-  minimumDurationSeconds: minimumDurationSeconds,
-  minimumFileSizeBytes: minimumFileSizeBytes,
-);
-
-Future<String> getFolderChildren({
-  required String dbPath,
-  required String folderPath,
-}) => RustLib.instance.api.crateApiGetFolderChildren(
-  dbPath: dbPath,
-  folderPath: folderPath,
-);
-
-Future<String> getFolderFirstSong({
-  required String dbPath,
-  required String folderPath,
-}) => RustLib.instance.api.crateApiGetFolderFirstSong(
-  dbPath: dbPath,
-  folderPath: folderPath,
-);
-
-Future<String> createFolder({
-  required String parentPath,
-  required String folderName,
-}) => RustLib.instance.api.crateApiCreateFolder(
-  parentPath: parentPath,
-  folderName: folderName,
-);
-
-Future<void> deleteFolder({required String path}) =>
-    RustLib.instance.api.crateApiDeleteFolder(path: path);
-
-Future<void> moveFileToFolder({
-  required String dbPath,
-  required String sourcePath,
-  required String targetFolder,
-}) => RustLib.instance.api.crateApiMoveFileToFolder(
-  dbPath: dbPath,
-  sourcePath: sourcePath,
-  targetFolder: targetFolder,
-);
-
-Future<String> batchMoveMusicFiles({
-  required String dbPath,
-  required List<String> paths,
-  required String targetFolder,
-}) => RustLib.instance.api.crateApiBatchMoveMusicFiles(
-  dbPath: dbPath,
-  paths: paths,
-  targetFolder: targetFolder,
-);
-
-Future<void> moveMusicFile({
-  required String dbPath,
-  required String oldPath,
-  required String newPath,
-}) => RustLib.instance.api.crateApiMoveMusicFile(
-  dbPath: dbPath,
-  oldPath: oldPath,
-  newPath: newPath,
-);
-
 Future<void> deleteMusicFile({required String path}) =>
     RustLib.instance.api.crateApiDeleteMusicFile(path: path);
 
@@ -1227,28 +657,6 @@ Future<void> removeSongsFromHistoryAndStatistics({
 }) => RustLib.instance.api.crateApiRemoveSongsFromHistoryAndStatistics(
   dbPath: dbPath,
   songPaths: songPaths,
-);
-
-Future<String> resolveDownloadPath({
-  required String directory,
-  required String fileName,
-  required bool overwriteExisting,
-}) => RustLib.instance.api.crateApiResolveDownloadPath(
-  directory: directory,
-  fileName: fileName,
-  overwriteExisting: overwriteExisting,
-);
-
-Future<String> buildDownloadBasename({
-  required String title,
-  required String artist,
-  required String album,
-  required String fileNameStyle,
-}) => RustLib.instance.api.crateApiBuildDownloadBasename(
-  title: title,
-  artist: artist,
-  album: album,
-  fileNameStyle: fileNameStyle,
 );
 
 Future<String> saveDownloadBytes({
@@ -1267,44 +675,12 @@ Future<String> saveDownloadLyrics({
   destPath: destPath,
 );
 
-Future<String> getStreamCacheInfo() =>
-    RustLib.instance.api.crateApiGetStreamCacheInfo();
-
-Future<bool> isStreamCached({required String url}) =>
-    RustLib.instance.api.crateApiIsStreamCached(url: url);
-
-Future<BigInt> copyStreamCache({
-  required String url,
-  required String destPath,
-}) =>
-    RustLib.instance.api.crateApiCopyStreamCache(url: url, destPath: destPath);
-
 Future<bool> waitStreamComplete({
   required String url,
   required BigInt timeoutSecs,
 }) => RustLib.instance.api.crateApiWaitStreamComplete(
   url: url,
   timeoutSecs: timeoutSecs,
-);
-
-/// 设置流缓存持久化目录。须在首次触碰流缓存前调用
-/// （默认 temp_dir 在 Android 不可持久，对齐桌面端 set_stream_cache_dir）。
-Future<void> setStreamCacheDir({required String path}) =>
-    RustLib.instance.api.crateApiSetStreamCacheDir(path: path);
-
-/// 查询 URL 缓存状态，返回 JSON：
-/// `{"exists":bool,"complete":bool,"failed":bool,"downloaded":u64,"total":u64|null}`。
-Future<String> streamCacheUrlStatus({required String url}) =>
-    RustLib.instance.api.crateApiStreamCacheUrlStatus(url: url);
-
-/// 启动/复用该 URL 的流式下载（代理预热缓存写入）。
-/// `headers` 为 JSON 对象字符串（上游请求头，含 Referer/Cookie/UA 等）。
-Future<void> streamCacheBeginUrlDownload({
-  required String url,
-  required String headers,
-}) => RustLib.instance.api.crateApiStreamCacheBeginUrlDownload(
-  url: url,
-  headers: headers,
 );
 
 /// 按区间读取缓存内容（阻塞至该区间有数据或下载结束）。
@@ -1318,25 +694,6 @@ Future<Uint8List> streamCacheReadUrl({
   offset: offset,
   maxLen: maxLen,
 );
-
-Future<String> updateLoudnessSettings({
-  required String dbPath,
-  required bool enabled,
-  PlatformInt64? songId,
-  String? songPath,
-  required double gainOffsetDb,
-  required bool preventClipping,
-}) => RustLib.instance.api.crateApiUpdateLoudnessSettings(
-  dbPath: dbPath,
-  enabled: enabled,
-  songId: songId,
-  songPath: songPath,
-  gainOffsetDb: gainOffsetDb,
-  preventClipping: preventClipping,
-);
-
-Future<void> statsClearListenStats({required String dbPath}) =>
-    RustLib.instance.api.crateApiStatsClearListenStats(dbPath: dbPath);
 
 Future<void> pluginEngineStoreImport({
   required String dataDir,
@@ -1404,14 +761,6 @@ Future<void> dlnaCastSetVolume({
 Future<String> dlnaCastGetState({required String deviceJson}) =>
     RustLib.instance.api.crateApiDlnaCastGetState(deviceJson: deviceJson);
 
-Future<bool> dlnaUpdateMediaToken({
-  required String token,
-  required String payloadJson,
-}) => RustLib.instance.api.crateApiDlnaUpdateMediaToken(
-  token: token,
-  payloadJson: payloadJson,
-);
-
 Future<int> dlnaEnableRenderer({
   required String friendlyName,
   required String udn,
@@ -1423,36 +772,13 @@ Future<int> dlnaEnableRenderer({
 Future<void> dlnaDisableRenderer() =>
     RustLib.instance.api.crateApiDlnaDisableRenderer();
 
-Future<String> dlnaRendererStatus() =>
-    RustLib.instance.api.crateApiDlnaRendererStatus();
-
 Future<String?> dlnaDmrNextCommand({required BigInt timeoutMs}) =>
     RustLib.instance.api.crateApiDlnaDmrNextCommand(timeoutMs: timeoutMs);
-
-Future<void> dlnaDmrReportPlayback({
-  required String state,
-  required double positionSecs,
-  required double durationSecs,
-  required int volumePercent,
-  required bool muted,
-}) => RustLib.instance.api.crateApiDlnaDmrReportPlayback(
-  state: state,
-  positionSecs: positionSecs,
-  durationSecs: durationSecs,
-  volumePercent: volumePercent,
-  muted: muted,
-);
 
 /// 网盘业务代理（十盘统一入口）。`req_json` 为 {provider, op, cred, params} JSON；
 /// 返回 {result, rotated_cred?} 的 JSON；业务失败 Err(中文文案)。
 Future<String> cloudProxy({required String reqJson}) =>
     RustLib.instance.api.crateApiCloudProxy(reqJson: reqJson);
-
-/// 歌单分享链接规范化：提取平台与纯歌单 ID。
-/// 返回 `{"platform":"netease","id":"123456"}` 的 JSON 字符串；
-/// 未提取到 ID 时返回 None（调用方应原样透传输入）。
-Future<String?> normalizeSheetLinkKeyword({required String input}) =>
-    RustLib.instance.api.crateApiNormalizeSheetLinkKeyword(input: input);
 
 /// 音质键规范化：trim + 小写 + 去空白 + `-`→`_`，查梯子/别名表。
 /// 未知键返回 None。
@@ -1514,11 +840,6 @@ List<String> qualityLadder() => RustLib.instance.api.crateApiQualityLadder();
 String? parseShareLink({required String raw}) =>
     RustLib.instance.api.crateApiParseShareLink(raw: raw);
 
-/// 从混合文本抽取第一条 URL（照搬桌面 URL_EXTRACTOR：遇空白与
-/// `<>\"{}|\\^\`[]` 终止）。未抽取到返回 None。
-String? extractFirstUrl({required String text}) =>
-    RustLib.instance.api.crateApiExtractFirstUrl(text: text);
-
 /// 版本号比较（Core version 单点，对齐 TS compareVersions：
 /// prerelease < stable、数值>字符串、缺段补 0）。
 /// 返回 a>b → 1，a<b → -1，相等 → 0（对齐 Dart compareVersions 语义）。
@@ -1555,18 +876,6 @@ String firstArtist({required String artist}) =>
 String looseNorm({required String text}) =>
     RustLib.instance.api.crateApiLooseNorm(text: text);
 
-/// 松匹配：两串松归一相等，或双方长度均 ≥3 且互为包含。
-bool looseContains({required String a, required String b}) =>
-    RustLib.instance.api.crateApiLooseContains(a: a, b: b);
-
-/// 简单归一：仅 trim + lowercase。
-String simpleNorm({required String text}) =>
-    RustLib.instance.api.crateApiSimpleNorm(text: text);
-
-/// 从首个 `https://`（其次 `http://`）起截取并剥尾部脏字符；无前缀 → 空串。
-String mediaSanitizeUrl({required String raw}) =>
-    RustLib.instance.api.crateApiMediaSanitizeUrl(raw: raw);
-
 /// 请求头规整（Core `normalize_media_request_headers` 单点）。
 /// `headers_json` 为现有请求头 JSON 对象字符串（null/对象均可）。
 /// 返回规整后请求头 JSON 字符串；结果为 null（URL 无效原样返回或处理后头表
@@ -1582,10 +891,6 @@ String? mediaNormalizeRequestHeaders({
 /// 指定 UTC 毫秒时间戳的本地日期键 `yyyy-MM-dd`。
 String localDateKeyAtMillis({required PlatformInt64 epochMs}) =>
     RustLib.instance.api.crateApiLocalDateKeyAtMillis(epochMs: epochMs);
-
-/// `"mm:ss"` → 毫秒；格式不符返回 0。
-PlatformInt64 intervalToMs({required String interval}) =>
-    RustLib.instance.api.crateApiIntervalToMs(interval: interval);
 
 /// `_pickBatch` 种子规则：`dailySeed + batch * 7919`（按位保持 u64 语义，
 /// Dart 侧 mulberry32 内部会截断到 32 位）。
@@ -1627,19 +932,6 @@ String? recommendDedupKey({required String title, required String artist}) =>
 String encryptNeteasePicId({required String picId}) =>
     RustLib.instance.api.crateApiEncryptNeteasePicId(picId: picId);
 
-/// 由网易云 picId 构造封面 URL。
-String neteasePicIdToUrl({required String picId}) =>
-    RustLib.instance.api.crateApiNeteasePicIdToUrl(picId: picId);
-
-/// 构造酷我封面 URL：开头尺寸段替换为目标尺寸并拼主机名；空输入返回 None。
-String? buildKuwoAlbumCoverUrl({
-  required String webAlbumpicShort,
-  required int size,
-}) => RustLib.instance.api.crateApiBuildKuwoAlbumCoverUrl(
-  webAlbumpicShort: webAlbumpicShort,
-  size: size,
-);
-
 /// 归一酷我封面 URL：http → https；`*.kuwo.cn` → `img3.kuwo.cn`；`zimg` 直通。
 String? normalizeKuwoCoverUrl({required String url}) =>
     RustLib.instance.api.crateApiNormalizeKuwoCoverUrl(url: url);
@@ -1656,10 +948,6 @@ String s2TConvert({
   wordMapJson: wordMapJson,
   charMapJson: charMapJson,
 );
-
-/// 文件名清洗：非法字符 `< > : " / \ | ? *` 逐个替换为 `_`，结果 trim。
-String sanitizeFilename({required String name}) =>
-    RustLib.instance.api.crateApiSanitizeFilename(name: name);
 
 class WebdavSourceOverrides {
   final String? baseUrl;
