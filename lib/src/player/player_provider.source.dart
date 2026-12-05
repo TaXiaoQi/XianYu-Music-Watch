@@ -163,8 +163,15 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
     String title,
     String artist,
   ) {
-    String norm(String s) =>
-        s.toLowerCase().replaceAll(RegExp(r'[\s（）()【】\[\]·・\-_~～]'), '');
+    // 松归一单点实现在 Rust core（match_norm::loose_norm），失败回退本地实现。
+    String norm(String s) {
+      try {
+        return looseNorm(text: s);
+      } catch (_) {
+        // 测试环境或 native 库未加载：本地实现
+        return s.toLowerCase().replaceAll(RegExp(r'[\s（）()【】\[\]·・\-_~～]'), '');
+      }
+    }
     final t = norm(title);
     if (t.isEmpty) return null;
     Set<String> artistSet(String raw) => raw

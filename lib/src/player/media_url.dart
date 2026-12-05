@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import '../rust/api.dart' as frb;
+
 bool _isTrailingDirtyChar(int code) {
   return code == 0x2c ||
       code == 0x3b ||
@@ -61,6 +65,29 @@ void _setHeaderIfMissing(
 }
 
 Map<String, String>? normalizeMediaRequestHeaders(
+  String url,
+  Map<String, String>? rawHeaders,
+) {
+  // 单点实现在 Rust core（normalize_media_request_headers），失败回退本地实现。
+  try {
+    final out = frb.mediaNormalizeRequestHeaders(
+      url: url,
+      headersJson: rawHeaders == null ? 'null' : jsonEncode(rawHeaders),
+    );
+    if (out != null) {
+      final v = jsonDecode(out);
+      if (v is Map) {
+        return v.map((k, value) => MapEntry(k.toString(), value.toString()));
+      }
+    }
+    // None 对应 Rust 契约：URL 无效原样返回 null 输入，或处理后头表为空。
+  } catch (_) {
+    // 测试环境或 native 库未加载：走本地实现
+  }
+  return _normalizeMediaRequestHeadersLocal(url, rawHeaders);
+}
+
+Map<String, String>? _normalizeMediaRequestHeadersLocal(
   String url,
   Map<String, String>? rawHeaders,
 ) {
