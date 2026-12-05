@@ -97,6 +97,57 @@ class PluginEngine {
     }
   }
 
+  // ==================== 插件错误识别正则（Core error_patterns 三端单点） ====================
+
+  /// Core plugins::error_patterns 常量缓存（引擎创建后首次调用时拉取一次，
+  /// 参照 ensureFormatRules 模式；Rust 未就绪/调用失败回退 Dart 内置常量）。
+  static Map<String, List<String>>? _coreErrorPatternsCache;
+  static bool _coreErrorPatternsTried = false;
+
+  static const List<String> _coreErrorPatternKinds = [
+    'quality_unsupported',
+    'platform_banned',
+    'capability',
+    'auth_fail',
+    'deterministic_failure',
+    'quality_banned',
+  ];
+
+  static List<String>? _coreErrorPatterns(String kind) {
+    if (!_coreErrorPatternsTried) {
+      _coreErrorPatternsTried = true;
+      try {
+        _coreErrorPatternsCache = {
+          for (final k in _coreErrorPatternKinds)
+            k: frb.pluginErrorPatterns(kind: k),
+        };
+      } catch (_) {
+        _coreErrorPatternsCache = null;
+      }
+    }
+    return _coreErrorPatternsCache?[kind];
+  }
+
+  /// Core 常量优先，空/失败回退 fallback（内置 Dart 正则表）。
+  static List<String> _errorPatternsWithFallback(
+    String kind,
+    List<String> fallback,
+  ) =>
+      _coreErrorPatterns(kind) ?? fallback;
+
+  /// 预热 Core 错误正则缓存（引擎创建时调用一次；同步调用失败静默，
+  /// 各判定函数回退内置常量）。
+  static void ensureErrorPatterns() {
+    _coreErrorPatterns('quality_unsupported');
+  }
+
+  static bool _matchesAnyPattern(String msg, List<String> patterns) {
+    for (final pattern in patterns) {
+      if (RegExp(pattern, caseSensitive: false).hasMatch(msg)) return true;
+    }
+    return false;
+  }
+
   String _resolveId(String pluginId) => _aliases[pluginId] ?? pluginId;
   bool isReady(String pluginId) => _ready.contains(_resolveId(pluginId));
 
@@ -836,22 +887,43 @@ class PluginEngine {
     }
   }
 
-  // 三端统一鉴权失效关键词（与桌面端 AUTH_FAIL_RE / isAuthError 一致）
-  static bool isAuthFailureMessage(String msg) =>
-      RegExp(r'API密钥|API\s*key|api[_\s-]?secret|卡密|\b40[13]\b|鉴权失效已临时熔断',
-              caseSensitive: false)
-          .hasMatch(msg);
+  // 三端统一鉴权失效关键词（与桌面端 AUTH_FAIL_RE / isAuthError 一致）。
+  // 数据源：Core error_patterns auth_fail（失败回退内置），其余判定分支不变。
+  static const List<String> _builtinAuthFailPatterns = [
+    r'API密钥',
+    r'API\s*key',
+    r'api[_\s-]?secret',
+    r'卡密',
+    r'\b40[13]\b',
+    r'鉴权失效已临时熔断',
+  ];
+
+  static bool isAuthFailureMessage(String msg) => _matchesAnyPattern(
+      msg, _errorPatternsWithFallback('auth_fail', _builtinAuthFailPatterns));
 
   // ==================== 确定性失败负缓存（与移动端一致） ====================
   // 能力型报错（不支持平台/音质）：与鉴权无关
-  static bool isCapabilityFailureMessage(String msg) => RegExp(
-          r'不支持该平台|不支持.{0,8}音质|音质.{0,8}不支持|无此音质|未开放平台',
-          caseSensitive: false)
-      .hasMatch(msg);
+  static const List<String> _builtinCapabilityPatterns = [
+    r'不支持该平台',
+    r'不支持.{0,8}音质',
+    r'音质.{0,8}不支持',
+    r'无此音质',
+    r'未开放平台',
+  ];
+
+  static bool isCapabilityFailureMessage(String msg) => _matchesAnyPattern(
+      msg, _errorPatternsWithFallback('capability', _builtinCapabilityPatterns));
 
   // 平台级能力缺失（该平台所有档位都不可用）
-  static bool _isPlatformUnsupportedMessage(String msg) =>
-      RegExp(r'不支持该平台|未开放平台', caseSensitive: false).hasMatch(msg);
+  static const List<String> _builtinPlatformBannedPatterns = [
+    r'不支持该平台',
+    r'未开放平台',
+  ];
+
+  static bool _isPlatformUnsupportedMessage(String msg) => _matchesAnyPattern(
+      msg,
+      _errorPatternsWithFallback(
+          'platform_banned', _builtinPlatformBannedPatterns));
 
   // 封 IP / 插件实例缺失等重试注定同样失败的错误：按插件记 60s 冷却，
   // 任一成功响应即解除。此前每首歌会按音质阶梯 × 兜底插件逐级重打数百次。
@@ -862,8 +934,18 @@ class PluginEngine {
   static final Map<String, DateTime> _capabilityBannedUntil = {};
   static const Duration _capabilityBanTtl = Duration(seconds: 60);
 
-  static bool _isDeterministicFailureMessage(String msg) =>
-      RegExp(r'block\s*ip|插件实例不存在', caseSensitive: false).hasMatch(msg);
+  static const List<String> _builtinDeterministicFailurePatterns = [
+    r'block\s*ip',
+    r'插件实例不存在',
+  ];
+
+  // 档位级音质缺失兜底（原 :914 内联式，单列对齐 Watch 分级用法）
+  static const List<String> _builtinQualityBannedPatterns = [r'无此音质'];
+
+  static bool _isDeterministicFailureMessage(String msg) => _matchesAnyPattern(
+      msg,
+      _errorPatternsWithFallback(
+          'deterministic_failure', _builtinDeterministicFailurePatterns));
 
   static bool _isDeterministicBanned(String pluginId) {
     final until = _deterministicBannedUntil[pluginId];
@@ -906,12 +988,16 @@ class PluginEngine {
       String pluginId, String platform, String quality, String msg) {
     if (platform.isEmpty) return;
     // 平台级优先判定：卡密类报错常写「不支持该平台或音质」，两者都能匹配，
-    // 按平台级处理（该平台全部档位短路），档位级仅兜纯音质报错
+    // 按平台级处理（该平台全部档位短路），档位级仅兜纯音质报错。
+    // 档位级兜底数据源：Core quality_banned（失败回退内置「无此音质」）
     final key = _isPlatformUnsupportedMessage(msg)
         ? '$pluginId|$platform'
         : (quality.isNotEmpty &&
                 (isUnsupportedQualityError(msg) ||
-                    RegExp(r'无此音质', caseSensitive: false).hasMatch(msg)))
+                    _matchesAnyPattern(
+                        msg,
+                        _errorPatternsWithFallback('quality_banned',
+                            _builtinQualityBannedPatterns))))
             ? '$pluginId|$platform|$quality'
             : '';
     if (key.isEmpty || _capabilityBannedUntil.containsKey(key)) return;
@@ -1483,9 +1569,20 @@ bool isSongLevelError(String message) {
   return false;
 }
 
+/// 音质不支持判定：Core error_patterns quality_unsupported 优先（失败回退
+/// 内置式，两份逐字一致），匹配逻辑与原内联 RegExp 等价。
+const List<String> builtinQualityUnsupportedPatterns = [
+  r'不支持.*音质',
+  r'音质.*不支持',
+  r'quality.*not\s+support',
+  r'not\s+support.*quality',
+];
+
 bool isUnsupportedQualityError(String message) {
-  return RegExp(
-    r'不支持.*音质|音质.*不支持|quality.*not\s+support|not\s+support.*quality',
-    caseSensitive: false,
-  ).hasMatch(message);
+  final patterns = PluginEngine._errorPatternsWithFallback(
+      'quality_unsupported', builtinQualityUnsupportedPatterns);
+  for (final pattern in patterns) {
+    if (RegExp(pattern, caseSensitive: false).hasMatch(message)) return true;
+  }
+  return false;
 }

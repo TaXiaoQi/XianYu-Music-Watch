@@ -1472,6 +1472,13 @@ List<String> qualityCandidates({
   declaredKeys: declaredKeys,
 );
 
+/// 插件错误识别正则常量（Core plugins::error_patterns 三端单点）。
+/// `kind` 取值：quality_unsupported / platform_banned / capability /
+/// auth_fail / deterministic_failure / quality_banned，未知值返回空表。
+/// Watch 引擎创建时按类别拉取一次缓存，失败回退 Dart 内置常量。
+List<String> pluginErrorPatterns({required String kind}) =>
+    RustLib.instance.api.crateApiPluginErrorPatterns(kind: kind);
+
 /// 生成 MusicFree 插件原生音质候选序列（对齐 Mobile
 /// `_pluginMusicFreeNativeCandidates`：无损档位后插入 `super`、声明键经
 /// 归一比对、declared 为空只取首个候选）。
