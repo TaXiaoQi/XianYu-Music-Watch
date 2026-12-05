@@ -534,6 +534,7 @@ class PluginUpdateService {
         if (await PluginPreferences.getSkipUpdateCheck(source.id)) continue;
         final entry = <String, dynamic>{
           'id': source.id,
+          'name': source.name,
           'version': source.version,
           'format': source.format.value,
           'srcUrl': source.sourceUrl.startsWith('http') ? source.sourceUrl : '',
