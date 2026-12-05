@@ -2233,6 +2233,178 @@ pub fn parse_recommend_dsl(json: String) -> Option<String> {
     serde_json::to_string(&payload).ok()
 }
 
+// =========================================================================
+// 歌词边界规整单点（XianYu-Music-Core music::lyrics::lyric_boundary）
+// =========================================================================
+
+/// 规整歌词行时间边界（Core `normalize_line_boundaries` 单点）。
+/// 入参为行数组 JSON 字符串（契约：每项 `time_ms`/`end_ms`/`text`/`words`
+/// [{`text`,`start`,`end`,`romaji`}]，start/end 单位秒；其余字段原样透传）。
+/// JSON 非法返回 None（Dart 端回退本地实现）。
+#[frb(sync)]
+pub fn normalize_line_boundaries(lines_json: String) -> Option<String> {
+    let lines: Vec<serde_json::Value> = serde_json::from_str(&lines_json).ok()?;
+    let out = xianyu_core::music::lyrics::normalize_line_boundaries(&lines);
+    serde_json::to_string(&out).ok()
+}
+
+// =========================================================================
+// 歌名/歌手匹配归一化单点（XianYu-Music-Core music::match_norm）
+// =========================================================================
+
+/// 强归一：小写 + 删括号段 + 删空白与常见标点（对齐 Watch
+/// `daily_recommend._normalizeText`）。
+#[frb(sync)]
+pub fn strong_norm(text: String) -> String {
+    xianyu_core::music::match_norm::strong_norm(&text)
+}
+
+/// 取主唱：按 `/`、`、`、`,`、`&` 拆分取首段 trim。
+#[frb(sync)]
+pub fn first_artist(artist: String) -> String {
+    xianyu_core::music::match_norm::first_artist(&artist)
+}
+
+/// 松归一：小写 + 删空白与常见分隔/标点（对齐 Watch
+/// `player_provider.source._pickMatch` 的 norm）。
+#[frb(sync)]
+pub fn loose_norm(text: String) -> String {
+    xianyu_core::music::match_norm::loose_norm(&text)
+}
+
+/// 松匹配：两串松归一相等，或双方长度均 ≥3 且互为包含。
+#[frb(sync)]
+pub fn loose_contains(a: String, b: String) -> bool {
+    xianyu_core::music::match_norm::loose_contains(&a, &b)
+}
+
+/// 简单归一：仅 trim + lowercase。
+#[frb(sync)]
+pub fn simple_norm(text: String) -> String {
+    xianyu_core::music::match_norm::simple_norm(&text)
+}
+
+// =========================================================================
+// 媒体 URL / 请求头规整单点（XianYu-Music-Core music::media_platform）
+// =========================================================================
+
+/// 从首个 `https://`（其次 `http://`）起截取并剥尾部脏字符；无前缀 → 空串。
+#[frb(sync)]
+pub fn media_sanitize_url(raw: String) -> String {
+    xianyu_core::music::media_platform::sanitize_media_url(&raw)
+}
+
+/// 请求头规整（Core `normalize_media_request_headers` 单点）。
+/// `headers_json` 为现有请求头 JSON 对象字符串（null/对象均可）。
+/// 返回规整后请求头 JSON 字符串；结果为 null（URL 无效原样返回或处理后头表
+/// 为空）或 JSON 非法时返回 None（Dart 端回退本地实现）。
+#[frb(sync)]
+pub fn media_normalize_request_headers(url: String, headers_json: String) -> Option<String> {
+    let cur: serde_json::Value = serde_json::from_str(&headers_json).unwrap_or(serde_json::Value::Null);
+    match xianyu_core::music::media_platform::normalize_media_request_headers(&url, &cur) {
+        serde_json::Value::Null => None,
+        v => serde_json::to_string(&v).ok(),
+    }
+}
+
+// =========================================================================
+// 每日推荐端侧批次工具单点（XianYu-Music-Core music::recommend）
+// =========================================================================
+
+/// 指定 UTC 毫秒时间戳的本地日期键 `yyyy-MM-dd`。
+#[frb(sync)]
+pub fn local_date_key_at_millis(epoch_ms: i64) -> String {
+    xianyu_core::music::recommend::local_date_key_at_millis(epoch_ms)
+}
+
+/// `"mm:ss"` → 毫秒；格式不符返回 0。
+#[frb(sync)]
+pub fn interval_to_ms(interval: String) -> i64 {
+    xianyu_core::music::recommend::interval_to_ms(&interval)
+}
+
+/// `_pickBatch` 种子规则：`dailySeed + batch * 7919`（按位保持 u64 语义，
+/// Dart 侧 mulberry32 内部会截断到 32 位）。
+#[frb(sync)]
+pub fn pick_batch_seed(daily_seed: i64, batch: i64) -> i64 {
+    xianyu_core::music::recommend::pick_batch_seed(daily_seed, batch) as i64
+}
+
+/// 端侧批次挑选：Fisher-Yates 降序洗牌 + 截断到 `max(1, count)` 条。
+/// `items_json` 为候选歌曲 JSON 数组字符串；JSON 非法返回 None。
+#[frb(sync)]
+pub fn shuffle_picked(items_json: String, seed: i64, count: i64) -> Option<String> {
+    let items: Vec<serde_json::Value> = serde_json::from_str(&items_json).ok()?;
+    let out = xianyu_core::music::recommend::shuffle_picked(&items, seed as u64, count.max(0) as usize);
+    serde_json::to_string(&out).ok()
+}
+
+/// 排除键：`strong_norm(title)|strong_norm(first_artist(artist))`。
+#[frb(sync)]
+pub fn recommend_exclusion_key(title: String, artist: String) -> String {
+    xianyu_core::music::recommend::recommend_exclusion_key(&title, &artist)
+}
+
+/// 可空语义去重键：任一归一结果为空 → None。
+#[frb(sync)]
+pub fn recommend_dedup_key(title: String, artist: String) -> Option<String> {
+    xianyu_core::music::recommend::recommend_dedup_key(&title, &artist)
+}
+
+// =========================================================================
+// 封面 URL 纯函数单点（XianYu-Music-Core music::cover_url）
+// =========================================================================
+
+/// 网易云图片 ID 加密（picId 异或固定密钥 → MD5 → base64 URL-safe 替换）。
+#[frb(sync)]
+pub fn encrypt_netease_pic_id(pic_id: String) -> String {
+    xianyu_core::music::cover_url::encrypt_netease_pic_id(&pic_id)
+}
+
+/// 由网易云 picId 构造封面 URL。
+#[frb(sync)]
+pub fn netease_pic_id_to_url(pic_id: String) -> String {
+    xianyu_core::music::cover_url::netease_pic_id_to_url(&pic_id)
+}
+
+/// 构造酷我封面 URL：开头尺寸段替换为目标尺寸并拼主机名；空输入返回 None。
+#[frb(sync)]
+pub fn build_kuwo_album_cover_url(web_albumpic_short: String, size: u32) -> Option<String> {
+    xianyu_core::music::cover_url::build_kuwo_album_cover_url(&web_albumpic_short, size)
+}
+
+/// 归一酷我封面 URL：http → https；`*.kuwo.cn` → `img3.kuwo.cn`；`zimg` 直通。
+#[frb(sync)]
+pub fn normalize_kuwo_cover_url(url: String) -> Option<String> {
+    xianyu_core::music::cover_url::normalize_kuwo_cover_url(&url)
+}
+
+// =========================================================================
+// 简繁转换 / 文件名清洗单点（XianYu-Music-Core s2t + toolbox::rename）
+// =========================================================================
+
+/// 简体→繁体单阶段转换（Core `s2t::s2t_convert`，字表作参数）。
+/// `word_map_json`/`char_map_json` 为词组映射/单字映射 JSON 对象字符串；
+/// 字表键取首字符。两表均空时原样返回（对齐 Dart 短路）。
+#[frb(sync)]
+pub fn s2t_convert(text: String, word_map_json: String, char_map_json: String) -> String {
+    let word_map: std::collections::HashMap<String, String> =
+        serde_json::from_str(&word_map_json).unwrap_or_default();
+    let raw_char: std::collections::HashMap<String, String> =
+        serde_json::from_str(&char_map_json).unwrap_or_default();
+    let char_map: std::collections::HashMap<char, char> = raw_char
+        .into_iter()
+        .filter_map(|(k, v)| Some((k.chars().next()?, v.chars().next()?)))
+        .collect();
+    xianyu_core::s2t::s2t_convert(&text, &word_map, &char_map)
+}
+
+/// 文件名清洗：非法字符 `< > : " / \ | ? *` 逐个替换为 `_`，结果 trim。
+#[frb(sync)]
+pub fn sanitize_filename(name: String) -> String {
+    xianyu_core::toolbox::sanitize_filename(&name)
+}
+
 #[cfg(test)]
 mod recommend_quality_api_tests {
     use super::*;
@@ -2294,5 +2466,90 @@ mod recommend_quality_api_tests {
     fn parse_recommend_dsl_rejects_invalid() {
         assert!(parse_recommend_dsl("not json".into()).is_none());
         assert!(parse_recommend_dsl(r#"{"strategies":[]}"#.into()).is_none());
+    }
+
+    #[test]
+    fn normalize_line_boundaries_api_roundtrip() {
+        let lines = r#"[{"time_ms":1000,"end_ms":1000,"text":"a","words":[]}]"#;
+        let out = normalize_line_boundaries(lines.into()).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v[0]["end_ms"], 6000);
+        assert!(normalize_line_boundaries("not json".into()).is_none());
+    }
+
+    #[test]
+    fn match_norm_api_matches_core() {
+        assert_eq!(strong_norm("晴天 (Live)".into()), strong_norm("晴天".into()));
+        assert_eq!(first_artist("A、B&C,D".into()), "A");
+        assert!(loose_contains("Hello - World".into(), "hello world".into()));
+        assert_eq!(simple_norm("  Song  ".into()), "song");
+    }
+
+    #[test]
+    fn media_url_api_contract() {
+        assert_eq!(media_sanitize_url("x https://a.com/1 http://b.com/2".into()), "https://a.com/1 http://b.com/2");
+        // 净化失败 → 输入原样（对象 JSON 返回）
+        let out = media_normalize_request_headers("not a url".into(), r#"{"A":"b"}"#.into()).unwrap();
+        assert!(out.contains("\"A\""));
+        // kugou 平台补头
+        let out = media_normalize_request_headers(
+            "https://service.kugou.com/1.flac".into(),
+            "{}".into(),
+        )
+        .unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["Referer"], "https://www.kugou.com/");
+        // URL 无效且输入头为 null → None（对应 Dart null）
+        assert!(media_normalize_request_headers("not a url".into(), "null".into()).is_none());
+        // 有效 URL 至少补 Accept
+        let out = media_normalize_request_headers("https://example.com/a.flac".into(), "{}".into()).unwrap();
+        assert!(out.contains("Accept"));
+    }
+
+    #[test]
+    fn recommend_tools_api_contract() {
+        assert_eq!(pick_batch_seed(42, 3), (42 + 3 * 7919));
+        assert_eq!(interval_to_ms("03:05".into()), 185000);
+        assert_eq!(interval_to_ms("bad".into()), 0);
+        let items = r#"[1,2,3]"#;
+        let out = shuffle_picked(items.into(), 7, 2).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v.as_array().unwrap().len(), 2);
+        assert_eq!(recommend_exclusion_key("晴天 (Live)".into(), "A、B".into()), "晴天|a");
+        assert!(recommend_dedup_key("".into(), "A".into()).is_none());
+    }
+
+    #[test]
+    fn cover_url_and_misc_api_contract() {
+        assert_eq!(encrypt_netease_pic_id("".into()), "1B2M2Y8AsgTpgAmY7PhCfg==");
+        assert_eq!(
+            build_kuwo_album_cover_url("/120/abc.jpg".into(), 500).unwrap(),
+            "https://img3.kuwo.cn/star/albumcover/500/abc.jpg"
+        );
+        assert_eq!(
+            normalize_kuwo_cover_url("http://img4.kuwo.cn/a.jpg".into()).unwrap(),
+            "https://img3.kuwo.cn/a.jpg"
+        );
+        assert_eq!(sanitize_filename("a<b>c".into()), "a_b_c");
+    }
+
+    #[test]
+    fn s2t_convert_api_contract() {
+        // 两表均空 → 原样返回（短路）
+        assert_eq!(s2t_convert("简体".into(), "{}".into(), "{}".into()), "简体");
+        // 单字表：简→簡
+        assert_eq!(
+            s2t_convert("简体".into(), "{}".into(), r#"{"简":"簡"}"#.into()),
+            "簡体"
+        );
+        // 词组优先于单字
+        assert_eq!(
+            s2t_convert(
+                "简体".into(),
+                r#"{"简体":"簡體"}"#.into(),
+                r#"{"简":"簡"}"#.into()
+            ),
+            "簡體"
+        );
     }
 }

@@ -1534,6 +1534,133 @@ int compareVersions({required String a, required String b}) =>
 String? parseRecommendDsl({required String json}) =>
     RustLib.instance.api.crateApiParseRecommendDsl(json: json);
 
+/// 规整歌词行时间边界（Core `normalize_line_boundaries` 单点）。
+/// 入参为行数组 JSON 字符串（契约：每项 `time_ms`/`end_ms`/`text`/`words`
+/// [{`text`,`start`,`end`,`romaji`}]，start/end 单位秒；其余字段原样透传）。
+/// JSON 非法返回 None（Dart 端回退本地实现）。
+String? normalizeLineBoundaries({required String linesJson}) =>
+    RustLib.instance.api.crateApiNormalizeLineBoundaries(linesJson: linesJson);
+
+/// 强归一：小写 + 删括号段 + 删空白与常见标点（对齐 Watch
+/// `daily_recommend._normalizeText`）。
+String strongNorm({required String text}) =>
+    RustLib.instance.api.crateApiStrongNorm(text: text);
+
+/// 取主唱：按 `/`、`、`、`,`、`&` 拆分取首段 trim。
+String firstArtist({required String artist}) =>
+    RustLib.instance.api.crateApiFirstArtist(artist: artist);
+
+/// 松归一：小写 + 删空白与常见分隔/标点（对齐 Watch
+/// `player_provider.source._pickMatch` 的 norm）。
+String looseNorm({required String text}) =>
+    RustLib.instance.api.crateApiLooseNorm(text: text);
+
+/// 松匹配：两串松归一相等，或双方长度均 ≥3 且互为包含。
+bool looseContains({required String a, required String b}) =>
+    RustLib.instance.api.crateApiLooseContains(a: a, b: b);
+
+/// 简单归一：仅 trim + lowercase。
+String simpleNorm({required String text}) =>
+    RustLib.instance.api.crateApiSimpleNorm(text: text);
+
+/// 从首个 `https://`（其次 `http://`）起截取并剥尾部脏字符；无前缀 → 空串。
+String mediaSanitizeUrl({required String raw}) =>
+    RustLib.instance.api.crateApiMediaSanitizeUrl(raw: raw);
+
+/// 请求头规整（Core `normalize_media_request_headers` 单点）。
+/// `headers_json` 为现有请求头 JSON 对象字符串（null/对象均可）。
+/// 返回规整后请求头 JSON 字符串；结果为 null（URL 无效原样返回或处理后头表
+/// 为空）或 JSON 非法时返回 None（Dart 端回退本地实现）。
+String? mediaNormalizeRequestHeaders({
+  required String url,
+  required String headersJson,
+}) => RustLib.instance.api.crateApiMediaNormalizeRequestHeaders(
+  url: url,
+  headersJson: headersJson,
+);
+
+/// 指定 UTC 毫秒时间戳的本地日期键 `yyyy-MM-dd`。
+String localDateKeyAtMillis({required PlatformInt64 epochMs}) =>
+    RustLib.instance.api.crateApiLocalDateKeyAtMillis(epochMs: epochMs);
+
+/// `"mm:ss"` → 毫秒；格式不符返回 0。
+PlatformInt64 intervalToMs({required String interval}) =>
+    RustLib.instance.api.crateApiIntervalToMs(interval: interval);
+
+/// `_pickBatch` 种子规则：`dailySeed + batch * 7919`（按位保持 u64 语义，
+/// Dart 侧 mulberry32 内部会截断到 32 位）。
+PlatformInt64 pickBatchSeed({
+  required PlatformInt64 dailySeed,
+  required PlatformInt64 batch,
+}) => RustLib.instance.api.crateApiPickBatchSeed(
+  dailySeed: dailySeed,
+  batch: batch,
+);
+
+/// 端侧批次挑选：Fisher-Yates 降序洗牌 + 截断到 `max(1, count)` 条。
+/// `items_json` 为候选歌曲 JSON 数组字符串；JSON 非法返回 None。
+String? shufflePicked({
+  required String itemsJson,
+  required PlatformInt64 seed,
+  required PlatformInt64 count,
+}) => RustLib.instance.api.crateApiShufflePicked(
+  itemsJson: itemsJson,
+  seed: seed,
+  count: count,
+);
+
+/// 排除键：`strong_norm(title)|strong_norm(first_artist(artist))`。
+String recommendExclusionKey({required String title, required String artist}) =>
+    RustLib.instance.api.crateApiRecommendExclusionKey(
+      title: title,
+      artist: artist,
+    );
+
+/// 可空语义去重键：任一归一结果为空 → None。
+String? recommendDedupKey({required String title, required String artist}) =>
+    RustLib.instance.api.crateApiRecommendDedupKey(
+      title: title,
+      artist: artist,
+    );
+
+/// 网易云图片 ID 加密（picId 异或固定密钥 → MD5 → base64 URL-safe 替换）。
+String encryptNeteasePicId({required String picId}) =>
+    RustLib.instance.api.crateApiEncryptNeteasePicId(picId: picId);
+
+/// 由网易云 picId 构造封面 URL。
+String neteasePicIdToUrl({required String picId}) =>
+    RustLib.instance.api.crateApiNeteasePicIdToUrl(picId: picId);
+
+/// 构造酷我封面 URL：开头尺寸段替换为目标尺寸并拼主机名；空输入返回 None。
+String? buildKuwoAlbumCoverUrl({
+  required String webAlbumpicShort,
+  required int size,
+}) => RustLib.instance.api.crateApiBuildKuwoAlbumCoverUrl(
+  webAlbumpicShort: webAlbumpicShort,
+  size: size,
+);
+
+/// 归一酷我封面 URL：http → https；`*.kuwo.cn` → `img3.kuwo.cn`；`zimg` 直通。
+String? normalizeKuwoCoverUrl({required String url}) =>
+    RustLib.instance.api.crateApiNormalizeKuwoCoverUrl(url: url);
+
+/// 简体→繁体单阶段转换（Core `s2t::s2t_convert`，字表作参数）。
+/// `word_map_json`/`char_map_json` 为词组映射/单字映射 JSON 对象字符串；
+/// 字表键取首字符。两表均空时原样返回（对齐 Dart 短路）。
+String s2TConvert({
+  required String text,
+  required String wordMapJson,
+  required String charMapJson,
+}) => RustLib.instance.api.crateApiS2TConvert(
+  text: text,
+  wordMapJson: wordMapJson,
+  charMapJson: charMapJson,
+);
+
+/// 文件名清洗：非法字符 `< > : " / \ | ? *` 逐个替换为 `_`，结果 trim。
+String sanitizeFilename({required String name}) =>
+    RustLib.instance.api.crateApiSanitizeFilename(name: name);
+
 class WebdavSourceOverrides {
   final String? baseUrl;
   final String? username;

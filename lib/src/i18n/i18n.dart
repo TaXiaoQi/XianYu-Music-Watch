@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
+import '../rust/api.dart' as frb;
 import 's2t_table.dart';
 import 'en_dict_gen.dart';
 import 'en_dict_manual.dart';
@@ -73,6 +76,11 @@ bool _containsHan(String s) => _hanRe.hasMatch(s);
 int? _maxS2tPhraseLen;
 int? _maxTwPhraseLen;
 
+/// Rust 调用用的字表 JSON 缓存（一次编码复用；Rust 调用失败时置 null 停试）。
+({String s2tWords, String s2tChars, String twWords, String twChars})?
+    _s2tTableJson;
+bool? _rustS2tOk;
+
 String _toTraditional(String text) {
   if (text.length > 64) return _convertS2t(text);
   final cached = I18n._convCache[text];
@@ -87,6 +95,34 @@ String _toTraditional(String text) {
 
 String _convertS2t(String text) {
   if (!_containsHan(text)) return text;
+  // 转换算法单点实现在 Rust core（s2t::s2t_convert，字表作参数），两阶段：
+  // 简繁表 → 台湾正体表。失败回退本地实现。
+  if (_rustS2tOk != false) {
+    try {
+      _s2tTableJson ??= (
+        s2tWords: jsonEncode(s2tPhrases),
+        s2tChars: jsonEncode(s2tChars),
+        twWords: jsonEncode(twPhrases),
+        twChars: jsonEncode(twVariantChars),
+      );
+      final t = _s2tTableJson!;
+      final stage1 = frb.s2TConvert(
+        text: text,
+        wordMapJson: t.s2tWords,
+        charMapJson: t.s2tChars,
+      );
+      final out = frb.s2TConvert(
+        text: stage1,
+        wordMapJson: t.twWords,
+        charMapJson: t.twChars,
+      );
+      _rustS2tOk = true;
+      return out;
+    } catch (_) {
+      // 测试环境或 native 库未加载：本地实现
+      _rustS2tOk = false;
+    }
+  }
   _maxS2tPhraseLen ??= _maxKeyLen(s2tPhrases);
   final stage1 = _mapSegments(text, s2tPhrases, _maxS2tPhraseLen!, s2tChars);
   _maxTwPhraseLen ??= _maxKeyLen(twPhrases);

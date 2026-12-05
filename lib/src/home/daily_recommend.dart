@@ -173,6 +173,12 @@ class DailyRecommendItem {
       parseIntervalMs((song['interval'] as Object?)?.toString() ?? '');
 
   String? get dedupKey {
+    // 可空去重键单点实现在 Rust core（recommend_dedup_key），失败回退本地实现。
+    try {
+      return recommendDedupKey(title: title, artist: artist);
+    } catch (_) {
+      // 测试环境或 native 库未加载：本地实现
+    }
     final normTitle = _normalizeText(title);
     final normArtist = _normalizeText(_firstArtist(artist));
     if (normTitle.isEmpty || normArtist.isEmpty) return null;
@@ -240,6 +246,12 @@ double Function() _mulberry32(int seed) {
 }
 
 String _normalizeText(String input) {
+  // 强归一单点实现在 Rust core（match_norm::strong_norm），失败回退本地实现。
+  try {
+    return strongNorm(text: input);
+  } catch (_) {
+    // 测试环境或 native 库未加载：本地实现
+  }
   var s = input.toLowerCase();
   s = s.replaceAll(RegExp(r'[（(【\[][^）)】\]]*[）)】\]]'), '');
   s = s.replaceAll(RegExp(r"[\s'’`·・~～!！?？.。,，、]"), '');
@@ -247,15 +259,57 @@ String _normalizeText(String input) {
 }
 
 String _firstArtist(String artist) {
+  // 主唱拆分单点实现在 Rust core（match_norm::first_artist），失败回退本地实现。
+  try {
+    return firstArtist(artist: artist);
+  } catch (_) {
+    // 测试环境或 native 库未加载：本地实现
+  }
   final parts = artist.split(RegExp(r'[/、,&]'));
   return parts.isEmpty ? '' : parts.first.trim();
 }
 
 String _localDateKey() {
+  // 本地日期键单点实现在 Rust core（recommend::local_date_key_at_millis），
+  // 失败回退本地实现。
+  try {
+    final key = localDateKeyAtMillis(epochMs: DateTime.now().millisecondsSinceEpoch);
+    if (key.isNotEmpty) return key;
+  } catch (_) {
+    // 测试环境或 native 库未加载：本地实现
+  }
   final now = DateTime.now();
   return '${now.year.toString().padLeft(4, '0')}-'
       '${now.month.toString().padLeft(2, '0')}-'
       '${now.day.toString().padLeft(2, '0')}';
+}
+
+/// 用 Core shuffle_picked 对索引洗牌并按序取回（Core 优先，失败回退
+/// 本地 _mulberry32 Fisher-Yates）。
+List<T> _shuffleViaCore<T>(List<T> items, int seed, {int? take}) {
+  try {
+    final indices = List<int>.generate(items.length, (i) => i);
+    final out = shufflePicked(
+      itemsJson: jsonEncode(indices),
+      seed: seed,
+      count: take ?? items.length,
+    );
+    if (out != null) {
+      final arr = (jsonDecode(out) as List).cast<int>();
+      return [for (final i in arr) items[i]];
+    }
+  } catch (_) {
+    // 测试环境或 native 库未加载：本地实现
+  }
+  final rand = _mulberry32(seed);
+  final pool = List<T>.from(items);
+  for (var i = pool.length - 1; i > 0; i--) {
+    final j = (rand() * (i + 1)).floor();
+    final tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  return pool;
 }
 
 // ─── 算法执行 ────────────────────────────────────────────────────
@@ -277,9 +331,15 @@ Future<List<DailyRecommendItem>> _executeAlgorithm(
   final exclusionSet = <String>{};
   for (final e in algorithm.exclusions) {
     if (e.title.isEmpty) continue;
-    exclusionSet.add(
-      '${_normalizeText(e.title)}|${_normalizeText(_firstArtist(e.artist))}',
-    );
+    // 排除键单点实现在 Rust core（recommend_exclusion_key），失败回退本地组合。
+    try {
+      exclusionSet.add(recommendExclusionKey(title: e.title, artist: e.artist));
+    } catch (_) {
+      // 测试环境或 native 库未加载：本地实现
+      exclusionSet.add(
+        '${_normalizeText(e.title)}|${_normalizeText(_firstArtist(e.artist))}',
+      );
+    }
   }
 
   final enabledPlugins = pluginSources.where((s) => s.enabled).toList();
@@ -300,16 +360,7 @@ Future<List<DailyRecommendItem>> _executeAlgorithm(
   }
 
   final candidates = best.values.map((v) => v.item).toList();
-  final rand = _mulberry32(algorithm.dailySeed);
-  for (var i = candidates.length - 1; i > 0; i--) {
-    final j = (rand() * (i + 1)).floor();
-    final tmp = candidates[i];
-    candidates[i] = candidates[j];
-    candidates[j] = tmp;
-  }
-  return candidates.length > _maxCandidates
-      ? candidates.sublist(0, _maxCandidates)
-      : candidates;
+  return _shuffleViaCore(candidates, algorithm.dailySeed, take: _maxCandidates);
 }
 
 Future<void> _searchAll(
@@ -418,18 +469,18 @@ List<DailyRecommendItem> _pickBatch(
   DailyRecommendAlgorithm algorithm,
   int batch,
 ) {
-  final seed = algorithm.dailySeed + batch * 7919;
-  final rand = _mulberry32(seed);
-  final pool = List<DailyRecommendItem>.from(candidates);
-  for (var i = pool.length - 1; i > 0; i--) {
-    final j = (rand() * (i + 1)).floor();
-    final tmp = pool[i];
-    pool[i] = pool[j];
-    pool[j] = tmp;
+  // 种子规则单点实现在 Rust core（recommend::pick_batch_seed），失败回退本地运算。
+  int seed;
+  try {
+    seed = pickBatchSeed(dailySeed: algorithm.dailySeed, batch: batch);
+  } catch (_) {
+    // 测试环境或 native 库未加载：本地实现
+    seed = algorithm.dailySeed + batch * 7919;
   }
-  return pool.sublist(
-    0,
-    math.min(math.max(1, algorithm.targetCount), pool.length),
+  return _shuffleViaCore(
+    candidates,
+    seed,
+    take: math.max(1, algorithm.targetCount),
   );
 }
 

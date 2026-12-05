@@ -8,7 +8,7 @@ import '../player/player_provider.dart';
 import '../plugin/fallback_modules/registry.dart';
 import '../plugin/fallback_modules/types.dart';
 import '../plugin/plugin_provider.dart';
-import '../rust/api.dart';
+import '../rust/api.dart' as frb;
 import 'lyric_model.dart';
 
 final Map<String, List<LyricLine>> _linesCache = {};
@@ -46,7 +46,7 @@ class LyricsRepository {
     if (item.onlineSongJson != null && item.onlineSongJson!.isNotEmpty) {
       final pluginText = await _fetchPluginLyric(item);
       if (pluginText.trim().isNotEmpty) {
-        return parseLyrics(rawLyrics: pluginText);
+        return frb.parseLyrics(rawLyrics: pluginText);
       }
       if (item.source != null && item.onlineInfoJson != null) {
         return _fetchFromBuiltinSource(item.source!, item.onlineInfoJson!);
@@ -54,14 +54,14 @@ class LyricsRepository {
       return '';
     }
     final dbPath = await _ref.read(dbPathProvider.future);
-    return getSongLyricsPayload(dbPath: dbPath, path: item.path);
+    return frb.getSongLyricsPayload(dbPath: dbPath, path: item.path);
   }
 
   Future<String> _fetchFromBuiltinSource(String source, String infoJson) async {
     try {
       // lx_lyric 链路固定原生实现；服务端签名配置可关闭该链路（关闭即返回空）
       if (fallbackMethodDisabled(kFallbackModuleLxLyric, 'fetchLyric')) return '';
-      final raw = await fetchLyricFromSource(
+      final raw = await frb.fetchLyricFromSource(
         source: source,
         songInfoJson: infoJson,
       );
@@ -77,7 +77,7 @@ class LyricsRepository {
         text = tlyric.trim().isNotEmpty ? '$lyric\n$tlyric' : lyric;
       }
       if (text.trim().isEmpty) return '';
-      return await parseLyrics(rawLyrics: text);
+      return await frb.parseLyrics(rawLyrics: text);
     } catch (_) {
       return '';
     }
@@ -230,6 +230,70 @@ List<LyricLine> parsePayload(String jsonStr) {
 }
 
 List<LyricLine> _normalizeBoundaries(List<LyricLine> lines) {
+  // 单点实现在 Rust core（normalize_line_boundaries），失败回退本地实现。
+  try {
+    final payload = lines
+        .map((l) => {
+              'time_ms': l.timeMs,
+              'end_ms': l.endTimeMs,
+              'text': l.text,
+              if (l.translation != null) 'translation': l.translation,
+              if (l.romaji != null) 'romaji': l.romaji,
+              'secondary': l.secondary,
+              if (l.speaker != null) 'speaker': l.speaker,
+              'isBg': l.isBg,
+              'isDuet': l.isDuet,
+              'isDuetPartner': l.isDuetPartner,
+              'words': l.words
+                  .map((w) => {
+                        'text': w.text,
+                        'start': w.start,
+                        'end': w.end,
+                        if (w.romaji != null) 'romaji': w.romaji,
+                      })
+                  .toList(),
+            })
+        .toList();
+    final out = frb.normalizeLineBoundaries(linesJson: jsonEncode(payload));
+    if (out != null) {
+      final arr = jsonDecode(out) as List;
+      return arr
+          .whereType<Map>()
+          .map((m) {
+            final rawWords = m['words'];
+            return LyricLine(
+              timeMs: (m['time_ms'] as num?)?.toInt() ?? 0,
+              endTimeMs: (m['end_ms'] as num?)?.toInt() ?? 0,
+              text: (m['text'] as String?) ?? '',
+              translation: m['translation'] as String?,
+              romaji: m['romaji'] as String?,
+              words: rawWords is List
+                  ? rawWords
+                      .whereType<Map>()
+                      .map((w) => LyricWord(
+                            text: (w['text'] as String?) ?? '',
+                            start: (w['start'] as num?)?.toDouble() ?? 0.0,
+                            end: (w['end'] as num?)?.toDouble() ?? 0.0,
+                            romaji: w['romaji'] as String?,
+                          ))
+                      .toList()
+                  : const <LyricWord>[],
+              secondary: (m['secondary'] as List?)?.whereType<String>().toList() ?? const [],
+              speaker: m['speaker'] as String?,
+              isBg: m['isBg'] == true,
+              isDuet: m['isDuet'] == true,
+              isDuetPartner: m['isDuetPartner'] == true,
+            );
+          })
+          .toList();
+    }
+  } catch (_) {
+    // 测试环境或 native 库未加载：走本地实现
+  }
+  return _normalizeBoundariesLocal(lines);
+}
+
+List<LyricLine> _normalizeBoundariesLocal(List<LyricLine> lines) {
   final result = <LyricLine>[];
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
