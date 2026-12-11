@@ -284,6 +284,9 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     final probe = onlineQualityProbeRegistry.ensure(
         key, _buildResolveCallback(songJson, item));
     _activeProbeKey = key;
+    // 切歌中止（桌面端 qualitySharedProbe abort 同款）：废弃其它在途
+    // 探针——快速连续切歌时不堆积无用的插件解析请求
+    onlineQualityProbeRegistry.abortOthers(key);
 
     final start = await probe
         .startBest(preferred, candidates)

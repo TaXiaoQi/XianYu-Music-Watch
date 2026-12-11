@@ -9,6 +9,7 @@ import '../cloud/cloud_credentials_store.dart';
 import '../cloud/cloud_folder_selection_store.dart';
 import '../core/application_logger.dart';
 import '../core/db_path.dart';
+import '../core/settings.dart';
 import '../favorites/favorites_provider.dart';
 import '../i18n/i18n.dart';
 import '../plugin/plugin_provider.dart';
@@ -18,6 +19,7 @@ import '../plugin/plugin_user_vars.dart';
 import '../rust/api.dart' as rust;
 import 'plugin_update_tombstones.dart';
 import 'playlist_store.dart';
+import 'settings_sync.dart';
 
 class SyncState {
   final bool autoSync;
@@ -193,6 +195,7 @@ class SyncNotifier extends StateNotifier<SyncState> {
   }
 
   Future<void> syncDownload() => _runSteps(tr('下载完成'), [
+    (tr('设置下载'), _syncSettingsDownload),
     (tr('收藏下载'), _syncFavoritesDownload),
     (tr('插件下载'), _syncPluginsDownload),
     (tr('歌单下载'), _syncPlaylistsDownload),
@@ -203,17 +206,162 @@ class SyncNotifier extends StateNotifier<SyncState> {
     (tr('收藏上传'), _syncFavoritesUpload),
     (tr('插件上传'), _syncPluginsUpload),
     (tr('网盘账号上传'), _syncCloudCredsUpload),
+    (tr('设置上传'), _syncSettingsUpload),
   ]);
 
   Future<void> syncAll() => _runSteps(tr('全量同步完成'), [
     (tr('网盘账号下载'), _syncCloudCredsDownload), // 凭据先拉：登录即得手机端绑定
+    (tr('设置下载'), _syncSettingsDownload),
     (tr('收藏下载'), _syncFavoritesDownload),
     (tr('插件下载'), _syncPluginsDownload),
     (tr('歌单下载'), _syncPlaylistsDownload),
     (tr('收藏上传'), _syncFavoritesUpload),
     (tr('插件上传'), _syncPluginsUpload),
     (tr('网盘账号上传'), _syncCloudCredsUpload),
+    (tr('设置上传'), _syncSettingsUpload),
   ]);
+
+  // ─── 设置（三层模型：公共层逐字段 LWW + 平台层单节 LWW）────
+
+  /// 拉取快照（settings_sync_download 按 platform 分文件），返回
+  /// (settings, uploadedAtMs)；云端无数据返回 null。
+  Future<(Map<String, dynamic>, int)?> _fetchSettingsSnapshot(
+    String platform,
+  ) async {
+    final data = await _action('settings_sync_download', {
+      'user_id': _ciyuanxiId,
+      'platform': platform,
+    });
+    final settings = data['settings'];
+    if (settings is! Map || settings.isEmpty) return null;
+    int at = 0;
+    final ts = data['timestamp'];
+    if (ts is num && ts > 0) {
+      at = (ts * 1000).round();
+    } else {
+      final s = data['uploaded_at'];
+      if (s is String && s.isNotEmpty) {
+        at = DateTime.tryParse(s)?.millisecondsSinceEpoch ?? 0;
+      }
+    }
+    return (settings.cast<String, dynamic>(), at);
+  }
+
+  /// 云端快照里的分节账本（缺失的分节回落整包 uploaded_at）
+  Map<String, int> _cloudSectionTsOf(
+    Map<String, dynamic> snapshot,
+    int uploadedAtMs,
+    Iterable<String> keys,
+  ) {
+    final ledgerRaw = snapshot['__sectionTs__'];
+    final ledger =
+        ledgerRaw is Map ? sanitizeTsMap(ledgerRaw) : <String, int>{};
+    return {for (final k in keys) k: ledger[k] ?? uploadedAtMs};
+  }
+
+  /// 公共层：canonical 字段逐字段 LWW（settings_common.json）。
+  /// 云端较新字段落地本地，本端较新字段与云端缺失字段随合并视图上传。
+  Future<void> _syncCommonSettings() async {
+    final fetched = await _fetchSettingsSnapshot('common');
+    final local = await _ref.read(settingsProvider.future);
+    final localTs = await readWatchCommonTs();
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    Map<String, dynamic> cloudPayload = const {};
+    Map<String, int> cloudTs = {};
+    if (fetched != null) {
+      final (snapshot, at) = fetched;
+      cloudPayload = Map<String, dynamic>.from(snapshot)..remove('__sectionTs__');
+      cloudTs = _cloudSectionTsOf(snapshot, at, kCommonSettingKeys);
+    }
+
+    var merged = local;
+    final uploadTs = Map<String, int>.from(localTs);
+    final uploadPayload = <String, dynamic>{};
+    for (final key in kCommonSettingKeys) {
+      final cts = cloudTs[key] ?? 0;
+      final lts = localTs[key] ?? 0;
+      final cloudHas = cloudPayload.containsKey(key);
+      if (cts > lts && cloudHas) {
+        merged = applyWatchCommonSettings(merged, {key: cloudPayload[key]});
+        uploadTs[key] = cts;
+      } else {
+        uploadTs[key] = lts;
+        if (lts > cts || !cloudHas) {
+          // 本端较新，或云端缺失该字段（公共层首次入网）：推本端值
+          uploadPayload[key] = watchCommonToSyncMap(merged)[key];
+          if (lts <= 0) uploadTs[key] = now;
+        }
+      }
+    }
+
+    if (!identical(merged, local)) {
+      await _ref.read(settingsProvider.notifier).saveAll(merged);
+    }
+    await writeWatchCommonTs(uploadTs);
+    if (uploadPayload.isEmpty) return;
+    await _action('settings_sync_upload', {
+      'user_id': _ciyuanxiId,
+      'platform': 'common',
+      'settings': {
+        ...uploadPayload,
+        '__sectionTs__': uploadTs,
+      },
+    });
+  }
+
+  /// 平台层：腕上端特有字段（hubEntryOrder）单节 LWW（settings_watch.json）。
+  Future<void> _syncPlatformSettings({required bool uploadOnly}) async {
+    final fetched = await _fetchSettingsSnapshot('watch');
+    final local = await _ref.read(settingsProvider.future);
+    final localTs = await readWatchPlatformTs();
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    Map<String, dynamic>? cloudPayload;
+    var cloudTs = 0;
+    if (fetched != null) {
+      final (snapshot, at) = fetched;
+      cloudPayload = Map<String, dynamic>.from(snapshot)
+        ..remove('__sectionTs__');
+      cloudTs = _cloudSectionTsOf(snapshot, at, const ['watch'])['watch'] ?? 0;
+    }
+
+    // 云端较新 → 落地
+    if (!uploadOnly && cloudPayload != null && cloudTs > localTs) {
+      await _ref
+          .read(settingsProvider.notifier)
+          .saveAll(applyWatchPlatformSettings(local, cloudPayload));
+      await writeWatchPlatformTs(cloudTs);
+      return;
+    }
+    // 本端较新 / 云端无数据 / 持平但有差异 → 上传
+    final contentDiff = cloudPayload != null &&
+        cloudTs <= localTs &&
+        jsonEncode(watchPlatformToSyncMap(local)) !=
+            jsonEncode(cloudPayload);
+    if (localTs > cloudTs || cloudPayload == null || contentDiff) {
+      final ts = localTs > cloudTs ? localTs : now;
+      await _action('settings_sync_upload', {
+        'user_id': _ciyuanxiId,
+        'platform': 'watch',
+        'settings': {
+          ...watchPlatformToSyncMap(local),
+          '__sectionTs__': {'watch': ts},
+        },
+      });
+      await writeWatchPlatformTs(ts);
+    }
+  }
+
+  Future<void> _syncSettingsDownload() async {
+    await _syncCommonSettings();
+    await _syncPlatformSettings(uploadOnly: false);
+  }
+
+  Future<void> _syncSettingsUpload() async {
+    await _syncCommonSettings();
+    await _syncPlatformSettings(uploadOnly: true);
+  }
 
   // ─── 网盘凭据（与移动端 CloudCredsSyncService 同协议）────
 

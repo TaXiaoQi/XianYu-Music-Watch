@@ -389,6 +389,8 @@ const Map<String, String> enDictWatch = {
   '获取源歌单失败：{e}': 'Failed to fetch source playlist: {e}',
   '收藏下载': 'Favorites download',
   '收藏上传': 'Favorites upload',
+  '设置下载': 'Settings download',
+  '设置上传': 'Settings upload',
   '插件下载': 'Plugin download',
   '插件上传': 'Plugin upload',
   '歌单下载': 'Playlist download',
