@@ -1,5 +1,5 @@
 /**
- * 应用版本号 —— 腕上端唯一版本号源头（参考移动端）。
+ * 应用版本号 —— 腕上端唯一版本号源头。
  *
  * 修改版本号时只需修改此处的 APP_VERSION，
  * 然后运行 `dart run tool/sync_version.dart` 即可自动同步到：
@@ -9,4 +9,4 @@
  * 界面代码需读取版本号时，统一 import 生成的 app_version.dart，
  * 不要在业务代码里硬编码版本字符串。
  */
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '2.0.1';

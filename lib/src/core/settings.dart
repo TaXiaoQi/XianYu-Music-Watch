@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../sync/settings_sync.dart';
 
 const kSupportedScanFormats = [
   'flac',
@@ -210,7 +214,8 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     );
   }
 
-  Future<void> _save(AppSettings next) async {
+  Future<void> _save(AppSettings next, {bool markChanged = true}) async {
+    final prev = await _current();
     state = AsyncData(next);
     final prefs = await SharedPreferences.getInstance();
     await Future.wait([
@@ -234,6 +239,11 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
       prefs.setString('language', next.language),
       prefs.setStringList('hubEntryOrder', next.hubEntryOrder),
     ]);
+    // 变更打点（公共层逐字段 / 平台层单节）：仅用户侧 setter 走这里；
+    // 云端合并/恢复经 saveAll(markChanged: false)，不会误标成本地变更
+    if (markChanged) {
+      unawaited(markWatchSettingsChanged(prev, next));
+    }
   }
 
   Future<void> setVolume(double v) async =>
@@ -277,7 +287,9 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setHubEntryOrder(List<String> v) async =>
       _save((await _current()).copyWith(hubEntryOrder: v));
 
-  Future<void> saveAll(AppSettings next) => _save(next);
+  /// 直接提交（状态 + 落盘），供云端设置合并/恢复使用：不打变更时间戳，
+  /// 账本由同步流程显式写入
+  Future<void> saveAll(AppSettings next) => _save(next, markChanged: false);
 }
 
 final settingsProvider = AsyncNotifierProvider<SettingsNotifier, AppSettings>(
