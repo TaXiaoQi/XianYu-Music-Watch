@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# 腕上弦予 flutter 子命令分发器 — macOS 版（对齐 Win PowerShell profile 包装函数）
+# 承接 README「运行与调试 / 构建安装包」中的项目扩展命令：
+#   flutter dev / run       → 安卓调试运行（Rust 按设备 ABI 自动编译，默认 prod flavor）
+#   flutter hap             → 鸿蒙调试运行（scripts/ohos/build-ohos.sh --run，mac/Windows 通用体验）
+#   flutter build apk       → 正式包·arm64（Rust 只编 v8，对齐「裸命令即正式构建」）
+#   flutter build apk-v7    → 正式包·arm32（32 位国表）
+#   flutter build apk-v8    → 正式包·arm64（等价 build apk）
+#   flutter build apk-all   → 正式包·全量双 ABI（单包兼容 32/64 位）
+#   flutter build hap / app → 鸿蒙安装包 / 商店包（scripts/ohos/build-ohos.sh）
+# 兼容旧写法：build apk --v7 / --v8 等价 apk-v7 / apk-v8；未指定 flavor 默认 prod。
+# XIANMU_RUST_ABI（v8/v7/x64 或逗号组合）已显式指定时不覆盖。
+# 其余子命令（pub get / test / build appbundle …）原样透传官方 flutter。
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJ="$(cd "$DIR/.." && pwd)"
+REAL_FLUTTER="${XIANMU_FLUTTER_REAL:-$HOME/flutter/bin/flutter}"
+[ -x "$REAL_FLUTTER" ] || { echo "[flutter] 未找到官方 flutter：$REAL_FLUTTER" >&2; exit 1; }
+
+# 驻留鸿蒙态自愈（对齐 Mobile 端 bin/flutter）：官方 SDK 命令（dev/apk/裸 run
+# 等）执行前若工程驻留 ohos 依赖态，自动还原 android 态并重跑官方 pub get。
+# 异常退出残留时同样由此恢复。
+restore_android_state() {
+    # shellcheck source=../scripts/ohos/pub-state.sh
+    source "$PROJ/scripts/ohos/pub-state.sh"
+    if restore_android_pub_state "$PROJ"; then
+        echo "[flutter] 检测到鸿蒙驻留依赖态，已还原 android 态，重跑官方 pub get ..."
+        (cd "$PROJ" && "$REAL_FLUTTER" pub get)
+    fi
+}
+
+DART="$HOME/flutter/bin/dart"
+[ -x "$DART" ] || DART="$(dirname "$REAL_FLUTTER")/dart"
+
+cmd="${1:-}"
+case "$cmd" in
+  dev|run)
+    shift
+    restore_android_state
+    # ---- 版本号同步（version.ts -> pubspec.yaml / app_version.dart，对齐 dev.ps1）----
+    echo "[flutter] 同步版本号 (version.ts -> pubspec/app_version) ..."
+    (cd "$PROJ" && "$DART" tool/sync_version.dart)
+    # ---- Rust ABI 自动适配：按当前连接的 Android 设备选编译 ABI（对齐 dev.ps1）----
+    if [ -z "${XIANMU_RUST_ABI:-}" ]; then
+        abi="$(cd "$PROJ" && "$REAL_FLUTTER" devices --machine 2>/dev/null | python3 -c "
+import json,sys
+try:
+    devs=json.load(sys.stdin)
+except Exception:
+    sys.exit()
+androids=[d for d in devs if str(d.get('targetPlatform','')).startswith('android-')]
+if len(androids)==1:
+    tp=androids[0]['targetPlatform']
+    print({'android-x64':'x64','android-arm64':'v8','android-arm':'v7'}.get(tp,''))
+" || true)"
+        if [ -n "$abi" ]; then
+            echo "[flutter] 设备目标平台 -> Rust ABI: $abi"
+            export XIANMU_RUST_ABI="$abi"
+        else
+            # 未探测到唯一设备：v8+x64 双覆盖（arm64 手表 + 模拟器均可装）
+            export XIANMU_RUST_ABI="v8,x64"
+        fi
+    fi
+    # ---- Rust 前置直跑终端（cargo 进度条实时可见；gradle rustHook 二次执行秒级放行）----
+    rc=0
+    XIANMU_RUST_LIVE=1 bash "$PROJ/scripts/gradle-rust-hook.sh" || rc=$?
+    [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ] || exit "$rc"
+    # 未指定 flavor 默认正式包（README：flutter run 同理）
+    flavor="prod"
+    for a in "$@"; do case "$a" in --flavor) flavor="";; --flavor=*) flavor="";; esac; done
+    [ -n "$flavor" ] && set -- "$@" --flavor "$flavor"
+    exec "$REAL_FLUTTER" run "$@"
+    ;;
+  hap)
+    shift
+    exec "$PROJ/scripts/ohos/build-ohos.sh" --run "$@"
+    ;;
+  build)
+    shift
+    sub="${1:-}"
+    shift || true
+    if [ "$sub" = "hap" ]; then
+        exec "$PROJ/scripts/ohos/build-ohos.sh" "$@"
+    fi
+    if [ "$sub" = "app" ]; then
+        exec "$PROJ/scripts/ohos/build-ohos.sh" --app-pack "$@"
+    fi
+    # ---- flutter build apk[/-v7|/-v8|/-all]：安卓正式包（裸命令即正式构建）----
+    if [[ "$sub" == apk* ]]; then
+        restore_android_state
+        variant="${sub#apk}"           # "" / "-v7" / "-v8" / "-all"
+        mode=(--release)
+        tp=""
+        case "$variant" in
+            -v7) tp="android-arm";  rust_abi="v7" ;;
+            -v8) tp="android-arm64" ; rust_abi="v8" ;;
+            -all) tp="";            rust_abi="" ;;   # 双 ABI 全量（Rust 缺省双编）
+            "") tp="android-arm64"; rust_abi="v8" ;;  # 裸 build apk 默认 arm64（Rust 只编 v8）
+            *) tp=""; rust_abi="" ;;                  # 未知后缀透传，交给官方 flutter 报错
+        esac
+        # 兼容旧写法 --v7 / --v8
+        args=()
+        for a in "$@"; do
+            case "$a" in
+                --v7) tp="android-arm"; rust_abi="v7";;
+                --v8) tp="android-arm64"; rust_abi="v8";;
+                --debug|--profile) mode=(); args+=("$a");;
+                *) args+=("$a");;
+            esac
+        done
+        set -- "${args[@]+"${args[@]}"}"
+        # 未指定 flavor 默认 prod（README：未指定 flavor 默认 prod）
+        flavor="prod"
+        for a in "$@"; do case "$a" in --flavor|--flavor=*) flavor="";; esac; done
+        # Rust ABI：命令行变体推导，用户显式导出的 XIANMU_RUST_ABI 不覆盖
+        [ -z "${XIANMU_RUST_ABI:-}" ] && [ -n "$rust_abi" ] && export XIANMU_RUST_ABI="$rust_abi"
+        # Rust 前置直跑终端（gradle rustHook 二次执行时新鲜度检测秒级放行）
+        rc=0
+        XIANMU_RUST_LIVE=1 bash "$PROJ/scripts/gradle-rust-hook.sh" || rc=$?
+        [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ] || exit "$rc"
+        tpmode=()
+        [ -n "$tp" ] && tpmode=(--target-platform "$tp")
+        [ -n "$flavor" ] && set -- "$@" --flavor "$flavor"
+        exec "$REAL_FLUTTER" build apk "${mode[@]}" "${tpmode[@]+"${tpmode[@]}"}" "$@"
+    fi
+    exec "$REAL_FLUTTER" build ${sub:+"$sub"} "$@"
+    ;;
+  *)
+    case "$cmd" in
+      hap|build) ;;  # hap → ohos 工作流；build 由上方分支处理
+      *) restore_android_state ;;
+    esac
+    exec "$REAL_FLUTTER" "$@"
+    ;;
+esac
