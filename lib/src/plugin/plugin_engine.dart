@@ -836,22 +836,37 @@ class PluginEngine {
     return null;
   }
 
-  // ==================== 鉴权失效熔断 ====================
+  // ==================== 鉴权失效熔断（口径单点：Core failure_ledger） ====================
+  // TTL 数值由 Core fixture（test/fixtures/core/failure_ledger_policy.json）
+  // 防漂移测试锁定（test/failure_ledger_policy_test.dart）。统一口径行为变化：
+  // 上限原 5min → 600s（Mobile 源级持久失败档 10min 映射为 Auth 递增上限），
+  // 低 streak（第 5 次起 30s 逐级翻倍）行为不变。
   static final Map<String, DateTime> _authBannedUntil = {};
   static final Map<String, int> _authFailStreak = {};
-  static const Duration _authBanTtlBase = Duration(seconds: 30);
-  static const Duration _authBanTtlMax = Duration(minutes: 5);
-  static const int _authBanThreshold = 5;
+  static const int authBanThreshold = 5;
+  static const Duration authBanTtlBase = Duration(seconds: 30);
+  static const Duration authBanTtlMax = Duration(seconds: 600);
+  static const Duration deterministicBanTtl = Duration(seconds: 60);
+  static const Duration capabilityBanTtl = Duration(seconds: 60);
+  static const Duration _authBanTtlBase = authBanTtlBase;
+  static const Duration _authBanTtlMax = authBanTtlMax;
+  static const int _authBanThreshold = authBanThreshold;
 
-  /// 指数退避：30s → 1m → 2m → … → 5m 封顶。偶发鉴权抖动快速恢复，
-  /// 持续失效时逐级拉长挡连环刷（与移动端/桌面端一致）。
+  /// 指数退避：30s → 1m → 2m → … → 600s 封顶（Core failure_ledger ban_ttl 表）。
+  /// 阈值前返回零（Core 语义：只记账不熔断；调用方已由 streak>=threshold 守卫）。
+  /// 偶发鉴权抖动快速恢复，持续失效时逐级拉长挡连环刷（与移动端/桌面端一致）。
   static Duration _banTtlFor(int streak) {
+    if (streak < _authBanThreshold) return Duration.zero;
     final doublings = (streak - _authBanThreshold).clamp(0, 8);
     final secs = _authBanTtlBase.inSeconds << doublings;
     return secs >= _authBanTtlMax.inSeconds
         ? _authBanTtlMax
         : Duration(seconds: secs);
   }
+
+  /// 测试钩子：Core failure_ledger ban_ttl 递增向量防漂移核对。
+  // ignore: unused_element
+  static Duration banTtlForTest(int streak) => _banTtlFor(streak);
 
   static String _banWaitLabel(DateTime until) {
     final secs = until.difference(DateTime.now()).inSeconds.clamp(1, 3600);
@@ -928,11 +943,11 @@ class PluginEngine {
   // 封 IP / 插件实例缺失等重试注定同样失败的错误：按插件记 60s 冷却，
   // 任一成功响应即解除。此前每首歌会按音质阶梯 × 兜底插件逐级重打数百次。
   static final Map<String, DateTime> _deterministicBannedUntil = {};
-  static const Duration _deterministicBanTtl = Duration(seconds: 60);
+  static const Duration _deterministicBanTtl = deterministicBanTtl;
 
   // 平台/平台+档位级能力缺失：卡密不支持 kw 只禁 kw，档位不支持只禁该档位组合
   static final Map<String, DateTime> _capabilityBannedUntil = {};
-  static const Duration _capabilityBanTtl = Duration(seconds: 60);
+  static const Duration _capabilityBanTtl = capabilityBanTtl;
 
   static const List<String> _builtinDeterministicFailurePatterns = [
     r'block\s*ip',
@@ -1116,7 +1131,12 @@ class PluginEngine {
 
   // ==================== LX 直链解析编排 ====================
 
-  String _lxCacheSongId(Map<String, dynamic> songInfo, String quality) {
+  Future<String> _lxCacheSongId(Map<String, dynamic> songInfo, String quality) async {
+    // core 单点（plugins::resolve_plan，三端同口径）；native 不可用回退 Dart 内置
+    try {
+      return await frb.pluginLxCacheSongId(
+          songInfoJson: jsonEncode(songInfo), quality: quality);
+    } catch (_) {}
     final songmid = songInfo['songmid']?.toString() ?? '';
     switch (songInfo['source']?.toString() ?? '') {
       case 'kg':
@@ -1143,10 +1163,21 @@ class PluginEngine {
     return v is String ? v.trim() : '';
   }
 
-  /// kg 源按请求档位改写 hash：优先 _types 中该档位的 hash（搜索结果自带），
-  /// 否则按档位取顶层字段（320k→320hash、flac→sqhash、扩展档→ResFileHash 回落）。
-  /// 选中档同时写入 hash 与对应档位字段并清掉更高档字段，防止插件误选（对齐 baka）。
-  Map<String, dynamic> _kgQualityHashSongInfo(
+  /// kg 源按请求档位改写 hash：core 单点（plugins::resolve_plan），
+  /// native 不可用回退 Dart 内置实现。
+  Future<Map<String, dynamic>> _kgQualityHashSongInfo(
+      Map<String, dynamic> songInfo, String quality) async {
+    try {
+      final out = await frb.pluginKgQualityHashSongInfo(
+          songInfoJson: jsonEncode(songInfo), quality: quality);
+      final decoded = jsonDecode(out);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return _kgQualityHashSongInfoDart(songInfo, quality);
+  }
+
+  /// Dart 内置兜底实现（对齐桌面端 lxUrlResolver.withKgQualityHash）
+  Map<String, dynamic> _kgQualityHashSongInfoDart(
       Map<String, dynamic> songInfo, String quality) {
     String selected = '';
     final types = songInfo['_types'];
@@ -1217,9 +1248,10 @@ class PluginEngine {
   ) async {
     final source = songInfo['source']?.toString() ?? '';
     // kg 源按请求档位改写 hash（扩展档走 ResFileHash 等，不再共用默认 hash）
-    final effectiveSongInfo =
-        source == 'kg' ? _kgQualityHashSongInfo(songInfo, quality) : songInfo;
-    final songId = _lxCacheSongId(effectiveSongInfo, quality);
+    final effectiveSongInfo = source == 'kg'
+        ? await _kgQualityHashSongInfo(songInfo, quality)
+        : songInfo;
+    final songId = await _lxCacheSongId(effectiveSongInfo, quality);
     if (source.isEmpty || songId.isEmpty) return null;
     final cacheKey = '$source/$songId/$quality';
 
@@ -1260,13 +1292,40 @@ class PluginEngine {
         .where((p) => p.enabled && p.format == PluginFormat.lx)
         .toList();
     if (lxPlugins.isEmpty) return null;
-    // 声明支持该音源的插件优先，逐个尝试直到命中，
-    // 避免单个插件的第三方接口故障导致整体解析失败
-    final preferred =
-        lxPlugins.where((p) => p.sources.contains(source)).toList();
-    final fallback =
-        lxPlugins.where((p) => !p.sources.contains(source)).toList();
-    final candidates = [...preferred, if (preferred.isEmpty) ...fallback];
+    // 候选计划 core 单点（plugins::resolve_plan，三端同口径）：声明支持
+    // 该音源的插件优先，无声明放弃（lx 协议 musicUrl 的 source 必须是插件
+    // 声明支持的平台，盲试只会收获「未开放平台」错误）。native 不可用回退
+    // 旧的 preferred/fallback 排序。
+    List<PluginSource> candidates;
+    try {
+      final planJson = await frb.pluginPlanMusicUrlResolve(
+        pluginsJson: jsonEncode(lxPlugins
+            .map((p) => {
+                  'id': p.id,
+                  'name': p.name,
+                  'format': p.format.name,
+                  'enabled': p.enabled,
+                  'sources': p.sources,
+                })
+            .toList()),
+        source: source,
+      );
+      final ids = (jsonDecode(planJson) as List)
+          .map((e) => e is Map ? e['pluginId']?.toString() ?? '' : '')
+          .where((id) => id.isNotEmpty)
+          .toSet()
+          .toList();
+      candidates = ids
+          .map((id) => lxPlugins.where((p) => p.id == id).firstOrNull)
+          .whereType<PluginSource>()
+          .toList();
+    } catch (_) {
+      final preferred =
+          lxPlugins.where((p) => p.sources.contains(source)).toList();
+      final fallback =
+          lxPlugins.where((p) => !p.sources.contains(source)).toList();
+      candidates = [...preferred, if (preferred.isEmpty) ...fallback];
+    }
     for (final plugin in candidates) {
       final result = await getMusicUrl(plugin, source, songInfo, quality);
       final url = result?['url'] as String?;

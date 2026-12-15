@@ -779,9 +779,15 @@ class SyncNotifier extends StateNotifier<SyncState> {
 
 // ─── 共享小工具 ───────────────────────────────────────────
 
-/// http(s) URL 判定（链接型插件识别，对齐桌面端 /^https?:\/\//i）
+/// http(s) URL 判定（链接型插件识别，对齐桌面端/Core 单点
+/// plugins::sync_fingerprint::is_http_prefix：大小写不敏感、不做 trim；
+/// 语义由 test/fixtures/sync_fingerprint.json fixture 锁定）
 bool _isHttpUrl(String s) =>
-    RegExp(r'^https?://', caseSensitive: false).hasMatch(s.trim());
+    RegExp(r'^https?://', caseSensitive: false).hasMatch(s);
+
+// 仅供测试：Core sync_fingerprint 单点 fixture 锁定入口
+bool pluginHasHttpSourceForTest(String sourceUrl, String filePath) =>
+    _isHttpUrl(sourceUrl) || _isHttpUrl(filePath);
 
 Map<String, dynamic> _asMap(Object? v) =>
     v is Map ? v.cast<String, dynamic>() : const {};

@@ -571,6 +571,61 @@ Future<void> pluginEngineDestroy({
 Future<void> pluginEngineDestroyAll({required String dataDir}) =>
     RustLib.instance.api.crateApiPluginEngineDestroyAll(dataDir: dataDir);
 
+/// 解析缓存键的歌曲 id：kg 取对应档位 hash、mg 取 copyrightId、其余 songmid。
+Future<String> pluginLxCacheSongId({
+  required String songInfoJson,
+  required String quality,
+}) => RustLib.instance.api.crateApiPluginLxCacheSongId(
+  songInfoJson: songInfoJson,
+  quality: quality,
+);
+
+/// kg 源按请求档位改写 hash（选中档写入 hash + 档位字段并清更高档）。
+Future<String> pluginKgQualityHashSongInfo({
+  required String songInfoJson,
+  required String quality,
+}) => RustLib.instance.api.crateApiPluginKgQualityHashSongInfo(
+  songInfoJson: songInfoJson,
+  quality: quality,
+);
+
+/// 解析候选计划：启用 lx 插件中声明支持该音源者优先，无声明返回空数组。
+Future<String> pluginPlanMusicUrlResolve({
+  required String pluginsJson,
+  required String source,
+}) => RustLib.instance.api.crateApiPluginPlanMusicUrlResolve(
+  pluginsJson: pluginsJson,
+  source: source,
+);
+
+/// 从报错文案解析插件自报支持的档位（仅收录梯子内档位）。
+Future<String> pluginParseSupportedQualities({
+  required String message,
+  required String ladderJson,
+}) => RustLib.instance.api.crateApiPluginParseSupportedQualities(
+  message: message,
+  ladderJson: ladderJson,
+);
+
+/// 按用户偏好从可用档位里挑一个（空串 = 无可挑）。
+Future<String> pluginPickSupportedQuality({
+  required String preferred,
+  required String fallback,
+  required String supportedJson,
+  required String ladderJson,
+}) => RustLib.instance.api.crateApiPluginPickSupportedQuality(
+  preferred: preferred,
+  fallback: fallback,
+  supportedJson: supportedJson,
+  ladderJson: ladderJson,
+);
+
+/// 报错是否「不支持该档位」类（core error_patterns 收口）。
+Future<bool> pluginIsUnsupportedQualityError({required String message}) =>
+    RustLib.instance.api.crateApiPluginIsUnsupportedQualityError(
+      message: message,
+    );
+
 Future<String> recognizeWithPcm({required List<int> pcm}) =>
     RustLib.instance.api.crateApiRecognizeWithPcm(pcm: pcm);
 
@@ -947,6 +1002,29 @@ String s2TConvert({
   text: text,
   wordMapJson: wordMapJson,
   charMapJson: charMapJson,
+);
+
+/// 全量读取设置 kv，返回 `{ "字段名": 原始JSON值, ... }` 对象 JSON 串。
+Future<String> settingsKvGetAll({required String dbPath}) =>
+    RustLib.instance.api.crateApiSettingsKvGetAll(dbPath: dbPath);
+
+/// 批量 upsert 设置 kv（单事务）。`entries_json` 为
+/// `{ "字段名": 原始JSON值, ... }`；空对象 no-op。
+Future<void> settingsKvSet({
+  required String dbPath,
+  required String entriesJson,
+}) => RustLib.instance.api.crateApiSettingsKvSet(
+  dbPath: dbPath,
+  entriesJson: entriesJson,
+);
+
+/// 批量删除设置 kv（`keys_json` 为键名 JSON 数组），返回删除行数。
+Future<PlatformInt64> settingsKvDelete({
+  required String dbPath,
+  required String keysJson,
+}) => RustLib.instance.api.crateApiSettingsKvDelete(
+  dbPath: dbPath,
+  keysJson: keysJson,
 );
 
 class WebdavSourceOverrides {
