@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../sync/settings_sync.dart';
+import 'settings_backend.dart';
 
 const kSupportedScanFormats = [
   'flac',
@@ -188,29 +189,40 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   }
 
   Future<AppSettings> _doBuild() async {
-    final prefs = await SharedPreferences.getInstance();
+    // 统一后端优先：core settings_kv 有数据时用适配视图跑同一 getX 链；
+    // 否则走本端 prefs 并后台迁移进后端
+    final kvDoc = await loadKvBackend();
+    final SettingsPrefsReader r;
+    SharedPreferences? legacy;
+    if (kvDoc != null) {
+      r = KvPrefsReader(kvDoc);
+    } else {
+      legacy = await SharedPreferences.getInstance();
+      r = PrefsReader(legacy);
+      unawaited(migratePrefsIntoKvBackend(legacy));
+    }
     return AppSettings(
-      volume: prefs.getDouble('volume') ?? 1.0,
-      playMode: prefs.getInt('playMode') ?? 0,
-      playbackSpeed: prefs.getDouble('playbackSpeed') ?? 1.0,
-      keepScreenOn: prefs.getBool('keepScreenOn') ?? true,
-      libraryMinDurationSeconds: prefs.getInt('libraryMinDurationSeconds') ?? 0,
-      libraryMinFileSizeMb: prefs.getDouble('libraryMinFileSizeMb') ?? 0,
-      scanFormats: _mergeScanFormats(prefs.getStringList('scanFormats')),
-      watchLinkageEnabled: prefs.getBool('watchLinkageEnabled') ?? true,
-      onlineQuality: prefs.getString('onlineQuality') ?? '320k',
-      showLyricsTranslation: prefs.getBool('showLyricsTranslation') ?? true,
-      lyricFontSize: (prefs.getInt('lyricFontSize') ?? 1).clamp(0, 3),
-      lyricOffsetMs: (prefs.getInt('lyricOffsetMs') ?? 0).clamp(-100, 100),
+      volume: r.getDouble('volume') ?? 1.0,
+      playMode: r.getInt('playMode') ?? 0,
+      playbackSpeed: r.getDouble('playbackSpeed') ?? 1.0,
+      keepScreenOn: r.getBool('keepScreenOn') ?? true,
+      libraryMinDurationSeconds: r.getInt('libraryMinDurationSeconds') ?? 0,
+      libraryMinFileSizeMb: r.getDouble('libraryMinFileSizeMb') ?? 0,
+      scanFormats: _mergeScanFormats(r.getStringList('scanFormats')),
+      watchLinkageEnabled: r.getBool('watchLinkageEnabled') ?? true,
+      onlineQuality: r.getString('onlineQuality') ?? '320k',
+      showLyricsTranslation: r.getBool('showLyricsTranslation') ?? true,
+      lyricFontSize: (r.getInt('lyricFontSize') ?? 1).clamp(0, 3),
+      lyricOffsetMs: (r.getInt('lyricOffsetMs') ?? 0).clamp(-100, 100),
       onlineFailureBehavior:
-          prefs.getString('onlineFailureBehavior') ?? 'autoswitch',
-      streamCacheSizeMB: prefs.getInt('streamCacheSizeMB') ?? 200,
+          r.getString('onlineFailureBehavior') ?? 'autoswitch',
+      streamCacheSizeMB: r.getInt('streamCacheSizeMB') ?? 200,
       autoResumeAfterInterruption:
-          prefs.getBool('autoResumeAfterInterruption') ?? true,
-      showRealQualitySizes: prefs.getBool('showRealQualitySizes') ?? false,
-      language: prefs.getString('language') ?? 'system',
+          r.getBool('autoResumeAfterInterruption') ?? true,
+      showRealQualitySizes: r.getBool('showRealQualitySizes') ?? false,
+      language: r.getString('language') ?? 'system',
       hubEntryOrder:
-          normalizeHubEntryOrder(prefs.getStringList('hubEntryOrder')),
+          normalizeHubEntryOrder(r.getStringList('hubEntryOrder')),
     );
   }
 
@@ -239,6 +251,9 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
       prefs.setString('language', next.language),
       prefs.setStringList('hubEntryOrder', next.hubEntryOrder),
     ]);
+    // 统一后端镜像：同一条目集单事务写入 core settings_kv（键=Dart 字段名，
+    // 与同步 payload 同键空间）。失败不阻断本端持久化
+    await persistKvBackend(next);
     // 变更打点（公共层逐字段 / 平台层单节）：仅用户侧 setter 走这里；
     // 云端合并/恢复经 saveAll(markChanged: false)，不会误标成本地变更
     if (markChanged) {
