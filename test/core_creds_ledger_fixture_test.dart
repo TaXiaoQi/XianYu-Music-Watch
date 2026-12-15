@@ -2,8 +2,8 @@
 // sync_provider 网盘凭据域）vs Core 生成的 fixture
 // （test/fixtures/core/creds_ledger_vectors.json）。Core 单点：
 // XianYu-Music-Core src/cloud/creds_ledger.rs。
-// Watch 现状为 v1 并集合并消费方（无 __ts__ 双钟与 LWW）——
-// fixture 锁 schema/常量，分叉见 fixture known_divergences。
+// Watch 已升级为 v2 消费方（__ts__ 双钟 LWW + needs_upload 门控），
+// v1 旧格式串保留并集合并回退（读旧备份不炸）。
 import 'dart:convert';
 import 'dart:io';
 
@@ -46,21 +46,39 @@ void main() {
       }
     });
 
-    test('并集合并源码锁：accountId upsert + __fsel__/__fnames__ 并集', () {
+    test('v1 兼容回退源码锁： accountId upsert + __fsel__/__fnames__ 并集', () {
       final store = File('lib/src/cloud/cloud_credentials_store.dart').readAsStringSync();
       expect(store, contains('indexWhere((x) => x.accountId == a.accountId)'));
       expect(store, contains('mergePaths(sel)'));
       expect(store, contains('mergeNames(names)'));
     });
 
-    test('已知分叉记录：Watch 仍为 v1 并集合并（无 __ts__ 双钟/LWW）', () {
-      expect(
-        (fixture['known_divergences'] as List).cast<String>(),
-        anyElement(contains('腕上端')),
-      );
-      // Watch exportForSync 不携带 __ts__（v1 串）
+    test('v2 正向源码锁：__ts__ 双钟 LWW + needs_upload + sync_meta', () {
       final store = File('lib/src/cloud/cloud_credentials_store.dart').readAsStringSync();
-      expect(store, isNot(contains('__ts__')));
+      // 导出携带 __ts__（协议 v2）
+      expect(store, contains("const String _kTsSyncKey = '__ts__';"));
+      expect(store, contains('_kTsSyncKey: _changeAt'));
+      // 双时钟落盘键对齐 Core SYNC_META_KEY
+      expect(store,
+          contains("const String _kCloudSyncMetaKey = 'xianyu.cloud.creds.sync_meta.v1';"));
+      // needs_upload 判定：changeAt != null && changeAt != syncedAt
+      expect(store,
+          contains('_changeAt != null && _changeAt != _syncedAt'));
+      // v2 LWW：本地较新跳过（cloudTs < changeAt），v2 整体替换 + 时钟对齐
+      expect(store, contains('cloudTs < _changeAt!'));
+      expect(store, contains('replaceAllPaths(sel)'));
+      expect(store, contains('replaceAllNames(names)'));
+      expect(store, contains('alignSynced(cloudTs)'));
+      // importFromSync 返回 (applied, changed) 记录
+      expect(store, contains('({bool applied, bool changed})> importFromSync'));
+      // sync 层上传门控 + 上传成功对齐
+      final sync = File('lib/src/sync/sync_provider.dart').readAsStringSync();
+      expect(sync, contains('store.needsUpload'));
+      expect(sync, contains('store.markSynced()'));
+      // Watch 已对齐 v2：known_divergences 不再记录腕上端分叉
+      for (final d in (fixture['known_divergences'] as List).cast<String>()) {
+        expect(d, isNot(contains('腕上端')), reason: '分叉记录仍含腕上端: $d');
+      }
     });
   });
 }

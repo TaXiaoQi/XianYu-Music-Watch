@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/settings.dart';
+import 'settings_section_map.generated.dart'
+    show kCoreCommonSettingKeys, coreSectionAffected;
 
 // ==================== 设置同步三层模型 ====================
 //
@@ -15,29 +17,22 @@ import '../core/settings.dart';
 // 平台内部再按 OS 差异拆分（桌面 win/mac/lin、移动 android/ios/ohos）时，
 // 在平台层载荷里用 osWin/osMac/osLin 命名空间分节即可，公共层协议不变。
 
-/// 公共 canonical 字段（v1，移动端与腕上端全量共有；桌面端可部分接入）。
+/// 公共 canonical 字段（v1）：改为消费 Core 生成的单点表
+/// （settings_section_map.generated.dart，fixture 锁
+/// test/fixtures/core/settings_section_map.json），原手工副本移除，
+/// 调用点（kCommonSettingKeys）不变。
 /// 单位与取值域规范：
 ///   - lyricOffsetMs 一律毫秒（桌面端 lyricsSyncOffset 为秒，接入时 ×1000）
 ///   - lyricFontSize 档位 0-3
 ///   - onlineQuality：'128k' | '320k' | 'flac' | 'hires' …（各端枚举对齐后接入）
 ///   - onlineFailureBehavior 各端枚举值不一致（watch 'autoswitch' vs 桌面 'stop'），
 ///     暂不进公共层，留平台层
-const List<String> kCommonSettingKeys = [
-  'volume',
-  'playMode',
-  'keepScreenOn',
-  'onlineQuality',
-  'libraryMinDurationSeconds',
-  'libraryMinFileSizeMb',
-  'showLyricsTranslation',
-  'lyricFontSize',
-  'lyricOffsetMs',
-  'streamCacheSizeMB',
-  'autoResumeAfterInterruption',
-  'showRealQualitySizes',
-];
+const List<String> kCommonSettingKeys = kCoreCommonSettingKeys;
 
 bool isCommonSettingKey(String key) => kCommonSettingKeys.contains(key);
+
+/// 设置键 → 受影响分节（Core section_affected 单点，供账本写入路由）。
+List<String> watchSectionAffected(String key) => coreSectionAffected(key);
 
 bool? _bOf(Object? v) => v is bool ? v : null;
 int? _iOf(Object? v) => v is num ? v.toInt() : null;

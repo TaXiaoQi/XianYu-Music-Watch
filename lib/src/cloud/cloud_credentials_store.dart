@@ -4,8 +4,10 @@
 // 加密（`xy1:<iv>:<密文>` 前缀格式）→ SecureStore。AES 密钥独立于登录
 // token 密钥（`xianyu.cloud.aes_key.v1`），密钥丢失时按未绑定处理。
 //
-// 结构 `{providerId: [CloudAccount]}`（每盘多账号，为二期服务端同步留位）。
-// exportForSync/importFromSync 供二期增量接入。
+// 结构 `{providerId: [CloudAccount]}`（每盘多账号）。
+// exportForSync/importFromSync 为跨设备同步通道：协议 v2（`__ts__` 双钟
+// LWW），兼容 v1 旧格式串（并集合并）；语义单点见 Core creds_ledger.rs，
+// fixture 锁 test/core_creds_ledger_fixture_test.dart。
 
 import 'dart:convert';
 
@@ -21,6 +23,15 @@ import 'cloud_types.dart';
 const String _kCloudCredsKey = 'xianyu.cloud.creds.v1';
 const String _kCloudAesKey = 'xianyu.cloud.aes_key.v1';
 const String _kCloudSealPrefix = 'xy1:';
+
+/// 本地同步时钟（changeAt/syncedAt，epoch ms）。凭据与目录选择同载荷同步，
+/// 两者的本地变更统一记在这里（对齐 Core creds_ledger SYNC_META_KEY）。
+const String _kCloudSyncMetaKey = 'xianyu.cloud.creds.sync_meta.v1';
+
+/// 密封串保留键：本地变更时刻。云端较新才应用（整体替换），本地较新跳过
+/// 下发——防止轮换类盘（阿里 refresh_token 单次有效）新凭据被旧包打回。
+/// 旧版客户端只认 List 值会自动忽略该键，新旧双向兼容。
+const String _kTsSyncKey = '__ts__';
 
 /// 同步串保留键：随凭据密封串携带的目录选择（`providerId|accountId → [path]`）。
 /// 旧版客户端导入时只认 List 值会自动忽略该键，新旧双向兼容。
@@ -45,6 +56,12 @@ class CloudCredentialsStore extends ChangeNotifier {
   /// 内存缓存；首读后有效。改动即回写落盘。
   Map<String, List<CloudAccount>>? _cache;
   Key? _key;
+
+  /// 同步时钟：本地最近变更时刻（null = 安装后从未变更）。
+  int? _changeAt;
+
+  /// 同步时钟：最近一次与云端对齐的时刻（上传成功或下载应用后写入）。
+  int? _syncedAt;
 
   /// 凭据落盘后的变更通知（sync 层注册做云端自动上传；未注册时为 no-op）。
   /// 绑定/解绑/凭据轮换都会触发，回调内自行处理登录态与防抖。
@@ -127,6 +144,7 @@ class CloudCredentialsStore extends ChangeNotifier {
       removed += before - list.length;
     });
     _cache = map;
+    await _loadMeta();
     if (removed > 0) {
       AppLog.debug('cloud', '清理遗留兜底账号 $removed 条');
       await _persist();
@@ -134,9 +152,36 @@ class CloudCredentialsStore extends ChangeNotifier {
     return map;
   }
 
+  Future<void> _loadMeta() async {
+    if (_changeAt != null) return;
+    try {
+      final raw = await SecureStore.read(_kCloudSyncMetaKey);
+      if (raw == null || raw.isEmpty) return;
+      final meta = jsonDecode(raw) as Map<String, dynamic>;
+      _changeAt = meta['changeAt'] is int ? meta['changeAt'] as int : null;
+      _syncedAt = meta['syncedAt'] is int ? meta['syncedAt'] as int : null;
+    } catch (e) {
+      AppLog.warn('cloud', '同步时钟读取失败: $e');
+    }
+  }
+
+  Future<void> _writeMeta() async {
+    try {
+      await SecureStore.write(
+          _kCloudSyncMetaKey,
+          jsonEncode({
+            if (_changeAt != null) 'changeAt': _changeAt,
+            if (_syncedAt != null) 'syncedAt': _syncedAt,
+          }));
+    } catch (e) {
+      AppLog.warn('cloud', '同步时钟写入失败: $e');
+    }
+  }
+
   Future<void> _persist() async {
     final map = _cache;
     if (map == null) return;
+    _changeAt = DateTime.now().millisecondsSinceEpoch;
     try {
       final json =
           jsonEncode(map.map((k, v) => MapEntry(k, v.map((a) => a.toJson()).toList())));
@@ -144,10 +189,41 @@ class CloudCredentialsStore extends ChangeNotifier {
     } catch (e) {
       AppLog.warn('cloud', '网盘凭据写入失败: $e');
     }
+    await _writeMeta();
     // 本地状态已变化，无论写盘成败都通知 sync 层（由其决定是否上传）
     onPersisted?.call();
     // 变更通知（绑定页等监听者自动刷新；登录同步落盘后 UI 即时跟随）
     notifyListeners();
+  }
+
+  // ---- 同步时钟 API（sync 层专用，对齐 Core creds_ledger 双钟语义）----
+
+  /// 预热缓存与时钟（上传/下载判断前调用）。
+  Future<void> ensureLoaded() => _ensureLoaded();
+
+  /// 本地是否有待上传的变更（changeAt != null && changeAt != syncedAt，
+  /// 防抖窗口由 sync 层 Timer 承担，等价 Core needs_upload 的时钟判定）。
+  bool get needsUpload => _changeAt != null && _changeAt != _syncedAt;
+
+  /// 上传成功后对齐时钟（Core mark_synced）。
+  Future<void> markSynced() async {
+    _syncedAt = _changeAt;
+    await _writeMeta();
+  }
+
+  /// 目录选择等外部数据并入同一载荷：其本地变更统一记到本 store 时钟。
+  Future<void> noteLocalChange() async {
+    await _ensureLoaded();
+    _changeAt = DateTime.now().millisecondsSinceEpoch;
+    await _writeMeta();
+  }
+
+  /// 下载应用完成后对齐时钟（Core align_synced）：changeAt 不推到 now，
+  /// 防「拉取→上传→对端拉取」同步风暴。
+  Future<void> alignSynced(int? cloudTs) async {
+    if (cloudTs != null) _changeAt = cloudTs;
+    _syncedAt = cloudTs;
+    await _writeMeta();
   }
 
   Future<List<CloudAccount>> accountsFor(String providerId) async {
@@ -227,16 +303,20 @@ class CloudCredentialsStore extends ChangeNotifier {
     await _persist();
   }
 
-  /// 二期同步：导出跨设备密封串。
+  /// 导出跨设备密封串（协议 v2）。
   ///
   /// 账号派生密钥（三端可互解，服务端无明文）重新密封本地凭据 JSON，
-  /// 密文不出本类、本地落盘仍用设备密钥。未绑定任何盘返回 null。
-  /// 密封明文附带保留键 `__fsel__` 携带目录选择、`__fnames__` 携带已选
+  /// 密文不出本类、本地落盘仍用设备密钥。密封明文顶层带 `__ts__` 变更
+  /// 时刻，并附带保留键 `__fsel__` 携带目录选择、`__fnames__` 携带已选
   /// 目录名称缓存（纯展示，三端互传），跨设备一并同步。
+  ///
+  /// 返回 null 仅限：从未变更过且无任何绑定（无话可说）。解绑全部后
+  /// （changeAt 存在但无账号）会导出只含 `__ts__` 的空包，让解绑传播。
   Future<String?> exportForSync(String ciyuanxiId) async {
     final map = await _ensureLoaded();
-    if (map.isEmpty) return null;
+    if (map.isEmpty && _changeAt == null) return null;
     final payload = <String, Object>{
+      _kTsSyncKey: _changeAt ?? DateTime.now().millisecondsSinceEpoch,
       for (final e in map.entries)
         e.key: e.value.map((a) => a.toJson()).toList(),
     };
@@ -251,38 +331,98 @@ class CloudCredentialsStore extends ChangeNotifier {
     return _sealWithKey(jsonEncode(payload), _syncKey(ciyuanxiId));
   }
 
-  /// 二期同步：导入跨设备密封串（与导出格式一致，指纹去重合并）。
-  /// 保留键 `__fsel__` 的目录选择、`__fnames__` 的名称缓存并集合并进
-  /// 本地存储（旧版串无名称键时自动跳过）。
-  Future<void> importFromSync(String sealed, String ciyuanxiId) async {
+  /// 导入跨设备密封串（与导出格式一致）。
+  ///
+  /// 带时间戳的串（v2）：云端较新（cloudTs >= 本地 changeAt，相等也应用）
+  /// → 账号与目录选择**整体替换**（解绑/取消勾选可传播；无变化不落盘）；
+  /// 本地较新（cloudTs < changeAt）→ 跳过，返回 applied=false，留给上传
+  /// 把本地推上去。不带时间戳的旧格式串（v1，如旧版 Watch/旧备份导出）
+  /// 回退并集合并（按 accountId upsert，旧行为，读旧备份不炸）。
+  ///
+  /// 返回 `(applied, changed)`：applied=是否应用了云端；changed=本地内容
+  /// 是否实际变化。
+  Future<({bool applied, bool changed})> importFromSync(
+      String sealed, String ciyuanxiId) async {
     final plain = _unsealWithKey(sealed, _syncKey(ciyuanxiId));
     if (plain == null) throw const CloudException('同步凭据解密失败');
     final raw = jsonDecode(plain) as Map<String, dynamic>;
+    final tsRaw = raw.remove(_kTsSyncKey);
+    final cloudTs = tsRaw is int ? tsRaw : null;
+    await _ensureLoaded();
+    // 本地较新：跳过下发，防止云端旧包覆盖本地新凭据（轮换类盘致命）
+    if (cloudTs != null && _changeAt != null && cloudTs < _changeAt!) {
+      AppLog.debug('cloud', '网盘同步：本地较新($_changeAt)，跳过云端下发');
+      return (applied: false, changed: false);
+    }
+    // 解析目录选择保留键
     final folderSelRaw = raw.remove(_kFolderSelSyncKey);
+    var sel = const <String, List<String>>{};
     if (folderSelRaw is Map) {
-      final sel = <String, List<String>>{};
+      final parsed = <String, List<String>>{};
       folderSelRaw.forEach((k, v) {
         if (k is! String || k.isEmpty || v is! List) return;
         // 空串路径合法：id 型盘（迅雷/PikPak）根目录 id 为空串
         final paths = v.whereType<String>().toList();
-        if (paths.isNotEmpty) sel[k] = paths;
+        if (paths.isNotEmpty) parsed[k] = paths;
       });
-      if (sel.isNotEmpty) {
-        await CloudFolderSelectionStore.instance.mergePaths(sel);
-      }
+      sel = parsed;
     }
+    // 解析已选目录名称保留键（纯展示缓存）
     final folderNamesRaw = raw.remove(_kFolderNamesSyncKey);
+    var names = const <String, Map<String, String>>{};
     if (folderNamesRaw is Map) {
-      final names = <String, Map<String, String>>{};
+      final parsed = <String, Map<String, String>>{};
       folderNamesRaw.forEach((k, v) {
         if (k is! String || k.isEmpty || v is! Map) return;
-        names[k] = v.map((kk, vv) => MapEntry('$kk', '$vv'));
+        parsed[k] = v.map((kk, vv) => MapEntry('$kk', '$vv'));
       });
-      if (names.isNotEmpty) {
-        await CloudFolderNameCache.instance.mergeNames(names);
-      }
+      names = parsed;
     }
-    final merged = await _ensureLoaded();
+    // 解析账号表
+    final incomingAccounts = <String, List<CloudAccount>>{};
+    raw.forEach((k, v) {
+      if (v is! List) return;
+      incomingAccounts[k] = v
+          .whereType<Map<String, dynamic>>()
+          .map(CloudAccount.fromJson)
+          .toList();
+    });
+    if (cloudTs != null) {
+      // v2：整体替换，无变化不落盘
+      final accountsChanged = _accountsJson(_cache ?? const {}) !=
+          _accountsJson(incomingAccounts);
+      final foldersChanged =
+          await CloudFolderSelectionStore.instance.replaceAllPaths(sel);
+      final namesChanged =
+          await CloudFolderNameCache.instance.replaceAllNames(names);
+      if (accountsChanged || foldersChanged || namesChanged) {
+        _cache = incomingAccounts;
+        await _persist(); // 会把 changeAt 推到 now，下面立刻对齐回云端时钟
+        await alignSynced(cloudTs);
+      } else {
+        await alignSynced(cloudTs);
+      }
+      AppLog.debug(
+          'cloud',
+          '网盘同步：已应用云端(v2) 变更='
+          '${accountsChanged || foldersChanged || namesChanged}');
+      return (
+        applied: true,
+        changed: accountsChanged || foldersChanged || namesChanged
+      );
+    }
+    // 旧格式（v1）：并集合并（旧行为）；有变化留给上传推 v2，无变化视为已对齐
+    var changed = false;
+    if (sel.isNotEmpty) {
+      await CloudFolderSelectionStore.instance.mergePaths(sel);
+      changed = true; // mergePaths 内部仅在真实变化时落盘，此处保守按可上传处理
+    }
+    if (names.isNotEmpty) {
+      final namesMerged = await CloudFolderNameCache.instance.mergeNames(names);
+      changed = namesMerged || changed;
+    }
+    final merged = _cache!;
+    final before = _accountsJson(merged);
     raw.forEach((k, v) {
       if (v is! List) return;
       final incoming = v
@@ -300,7 +440,20 @@ class CloudCredentialsStore extends ChangeNotifier {
       }
       merged[k] = local;
     });
-    _cache = merged;
-    await _persist();
+    final accountsChanged = before != _accountsJson(merged);
+    if (accountsChanged || changed) {
+      _cache = merged;
+      await _persist();
+    } else {
+      await alignSynced(DateTime.now().millisecondsSinceEpoch);
+    }
+    return (applied: true, changed: accountsChanged || changed);
   }
+
+  /// 内容对比稳定序列化：provider 键排序 + 盘内条目序无关（同 Core
+  /// stable_ledger_json 的「键序/条目序无关」对比语义）。
+  String _accountsJson(Map<String, List<CloudAccount>> map) => jsonEncode(
+      Map.fromEntries(map.entries.toList()
+        ..sort((a, b) => a.key.compareTo(b.key))
+      ).map((k, v) => MapEntry(k, v.map((a) => a.toJson()).toList())));
 }
