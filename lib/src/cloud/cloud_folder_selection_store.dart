@@ -68,6 +68,29 @@ class CloudFolderNameCache {
     return map.map((k, v) => MapEntry(k, Map<String, String>.of(v)));
   }
 
+  /// 云端较新时的整体替换（v2 同步专用），与目录选择同生命周期：
+  /// 设备侧取消勾选传播时名称一并清理。返回是否发生变化。
+  Future<bool> replaceAllNames(
+    Map<String, Map<String, String>> incoming,
+  ) async {
+    final map = await _ensureLoaded();
+    final normalized = <String, Map<String, String>>{
+      for (final e in incoming.entries)
+        if (e.key.isNotEmpty)
+          e.key: {
+            for (final f in e.value.entries)
+              if (f.key.isNotEmpty && f.value.isNotEmpty) f.key: f.value,
+          },
+    }..removeWhere((k, v) => v.isEmpty);
+    // 键序无关内容对比（jsonEncode 归一，避免引入 collection 依赖）
+    String norm(Map<String, Map<String, String>> m) => jsonEncode(
+        Map.fromEntries(m.entries.toList()..sort((a, b) => a.key.compareTo(b.key))));
+    if (norm(map) == norm(normalized)) return false;
+    _cache = normalized;
+    await _persist();
+    return true;
+  }
+
   /// 并集合并云端名称（不动本地已有条目）。返回是否发生变化。
   Future<bool> mergeNames(Map<String, Map<String, String>> incoming) async {
     if (incoming.isEmpty) return false;
@@ -142,6 +165,26 @@ class CloudFolderSelectionStore {
   Future<Map<String, List<String>>> allPaths() async {
     final map = await _ensureLoaded();
     return map.map((k, v) => MapEntry(k, List<String>.of(v)));
+  }
+
+  /// 云端较新时的整体替换（v2 同步专用）。
+  ///
+  /// 取消勾选/清空要能跨设备传播，必须覆盖而非并集。返回是否发生变化；
+  /// 无变化不落盘不通知（防止拉取→上传的同步风暴）。
+  Future<bool> replaceAllPaths(Map<String, List<String>> incoming) async {
+    final map = await _ensureLoaded();
+    final normalized = <String, List<String>>{
+      for (final e in incoming.entries)
+        if (e.key.isNotEmpty) e.key: e.value.toSet().toList(),
+    }..removeWhere((k, v) => v.isEmpty);
+    String norm(Map<String, List<String>> m) => jsonEncode(
+        Map.fromEntries(m.entries.toList()
+          ..sort((a, b) => a.key.compareTo(b.key))));
+    if (norm(map) == norm(normalized)) return false;
+    _cache = normalized;
+    await _persist();
+    onPersisted?.call();
+    return true;
   }
 
   /// 合并云端目录选择（并集去重，不动本地已有条目）。

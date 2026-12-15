@@ -366,13 +366,18 @@ class SyncNotifier extends StateNotifier<SyncState> {
   // ─── 网盘凭据（与移动端 CloudCredsSyncService 同协议）────
 
   /// 上传本地密封的网盘凭据串（账号派生密钥加密，服务端只见密文）。
-  /// 未绑定任何盘时静默跳过。
+  /// 双钟门控（对齐 Core needs_upload）：本地无未对齐变更时跳过；上传
+  /// 成功后 markSynced 对齐时钟。未绑定任何盘且从未变更时静默跳过。
   Future<void> _syncCloudCredsUpload() async {
     final uid = _ciyuanxiId ?? '';
     if (uid.isEmpty) return;
-    final sealed = await CloudCredentialsStore.instance.exportForSync(uid);
+    final store = CloudCredentialsStore.instance;
+    await store.ensureLoaded();
+    if (!store.needsUpload) return;
+    final sealed = await store.exportForSync(uid);
     if (sealed == null || sealed.isEmpty) return;
     await _action('cloud_creds_upload', {'user_id': uid, 'sealed': sealed});
+    await store.markSynced();
   }
 
   /// 拉取云端网盘凭据串并合并；云端无数据时静默跳过。
@@ -382,8 +387,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
     final data = await _action('cloud_creds_download', {'user_id': uid});
     final sealed = data['sealed'];
     if (sealed is! String || sealed.isEmpty) return;
-    // 指纹去重合并进本地（不覆盖本地已有绑定）；合并触发的 onPersisted
-    // 自动上传在登录同步流程内被 _loginSyncInProgress 抑制
+    // v2 LWW 合并进本地（云端较新整体替换 / 本地较新跳过 / v1 旧串并集
+    // 合并）；合并触发的 onPersisted 自动上传在登录同步流程内被
+    // _loginSyncInProgress 抑制，手动路径则由 needsUpload 门控后推 v2
     await CloudCredentialsStore.instance.importFromSync(sealed, uid);
   }
 
