@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import 'press_scale.dart';
+import '../common/theme_colors.dart';
 
 Future<T?> showFullDialog<T>({
   required BuildContext context,
@@ -135,7 +136,7 @@ class FullDialogButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           minimumSize: Size.fromHeight(42 * s),
           backgroundColor: primary
-              ? const Color(0xFFFF4D6E)
+              ? kAccent
               : Colors.white.withValues(alpha: 0.10),
           foregroundColor:
               primary ? Colors.white : Colors.white.withValues(alpha: 0.75),
@@ -243,12 +244,12 @@ class _OptionButton extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: 18 * s),
           decoration: BoxDecoration(
             color: selected
-                ? const Color(0xFFFF4D6E).withValues(alpha: 0.14)
+                ? kAccent.withValues(alpha: 0.14)
                 : Colors.white.withValues(alpha: 0.07),
             borderRadius: BorderRadius.circular(24 * s),
             border: Border.all(
               color: selected
-                  ? const Color(0xFFFF4D6E)
+                  ? kAccent
                   : Colors.white.withValues(alpha: 0.08),
               width: selected ? 1.6 : 1,
             ),
@@ -262,14 +263,14 @@ class _OptionButton extends StatelessWidget {
                     fontSize: 13.5 * s,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                     color: selected
-                        ? const Color(0xFFFF4D6E)
+                        ? kAccent
                         : Colors.white.withValues(alpha: 0.85),
                   ),
                 ),
               ),
               if (selected)
                 Icon(Icons.check_rounded,
-                    size: 18 * s, color: const Color(0xFFFF4D6E)),
+                    size: 18 * s, color: kAccent),
             ],
           ),
         ),
@@ -359,7 +360,7 @@ class _FullSliderPageState extends State<_FullSliderPage> {
             min: widget.min,
             max: widget.max,
             divisions: widget.divisions,
-            activeColor: const Color(0xFFFF4D6E),
+            activeColor: kAccent,
             onChanged: (v) => setState(() => _value = v),
           ),
         ],

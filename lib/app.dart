@@ -48,13 +48,24 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
     });
     Future.microtask(() {
       ref.read(syncProvider.notifier);
-      ref.read(linkControllerProvider.notifier).init();
       ref.read(authProvider.notifier).init();
+      // 仅联动模式启动联动通道（独立模式不启动 SPP server/云中继/自动连手机）
+      if (ref.read(appModeProvider) == appModeLink) {
+        ref.read(linkControllerProvider.notifier).init();
+        LinkKeepAlive.start();
+      }
     });
     _startupVersionChecks();
     initAmbientListener(ref);
     _settingsSub = ref.listenManual(settingsProvider, (prev, next) {
-      _applyKeepScreenOn(next.valueOrNull?.keepScreenOn ?? true);
+      final s = next.valueOrNull;
+      _applyKeepScreenOn(s?.keepScreenOn ?? true);
+      // 联动开关与设置同源：设置页/云端同步改动后同步到联动控制器（关闭即断开）
+      if (s != null) {
+        ref
+            .read(linkControllerProvider.notifier)
+            .setAutoEnabled(s.watchLinkageEnabled);
+      }
     });
   }
 
@@ -118,7 +129,6 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
             'system';
     I18n.setMode(_i18nModeFor(language));
     return MaterialApp(
-      key: ValueKey('app-${I18n.mode.name}'),
       title: kDebugMode ? '腕上弦予·测试' : '腕上弦予',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navKey,
@@ -162,15 +172,25 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
               child: nav,
             );
           }
-          // 全局按压缩放宿主：罩住全部路由与常亮 chrome
-          return PressScaleHost(
-            child: Stack(
-            children: [
-              Positioned.fill(child: nav),
-              _EdgeBackStrip(navigatorKey: _navKey),
-              const Positioned.fill(child: _PairRequestHost()),
-              const LxUpdateAlertHost(),
-            ],
+          // 固定槽高的手表布局对超大系统字体敏感：夹住文本缩放上限防溢出
+          nav = MediaQuery.withClampedTextScaling(
+            minScaleFactor: 0.9,
+            maxScaleFactor: 1.15,
+            child: nav,
+          );
+          // 语言作用域罩住整个应用层（含配对请求/更新提示等顶层宿主），
+          // 切语言时依赖 watchScale/文案的页面原地重建
+          return I18nScope(
+            notifier: I18n.modeVersion,
+            child: PressScaleHost(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: nav),
+                  _EdgeBackStrip(navigatorKey: _navKey),
+                  const Positioned.fill(child: _PairRequestHost()),
+                  const LxUpdateAlertHost(),
+                ],
+              ),
             ),
           );
         },
@@ -178,7 +198,6 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
       home: Consumer(
         builder: (context, ref, _) {
           final mode = ref.watch(appModeProvider);
-          if (mode == appModeLink) LinkKeepAlive.start();
           return mode == appModeLink
               ? const LinkageHome()
               : const LocalMusicHub();

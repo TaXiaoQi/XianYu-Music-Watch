@@ -49,7 +49,8 @@ class _LocalLibraryViewState extends ConsumerState<LocalLibraryView> {
 
   Future<void> _scanAndroid() async {
     final granted = await _ensurePermission();
-    if (!granted && mounted) {
+    if (!granted) {
+      if (!mounted) return;
       // 腕上不使用小弹窗：改为完整窗口，并提供去授权入口
       final goSettings = await showFullConfirm(
         context,
@@ -60,6 +61,7 @@ class _LocalLibraryViewState extends ConsumerState<LocalLibraryView> {
       if (goSettings == true) await openAppSettings();
       return;
     }
+    if (!mounted) return;
     setState(() => _scanning = true);
     try {
       final folders = await ref.read(scanFoldersProvider.future);
@@ -207,10 +209,20 @@ class _LocalLibraryViewState extends ConsumerState<LocalLibraryView> {
               title: song.title,
               subtitle: song.artist.isEmpty ? tr('未知歌手') : song.artist,
               onTap: () async {
-                await ref.read(libraryProvider.notifier).playFrom(i);
+                try {
+                  await ref.read(libraryProvider.notifier).playFrom(i);
+                } catch (e) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(tr('播放失败：{e}', {'e': e})),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                  return;
+                }
                 if (!context.mounted) return;
-                ref.read(localHubPageProvider.notifier).state = 1;
-                Navigator.of(context).pop();
+                openHubPlayer(context);
               },
             );
           },

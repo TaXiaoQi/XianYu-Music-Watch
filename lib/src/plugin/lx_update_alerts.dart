@@ -142,13 +142,6 @@ class _LxUpdateAlertDialogState extends ConsumerState<_LxUpdateAlertDialog> {
       }
     }
 
-    void popDialog() {
-      final nav = appNavKey.currentState;
-      if (nav == null || !nav.mounted) return;
-      final ctx = nav.context;
-      if (ctx.mounted) Navigator.of(ctx, rootNavigator: true).pop();
-    }
-
     try {
       // 对齐桌面端：脚本直链原位替换；非脚本（网页）回退打开更新页
       final script = url == null ? null : await fetchPluginScript(url);
@@ -194,8 +187,12 @@ class _LxUpdateAlertDialogState extends ConsumerState<_LxUpdateAlertDialog> {
     } catch (e) {
       AppLog.warn('plugin', '[lxUpdateAlert] 应用更新失败: $e');
     } finally {
-      if (mounted) setState(() => _updating = false);
-      popDialog();
+      // 仅当弹窗仍挂载时关闭它自己；若已被外部移出路由栈，不再 pop，
+      // 避免误弹当前顶层页面
+      if (mounted) {
+        setState(() => _updating = false);
+        Navigator.of(context).pop();
+      }
     }
   }
 
@@ -206,7 +203,10 @@ class _LxUpdateAlertDialogState extends ConsumerState<_LxUpdateAlertDialog> {
     final name = source?.name ?? tr('LX 音源插件');
     final version = source?.version ?? '';
     final hasUrl = (widget.alert.updateUrl ?? '').isNotEmpty;
-    return FullDialogScaffold(
+    // 更新进行中禁止系统返回关闭弹窗（否则完成后会误弹下层页面）
+    return PopScope(
+      canPop: !_updating,
+      child: FullDialogScaffold(
       title: tr('「{name}」有新版本', {'name': name}),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -254,6 +254,7 @@ class _LxUpdateAlertDialogState extends ConsumerState<_LxUpdateAlertDialog> {
             onPressed: _updating ? null : () => _applyUpdate(widget.alert),
           ),
       ],
+      ),
     );
   }
 }

@@ -215,6 +215,7 @@ class WatchBackupService {
         'autoResumeAfterInterruption': s.autoResumeAfterInterruption,
         'showRealQualitySizes': s.showRealQualitySizes,
         'language': s.language,
+        'hubEntryOrder': s.hubEntryOrder,
       };
 
   AppSettings _settingsFromJson(AppSettings fallback, Map<String, dynamic> j) {
@@ -222,6 +223,12 @@ class WatchBackupService {
     bool? asBool(String k) => j[k] is bool ? j[k] as bool : null;
     double? asDouble(String k) => j[k] is num ? (j[k] as num).toDouble() : null;
     String? asStr(String k) => j[k] is String ? j[k] as String : null;
+    // 排序表丢失/含脏数据时回落并归一化，不因非字符串元素让整槽设置恢复失败
+    final hubOrder = j['hubEntryOrder'] is List
+        ? normalizeHubEntryOrder(
+            (j['hubEntryOrder'] as List).whereType<String>().toList(),
+          )
+        : null;
     return fallback.copyWith(
       volume: asDouble('volume'),
       playMode: asInt('playMode'),
@@ -230,7 +237,7 @@ class WatchBackupService {
       libraryMinDurationSeconds: asInt('libraryMinDurationSeconds'),
       libraryMinFileSizeMb: asDouble('libraryMinFileSizeMb'),
       scanFormats: j['scanFormats'] is List
-          ? (j['scanFormats'] as List).cast<String>()
+          ? (j['scanFormats'] as List).whereType<String>().toList()
           : null,
       watchLinkageEnabled: asBool('watchLinkageEnabled'),
       onlineQuality: asStr('onlineQuality'),
@@ -242,6 +249,7 @@ class WatchBackupService {
       autoResumeAfterInterruption: asBool('autoResumeAfterInterruption'),
       showRealQualitySizes: asBool('showRealQualitySizes'),
       language: asStr('language'),
+      hubEntryOrder: hubOrder,
     );
   }
 }

@@ -1,8 +1,5 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wearable_rotary/wearable_rotary.dart';
 
 import '../../cloud/cloud_credentials_store.dart';
 import '../../cloud/cloud_provider.dart';
@@ -11,7 +8,10 @@ import '../../cloud/cloud_types.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/full_dialog.dart';
+import '../common/rotary_input.dart';
 import '../../player/player_provider.dart';
+import '../local/local_music_hub.dart' show openHubPlayer;
+import '../common/theme_colors.dart';
 
 /// 网盘浏览页：目录浏览 + 点播音频文件（手表小屏排布）。
 ///
@@ -47,45 +47,45 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
   String? _cursor;
   bool _loading = true;
   bool _appending = false;
+  bool _starting = false;
+
+  /// 加载代次：切换目录/账号后自增，旧请求回来时据此丢弃，避免污染新目录状态
+  int _loadSeq = 0;
 
   final ScrollController _scroll = ScrollController();
-  StreamSubscription<RotaryEvent>? _rotarySub;
-  double _rotaryAcc = 0;
+  late final RotaryScroller _rotary;
 
   @override
   void initState() {
     super.initState();
     _provider = cloudProviderById(widget.providerId)!;
-    _rotarySub = rotaryEvents.listen(_onRotary);
+    _rotary = RotaryScroller(
+      controller: _scroll,
+      shouldHandle: () => mounted && ModalRoute.of(context)?.isCurrent == true,
+    )..attach();
     _init();
   }
 
   @override
   void dispose() {
-    _rotarySub?.cancel();
+    _rotary.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  /// 表冠滚动（顺时针=向下滚）。
-  void _onRotary(RotaryEvent event) {
-    if (!mounted || !_scroll.hasClients) return;
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    final dir = event.direction == RotaryDirection.clockwise ? 1.0 : -1.0;
-    final m = (event.magnitude ?? 48).clamp(0.0, 64.0).toDouble();
-    if (dir * _rotaryAcc < 0) _rotaryAcc = 0;
-    _rotaryAcc += dir * m;
-    final delta = _rotaryAcc * 0.5;
-    _rotaryAcc = 0;
-    final target =
-        (_scroll.offset + delta).clamp(0.0, _scroll.position.maxScrollExtent);
-    if ((target - _scroll.offset).abs() < 0.5) return;
-    _scroll.jumpTo(target);
-  }
-
   Future<void> _init() async {
-    final accounts =
-        await CloudCredentialsStore.instance.accountsFor(_provider.id);
+    List<CloudAccount> accounts;
+    try {
+      accounts = await CloudCredentialsStore.instance.accountsFor(_provider.id);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _noAccount = true;
+      });
+      _toast(e is CloudException ? tr(e.message) : tr('目录加载失败'));
+      return;
+    }
     if (!mounted) return;
     if (accounts.isEmpty) {
       setState(() {
@@ -137,8 +137,10 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
 
   Future<void> _load({bool more = false}) async {
     if (more && (_cursor == null || _appending)) return;
+    if (_stack.isEmpty || !mounted) return;
     final path = _stack.last.path;
-    if (!mounted) return;
+    final cursor = more ? _cursor : null;
+    final seq = ++_loadSeq;
     setState(() {
       if (more) {
         _appending = true;
@@ -146,13 +148,15 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
         _loading = true;
         _files = const [];
         _cursor = null;
+        // 新目录/账号的整页加载会把在途的「加载更多」作废，这里一并复位，
+        // 否则旧请求被代次丢弃后 _appending 永远为 true
+        _appending = false;
       }
     });
     try {
       final cred = await _cred();
-      final r = await _provider.listDir(cred, path,
-          cursor: more ? _cursor : null);
-      if (!mounted || _stack.isEmpty || _stack.last.path != path) return;
+      final r = await _provider.listDir(cred, path, cursor: cursor);
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _files = more ? [..._files, ...r.files] : r.files;
         _cursor = r.nextCursor;
@@ -160,12 +164,12 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
         _appending = false;
       });
     } catch (e) {
-      if (!mounted || _stack.isEmpty || _stack.last.path != path) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _loading = false;
         _appending = false;
       });
-      _toast(e is CloudException ? e.message : tr('目录加载失败'));
+      _toast(e is CloudException ? tr(e.message) : tr('目录加载失败'));
     }
   }
 
@@ -196,6 +200,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
   }
 
   Future<void> _play(CloudFile f) async {
+    if (_starting) return;
     CloudAccount? account;
     for (final a in _accounts) {
       if (a.accountId == _accountId) {
@@ -212,11 +217,19 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
       accountId: account.accountId,
       file: f,
     );
-    await ref
-        .read(playerProvider.notifier)
-        .playQueue(
-            [cloudPlayQueueItem(ctx, artist: _provider.displayName)],
-            startIndex: 0);
+    _starting = true;
+    try {
+      await ref.read(playerProvider.notifier).playQueue(
+          [cloudPlayQueueItem(ctx, artist: tr(_provider.displayName))],
+          startIndex: 0);
+      if (!mounted) return;
+      openHubPlayer(context);
+    } catch (e) {
+      if (!mounted) return;
+      _toast(tr('播放失败：{e}', {'e': e}));
+    } finally {
+      _starting = false;
+    }
   }
 
   @override
@@ -237,7 +250,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                       SizedBox(width: 4 * s),
                       Expanded(
                         child: Text(
-                          _provider.displayName,
+                          tr(_provider.displayName),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -257,7 +270,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                           icon: Icon(
                             Icons.switch_account_rounded,
                             size: 19 * s,
-                            color: const Color(0xFFFF8FA3),
+                            color: kAccentSoft,
                           ),
                           tooltip: tr('切换账号'),
                         ),
@@ -321,7 +334,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                             : FontWeight.w400,
                         color: i == _stack.length - 1
                             ? Colors.white.withValues(alpha: 0.9)
-                            : const Color(0xFFFF8FA3),
+                            : kAccentSoft,
                       ),
                     ),
                   ),
@@ -339,7 +352,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
       return Center(
         child: CircularProgressIndicator(
           strokeWidth: 2.5 * s,
-          color: const Color(0xFFFF4D6E),
+          color: kAccent,
         ),
       );
     }
@@ -379,13 +392,13 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                         width: 15 * s,
                         height: 15 * s,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2 * s, color: const Color(0xFFFF4D6E)),
+                            strokeWidth: 2 * s, color: kAccent),
                       )
                     : Text(
                         tr('加载更多'),
                         style: TextStyle(
                           fontSize: 12 * s,
-                          color: const Color(0xFFFF8FA3),
+                          color: kAccentSoft,
                         ),
                       ),
               ),
@@ -415,9 +428,9 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                           : Icons.insert_drive_file_rounded),
                   size: 18 * s,
                   color: f.isDir
-                      ? const Color(0xFFFF8FA3)
+                      ? kAccentSoft
                       : (f.isAudio
-                          ? const Color(0xFFFF8FA3)
+                          ? kAccentSoft
                           : Colors.white.withValues(alpha: 0.35)),
                 ),
                 SizedBox(width: 9 * s),
@@ -453,7 +466,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                   Icon(
                     Icons.play_circle_outline_rounded,
                     size: 17 * s,
-                    color: const Color(0xFFFF8FA3),
+                    color: kAccentSoft,
                   ),
               ],
             ),
@@ -478,7 +491,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
               ),
               SizedBox(height: 10 * s),
               Text(
-                tr('尚未绑定{name}', {'name': _provider.displayName}),
+                tr('尚未绑定{name}', {'name': tr(_provider.displayName)}),
                 style: TextStyle(
                   fontSize: 12.5 * s,
                   color: Colors.white.withValues(alpha: 0.7),
@@ -495,7 +508,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                   tr('返回'),
                   style: TextStyle(
                     fontSize: 12.5 * s,
-                    color: const Color(0xFFFF8FA3),
+                    color: kAccentSoft,
                   ),
                 ),
               ),

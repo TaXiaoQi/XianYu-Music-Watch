@@ -25,6 +25,12 @@ abstract class PlayerViewSource {
 
   bool get isPlaying;
 
+  /// 起播解析中（在线直链解析/换源期间为 true）
+  bool get resolving => false;
+
+  /// 最近一次播放失败原因；null 表示无错误
+  String? get error => null;
+
   bool? get liked;
 
   bool get fromDaily;
@@ -102,6 +108,12 @@ class LinkPlayerSource implements PlayerViewSource {
 
   @override
   bool get isPlaying => _link.isPlaying;
+
+  @override
+  bool get resolving => false;
+
+  @override
+  String? get error => null;
 
   @override
   bool? get liked => _link.liked;
@@ -215,6 +227,12 @@ class LocalPlayerSource implements PlayerViewSource {
 
   @override
   bool get isPlaying => _st.isPlaying;
+
+  @override
+  bool get resolving => _st.resolving;
+
+  @override
+  String? get error => _st.error;
 
   @override
   bool? get liked => _liked;

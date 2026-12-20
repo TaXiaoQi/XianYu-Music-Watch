@@ -11,6 +11,7 @@ import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../local/local_music_hub.dart';
 import '../online/plugin_manage_page.dart';
+import '../common/theme_colors.dart';
 
 class DailyRecommendPage extends ConsumerWidget {
   const DailyRecommendPage({super.key});
@@ -139,10 +140,20 @@ class _RecommendList extends ConsumerWidget {
               ? '${it.artist} · ${it.reason}'
               : it.artist,
           onTap: () async {
-            await ref.read(dailyRecommendProvider.notifier).play(i);
+            try {
+              await ref.read(dailyRecommendProvider.notifier).play(i);
+            } catch (e) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(tr('播放失败：{e}', {'e': e})),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+              return;
+            }
             if (!context.mounted) return;
-            ref.read(localHubPageProvider.notifier).state = 1;
-            Navigator.of(context).pop();
+            openHubPlayer(context);
           },
         );
       },
@@ -205,7 +216,7 @@ class _EmptyView extends StatelessWidget {
               child: FilledButton(
                 onPressed: onAction,
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF4D6E),
+                  backgroundColor: kAccent,
                   minimumSize: Size(0, 36 * s),
                   padding: EdgeInsets.symmetric(
                     horizontal: 20 * s,

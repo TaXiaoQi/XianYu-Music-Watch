@@ -87,7 +87,9 @@ class _TopListPageState extends ConsumerState<TopListPage> {
       try {
         final enriched =
             await catalog.enrichTopListCovers(entry.key, entry.value);
-        if (identical(enriched, entry.value) || !mounted) return;
+        if (!mounted) return;
+        // 该源无需回填（原样返回）时跳过本组，继续后续音源
+        if (identical(enriched, entry.value)) continue;
         final byId = {for (final b in enriched) b.id: b};
         setState(() {
           _entries = _entries
@@ -191,6 +193,7 @@ class TopListDetailPage extends ConsumerStatefulWidget {
 
 class _TopListDetailPageState extends ConsumerState<TopListDetailPage> {
   bool _loading = true;
+  bool _starting = false;
   String? _error;
   List<PluginSearchResult> _songs = [];
 
@@ -246,15 +249,30 @@ class _TopListDetailPageState extends ConsumerState<TopListDetailPage> {
   }
 
   Future<void> _play(int index) async {
-    final engine = await ref.read(pluginEngineProvider.future);
-    final service = PluginSearchService(engine, [widget.source]);
-    final items = _songs
-        .map((r) => service.toQueueItem(widget.source, r))
-        .toList();
-    await ref.read(playerProvider.notifier).playQueue(items, startIndex: index);
-    if (!mounted) return;
-    ref.read(localHubPageProvider.notifier).state = 1;
-    Navigator.of(context).pop();
+    if (_starting || index < 0 || index >= _songs.length) return;
+    _starting = true;
+    try {
+      final engine = await ref.read(pluginEngineProvider.future);
+      final service = PluginSearchService(engine, [widget.source]);
+      final items = _songs
+          .map((r) => service.toQueueItem(widget.source, r))
+          .toList();
+      await ref
+          .read(playerProvider.notifier)
+          .playQueue(items, startIndex: index);
+      if (!mounted) return;
+      openHubPlayer(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('播放失败：{e}', {'e': e})),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      _starting = false;
+    }
   }
 
   @override

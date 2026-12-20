@@ -38,6 +38,7 @@ class _PlayPauseMorphIconState extends State<PlayPauseMorphIcon>
 
   @override
   void dispose() {
+    _progress.dispose();
     _controller.dispose();
     super.dispose();
   }

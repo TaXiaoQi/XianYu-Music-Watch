@@ -35,14 +35,14 @@ class GuardMeta {
 // —— 同名替换护栏判定本地镜像（与 Core update_guard.rs / Mobile
 //    installFromScript 护栏段一致；改这里须同步 Core） ——
 int _compareVersionsFallback(String a, String b) {
-  final parse = (String v) {
+  List<int> parse(String v) {
     final clean = v.trim().replaceFirst(RegExp(r'^[vV]\s*'), '');
     if (clean.isEmpty) return <int>[];
     return clean
         .split(RegExp(r'[.\-+_]'))
         .map((p) => int.tryParse(p) ?? 0)
         .toList();
-  };
+  }
   final pa = parse(a);
   final pb = parse(b);
   final n = pa.length > pb.length ? pa.length : pb.length;

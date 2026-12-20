@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'src/core/app_mode.dart';
 import 'src/core/rust_init.dart';
-import 'src/plugin/fallback_modules/sync.dart';
 import 'src/core/watch_fit.dart';
 import 'src/player/listen_stats.dart';
 import 'src/player/watch_audio_service.dart';
@@ -20,10 +19,8 @@ Future<void> main() async {
   final container = ProviderContainer();
   if (!linkMode) {
     container.read(rustInitProvider);
-    // Rust 就绪后挂载兜底配置同步（验签依赖桥）
-    container.listen(rustInitProvider, (prev, next) {
-      if (next.hasValue) initFallbackModuleSync(container);
-    });
+    // 兜底配置同步由 AppModeNotifier 在 Rust 就绪后统一挂载
+    // （独立模式启动或运行期从联动切到独立均会触发）
     container.read(listenStatsProvider);
     initWatchAudioService();
   }

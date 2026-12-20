@@ -55,11 +55,21 @@ Future<bool> syncFallbackModules(AuthNotifier api) async {
 /// 启动挂载：注入上报，清理缓存后同步一次，并开启 30min 轮询。
 /// 需在 Rust 初始化完成后调用（验签依赖桥）。
 void initFallbackModuleSync(ProviderContainer container) {
+  _initFallbackModuleSync(() => container.read(authProvider.notifier));
+}
+
+/// 供 Provider 内（如 AppModeNotifier 运行期切到独立模式时）使用：
+/// 监听 Rust 就绪后以 Ref 读取 authProvider，无需持有 ProviderContainer。
+void initFallbackModuleSyncFromRef(Ref ref) {
+  _initFallbackModuleSync(() => ref.read(authProvider.notifier));
+}
+
+void _initFallbackModuleSync(AuthNotifier Function() auth) {
   if (_timer != null) return;
   configureFallbackModules(
     reportEvent: (eventType, detail) {
       try {
-        unawaited(container.read(authProvider.notifier).reportError(
+        unawaited(auth().reportError(
               errorType: eventType,
               errorMessage: detail,
               page: 'fallback_module',
@@ -72,10 +82,10 @@ void initFallbackModuleSync(ProviderContainer container) {
   unawaited(() async {
     await _legacyCacheCleanup();
     await sanitizeFallbackConfigCache();
-    unawaited(syncFallbackModules(container.read(authProvider.notifier)));
+    unawaited(syncFallbackModules(auth()));
   }());
   _timer = Timer.periodic(_syncInterval, (_) {
-    unawaited(syncFallbackModules(container.read(authProvider.notifier)));
+    unawaited(syncFallbackModules(auth()));
   });
 }
 

@@ -5,7 +5,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:xianyu_watch/src/plugin/plugin_engine.dart';
-import 'package:xianyu_watch/src/rust/api.dart' as rustApi;
+import 'package:xianyu_watch/src/rust/api.dart' as rust_api;
 import 'package:xianyu_watch/src/rust/frb_generated.dart' show RustLib;
 
 // ==================== mf 原生音质候选：Rust Core 与 Dart 回退实现一致性 ====================
@@ -206,7 +206,7 @@ void main() {
       ('mgg', 'unknown-policy', {}),
     ];
     for (final (preferred, policy, declared) in cases) {
-      final rust = await rustApi.mfNativeCandidates(
+      final rust = rust_api.mfNativeCandidates(
         preferred: preferred,
         policy: policy,
         declaredKeys: declared.toList(),

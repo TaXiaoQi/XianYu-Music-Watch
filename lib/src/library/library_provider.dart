@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/application_logger.dart';
 import '../core/db_path.dart';
 import '../core/settings.dart';
 import '../player/player_provider.dart';
@@ -168,7 +169,11 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
   final Ref _ref;
 
+  /// 加载代次：扫描与后台 load 并发时只采纳最新一次结果
+  int _loadSeq = 0;
+
   Future<void> load() async {
+    final seq = ++_loadSeq;
     state = state.copyWith(loading: true, clearError: true);
     try {
       final dbPath = await _ref.read(dbPathProvider.future);
@@ -179,6 +184,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         getLibraryAlbumCatalog(dbPath: dbPath),
         getLibraryHierarchy(dbPath: dbPath),
       ]);
+      if (seq != _loadSeq) return;
       final songsJson = results[0];
       final foldersJson = results[1];
       final artistsJson = results[2];
@@ -203,6 +209,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         loading: false,
       );
     } catch (e) {
+      if (seq != _loadSeq) return;
       state = state.copyWith(loading: false, error: e.toString());
     }
   }
@@ -281,6 +288,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         total += (jsonDecode(songsJson) as List).length;
       } catch (e) {
         errors.add('$folder: $e');
+        AppLog.warn('library', '扫描目录失败 $folder: $e');
       }
       await _reloadSongsFromDb();
     }

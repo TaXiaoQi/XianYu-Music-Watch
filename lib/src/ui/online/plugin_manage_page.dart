@@ -15,6 +15,7 @@ import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/source_tag.dart';
+import '../common/theme_colors.dart';
 
 class PluginManagePage extends ConsumerStatefulWidget {
   const PluginManagePage({super.key});
@@ -87,14 +88,15 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
 
   /// 删除网盘音源（整页弹窗确认）：确认后解绑该盘全部账号
   Future<void> _removeCloudSource(String providerId) async {
-    final name = cloudProviders
+    final rawName = cloudProviders
         .where((p) => p.id == providerId)
         .map((p) => p.displayName)
         .firstOrNull;
+    final name = rawName == null ? providerId : tr(rawName);
     final count = _cloudAccountCounts[providerId] ?? 0;
     final ok = await showFullConfirm(
       context,
-      title: tr('删除网盘音源「{name}」', {'name': name ?? providerId}),
+      title: tr('删除网盘音源「{name}」', {'name': name}),
       message: tr(
         '将同时解绑其下 {n} 个已绑定的网盘账号，绑定信息将无法恢复。',
         {'n': count},
@@ -114,7 +116,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
         SnackBar(
           content: Text(tr(
             '已删除「{name}」音源并解绑 {n} 个账号',
-            {'name': name ?? providerId, 'n': accounts.length},
+            {'name': name, 'n': accounts.length},
           )),
           duration: const Duration(seconds: 2),
         ),
@@ -224,6 +226,29 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
     }
   }
 
+  /// 删除插件（整页弹窗确认）：与网盘音源删除保持一致的二次确认，
+  /// 避免手表小屏误触直接移除音源。
+  Future<void> _confirmRemovePlugin(PluginSource src) async {
+    final ok = await showFullConfirm(
+      context,
+      title: tr('删除插件「{name}」', {'name': src.name}),
+      message: tr('将移除该插件及其本机配置，删除后无法恢复。'),
+      okLabel: tr('删除'),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await ref.read(pluginManagerProvider.notifier).remove(src.id);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('删除失败：{e}', {'e': e})),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
   Future<void> _updateAll() async {
     final sources = ref
         .read(pluginManagerProvider)
@@ -284,6 +309,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
     final s = context.watchScale();
     final list = ref.watch(pluginManagerProvider);
     final sources = list.sources;
+    final subs = ref.watch(pluginSubscriptionsProvider);
     final updateCount = sources.where((s) => s.updateAvailable).length;
 
     final header = Column(
@@ -349,7 +375,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
                 child: FilledButton.tonal(
                   onPressed: _updateAll,
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF4D6E),
+                    backgroundColor: kAccent,
                     foregroundColor: Colors.white,
                     minimumSize: Size(0, 34 * s),
                     padding: EdgeInsets.symmetric(vertical: 6 * s),
@@ -395,7 +421,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
         headerExtent: updateCount > 0 ? 96 : 56,
         itemCount: sources.length + cloudRows.length,
         itemBuilder: (context, i) => i < sources.length
-            ? _pluginTile(sources[i], s: s)
+            ? _pluginTile(sources[i], s: s, subs: subs)
             : _cloudTile(cloudRows[i - sources.length], s: s),
       );
     }
@@ -409,102 +435,156 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
     );
   }
 
-  /// 网盘伪音源行：红色云朵图标 + 网盘标签，开关 = 来源启停，删除 = 解绑（整页弹窗确认）
+  /// 窄表盘适配的紧凑开关：FittedBox 缩放到行内小尺寸，不再挤占标题宽度
+  Widget _compactSwitch({
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+    required double s,
+  }) {
+    return SizedBox(
+      width: 40 * s,
+      height: 30 * s,
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: Switch(
+          value: value,
+          activeThumbColor: kAccent,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  /// 行尾小图标按钮（32*s 触达区，替代默认 48dp IconButton）
+  Widget _tinyIconButton({
+    required IconData icon,
+    required double s,
+    required String tooltip,
+    required VoidCallback? onPressed,
+    Color color = Colors.white54,
+  }) {
+    return PressableScale(
+      pressScale: 0.88,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.all(4 * s),
+        constraints: BoxConstraints.tightFor(width: 32 * s, height: 32 * s),
+        iconSize: 18 * s,
+        icon: Icon(icon, color: color),
+      ),
+    );
+  }
+
+  Widget _rowTag({
+    required String label,
+    required Color color,
+    required double s,
+  }) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 4 * s, vertical: 1 * s),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.5),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.clip,
+        style: TextStyle(
+          fontSize: 9.5 * s,
+          height: 1.2,
+          color: color,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  /// 网盘伪音源行：圆形图标 + 名称/状态 + 紧凑开关 + 删除（解绑整页确认）
   Widget _cloudTile(String providerId, {required double s}) {
     final name = cloudProviders
         .where((p) => p.id == providerId)
         .map((p) => p.displayName)
         .firstOrNull;
-    final displayName = name ?? providerId;
+    final displayName = name == null ? providerId : tr(name);
     final count = _cloudAccountCounts[providerId] ?? 0;
     final enabled = !_cloudDisabled.contains(providerId);
     final desc = enabled
         ? tr('已绑定 {n} 个账号', {'n': count})
         : tr('已关闭');
     return SteppedPill(
-      child: ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.symmetric(horizontal: 3 * s),
-        leading: Container(
-          width: 44 * s,
-          height: 44 * s,
-          alignment: Alignment.center,
-          decoration: const BoxDecoration(
-            color: Color(0xFFEC4141),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(Icons.cloud_outlined,
-              size: 22 * s, color: Colors.white),
-        ),
-        title: Row(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 5 * s),
+        child: Row(
           children: [
-            Flexible(
-              child: Text(
-                displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15 * s,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-            SizedBox(width: 4 * s),
             Container(
-              padding: EdgeInsets.symmetric(
-                  horizontal: 5 * s, vertical: 1 * s),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEC4141).withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: const Color(0xFFEC4141).withValues(alpha: 0.4),
-                  width: 0.5,
-                ),
+              width: 36 * s,
+              height: 36 * s,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: Color(0xFFEC4141),
+                shape: BoxShape.circle,
               ),
-              child: Text(
-                tr('网盘'),
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                style: TextStyle(
-                  fontSize: 10 * s,
-                  height: 1.2,
-                  color: const Color(0xFFFF6B81),
-                  fontWeight: FontWeight.w600,
-                ),
+              child: Icon(Icons.cloud_outlined,
+                  size: 18 * s, color: Colors.white),
+            ),
+            SizedBox(width: 8 * s),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14 * s,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: 4 * s),
+                      _rowTag(
+                        label: tr('网盘'),
+                        color: const Color(0xFFFF6B81),
+                        s: s,
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 1 * s),
+                  Text(
+                    'v1.0.0 · 小奇 · $desc',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5 * s,
+                      color: Colors.white.withValues(alpha: 0.45),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-        subtitle: Text(
-          'v1.0.0 · 小奇 · $desc',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11.5 * s,
-            color: Colors.white.withValues(alpha: 0.45),
-          ),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Switch(
+            SizedBox(width: 2 * s),
+            _compactSwitch(
               value: enabled,
-              activeThumbColor: const Color(0xFFFF4D6E),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               onChanged: (_) => _toggleCloudSource(providerId),
+              s: s,
             ),
-            PressableScale(
-              pressScale: 0.88,
-              child: IconButton(
-                tooltip: tr('删除'),
-                icon: Icon(
-                  Icons.delete_outline_rounded,
-                  size: 20 * s,
-                  color: Colors.white.withValues(alpha: 0.5),
-                ),
-                onPressed: () => _removeCloudSource(providerId),
-              ),
+            _tinyIconButton(
+              icon: Icons.more_horiz_rounded,
+              s: s,
+              tooltip: tr('更多操作'),
+              color: Colors.white.withValues(alpha: 0.65),
+              onPressed: () => _showCloudMore(providerId, desc),
             ),
           ],
         ),
@@ -512,139 +592,213 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
     );
   }
 
-  Widget _pluginTile(PluginSource src, {required double s}) {
+  /// 插件行：名称/版本 + 紧凑开关 + 更多操作（更新/删除收进整页选择，避免窄屏挤压标题）
+  Widget _pluginTile(
+    PluginSource src, {
+    required double s,
+    required List<PluginSubscription> subs,
+  }) {
     final hasUpdate = src.updateAvailable;
-    final subTag =
-        pluginSubTagInfo(src, ref.watch(pluginSubscriptionsProvider));
+    final updating = _updating.contains(src.id);
+    final subTag = pluginSubTagInfo(src, subs);
     return SteppedPill(
-      child: ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.symmetric(horizontal: 3 * s),
-        leading: Container(
-          width: 44 * s,
-          height: 44 * s,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: src.format == PluginFormat.anime
-                ? const Color(0xFFA855F7)
-                : const Color(0xFF4A90D9),
-            shape: BoxShape.circle,
-          ),
-          child: Text(
-            src.name.isEmpty ? '?' : src.name.characters.first.toUpperCase(),
-            style: TextStyle(
-              fontSize: 18 * s,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
-            ),
-          ),
-        ),
-        title: Row(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 5 * s),
+        child: Row(
           children: [
-            Flexible(
+            Container(
+              width: 36 * s,
+              height: 36 * s,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: src.format == PluginFormat.anime
+                    ? const Color(0xFFA855F7)
+                    : const Color(0xFF4A90D9),
+                shape: BoxShape.circle,
+              ),
               child: Text(
-                src.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                src.name.isEmpty ? '?' : src.name.characters.first.toUpperCase(),
                 style: TextStyle(
-                  fontSize: 15 * s,
-                  fontWeight: FontWeight.w600,
-                  color: hasUpdate ? const Color(0xFFFF6B81) : Colors.white,
+                  fontSize: 16 * s,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
                 ),
               ),
             ),
-            if (subTag != null) ...[
-              SizedBox(width: 4 * s),
-              Container(
-                padding: EdgeInsets.symmetric(
-                    horizontal: 5 * s, vertical: 1 * s),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE6A23C).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: const Color(0xFFE6A23C).withValues(alpha: 0.4),
-                    width: 0.5,
-                  ),
-                ),
-                child: Text(
-                  subTag.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: TextStyle(
-                    fontSize: 10 * s,
-                    height: 1.2,
-                    color: const Color(0xFFE6A23C),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        subtitle: Text(
-          hasUpdate
-              ? tr('有更新 v{version} → 检测到新版本', {'version': src.version})
-              : 'v${src.version}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11.5 * s,
-            color: hasUpdate
-                ? const Color(0xFFFF6B81)
-                : Colors.white.withValues(alpha: 0.45),
-          ),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (hasUpdate)
-              _updating.contains(src.id)
-                  ? SizedBox(
-                      width: 16 * s,
-                      height: 16 * s,
-                      child: CircularProgressIndicator(strokeWidth: 2 * s),
-                    )
-                  : PressableScale(
-                      pressScale: 0.88,
-                      child: TextButton(
-                        onPressed: () => _updateOne(src),
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.symmetric(horizontal: 6 * s),
-                          minimumSize: Size(0, 30 * s),
-                        ),
+            SizedBox(width: 8 * s),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
                         child: Text(
-                          tr('更新'),
+                          src.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12 * s,
-                            color: const Color(0xFFFF6B81),
+                            fontSize: 14 * s,
+                            fontWeight: FontWeight.w600,
+                            color: hasUpdate
+                                ? const Color(0xFFFF6B81)
+                                : Colors.white,
                           ),
                         ),
                       ),
+                      if (subTag != null) ...[
+                        SizedBox(width: 4 * s),
+                        _rowTag(
+                          label: subTag.label,
+                          color: const Color(0xFFE6A23C),
+                          s: s,
+                        ),
+                      ],
+                    ],
+                  ),
+                  SizedBox(height: 1 * s),
+                  Text(
+                    hasUpdate
+                        ? tr('有更新 v{version} → 检测到新版本',
+                            {'version': src.version})
+                        : 'v${src.version}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5 * s,
+                      color: hasUpdate
+                          ? const Color(0xFFFF6B81)
+                          : Colors.white.withValues(alpha: 0.45),
                     ),
-            Switch(
-              value: src.enabled,
-              activeThumbColor: const Color(0xFFFF4D6E),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              onChanged: (v) => ref
-                  .read(pluginManagerProvider.notifier)
-                  .toggleEnabled(src.id),
-            ),
-            PressableScale(
-              pressScale: 0.88,
-              child: IconButton(
-                tooltip: tr('删除'),
-                icon: Icon(
-                  Icons.delete_outline_rounded,
-                  size: 20 * s,
-                  color: Colors.white.withValues(alpha: 0.5),
-                ),
-                onPressed: () =>
-                    ref.read(pluginManagerProvider.notifier).remove(src.id),
+                  ),
+                ],
               ),
             ),
+            SizedBox(width: 2 * s),
+            // 行外固定只展示「开关 + 更多」；更新/删除等操作收进二级更多页
+            _compactSwitch(
+              value: src.enabled,
+              onChanged: updating
+                  ? null
+                  : (v) => ref
+                      .read(pluginManagerProvider.notifier)
+                      .toggleEnabled(src.id),
+              s: s,
+            ),
+            if (updating)
+              SizedBox(
+                width: 32 * s,
+                height: 32 * s,
+                child: Center(
+                  child: SizedBox(
+                    width: 16 * s,
+                    height: 16 * s,
+                    child: CircularProgressIndicator(strokeWidth: 2 * s),
+                  ),
+                ),
+              )
+            else
+              _tinyIconButton(
+                icon: Icons.more_horiz_rounded,
+                s: s,
+                tooltip: tr('更多操作'),
+                color: Colors.white.withValues(alpha: 0.65),
+                onPressed: () => _showPluginMore(src),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  /// 二级「更多」页：标题 + 状态说明 + 纵向操作按钮（整页弹层，手表上更好点）
+  Future<String?> _showMorePage({
+    required String title,
+    required String subtitle,
+    required List<({String value, String label, bool primary})> actions,
+  }) {
+    return showFullDialog<String>(
+      context: context,
+      builder: (ctx) {
+        final s = ctx.watchScale();
+        return FullDialogScaffold(
+          title: title,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5 * s,
+                  height: 1.4,
+                  color: Colors.white.withValues(alpha: 0.55),
+                ),
+              ),
+              SizedBox(height: 14 * s),
+              for (final a in actions) ...[
+                FullDialogButton(
+                  label: a.label,
+                  primary: a.primary,
+                  onPressed: () => Navigator.of(ctx).pop(a.value),
+                ),
+                SizedBox(height: 8 * s),
+              ],
+            ],
+          ),
+          actions: [
+            FullDialogButton(
+              label: tr('关闭'),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// 网盘伪音源「更多」：删除网盘音源（解绑全部账号，仍需二次确认）
+  Future<void> _showCloudMore(String providerId, String desc) async {
+    final rawName = cloudProviders
+        .where((p) => p.id == providerId)
+        .map((p) => p.displayName)
+        .firstOrNull;
+    final name = rawName == null ? providerId : tr(rawName);
+    final picked = await _showMorePage(
+      title: name,
+      subtitle: 'v1.0.0 · 小奇 · $desc',
+      actions: [
+        (value: 'delete', label: tr('删除网盘音源'), primary: false),
+      ],
+    );
+    if (picked == 'delete' && mounted) {
+      await _removeCloudSource(providerId);
+    }
+  }
+
+  /// 插件「更多」：更新到新版本 / 删除插件（行外不再放更新/删除按钮）
+  Future<void> _showPluginMore(PluginSource src) async {
+    final hasUpdate = src.updateAvailable;
+    final picked = await _showMorePage(
+      title: src.name,
+      subtitle: hasUpdate
+          ? tr('有更新 v{version} → 检测到新版本', {'version': src.version})
+          : 'v${src.version}',
+      actions: [
+        if (hasUpdate)
+          (value: 'update', label: tr('更新到新版本'), primary: true),
+        (value: 'delete', label: tr('删除插件'), primary: false),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    if (picked == 'update') {
+      await _updateOne(src);
+    } else if (picked == 'delete') {
+      await _confirmRemovePlugin(src);
+    }
   }
 }

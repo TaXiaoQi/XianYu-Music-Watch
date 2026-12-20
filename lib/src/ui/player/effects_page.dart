@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,7 @@ import '../../i18n/i18n.dart';
 import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 
 void openSoundEffectsPage(BuildContext context) {
   showFullDialog(
@@ -17,7 +20,7 @@ void openSoundEffectsPage(BuildContext context) {
   );
 }
 
-const Color _accent = Color(0xFFFF4D6E);
+const Color _accent = kAccent;
 
 // ———————————————————————————— 主页（五分组菜单） ————————————————————————————
 
@@ -40,7 +43,7 @@ class _EffectsHomePage extends ConsumerWidget {
               title: tr('重置全部音效？'),
               okLabel: tr('重置'),
             );
-            if (ok == true) {
+            if (ok == true && context.mounted) {
               Haptics.tick();
               ref.read(soundEffectProvider.notifier).resetAll();
             }
@@ -911,12 +914,13 @@ class _FxConfigPage extends ConsumerWidget {
 List<Widget> _dspLocked(BuildContext context, List<Widget> children) {
   if (kDspPipelineSupported) return children;
   final s = context.watchScale();
+  // 降级态：提示单独成行，每个控件仍各自占一个列表槽（逐行禁用 + 变淡），
+  // 不能把整页控件塞进同一个 Column（会撑爆单行槽位且不可用）。
   return [
     _hint(context, tr('当前系统不支持 DSP 音效')),
     SizedBox(height: 10 * s),
-    IgnorePointer(
-      child: Opacity(opacity: 0.35, child: Column(children: children)),
-    ),
+    for (final c in children)
+      IgnorePointer(child: Opacity(opacity: 0.35, child: c)),
   ];
 }
 
@@ -945,6 +949,13 @@ class _FxScaffold extends StatelessWidget {
     required double s,
     required BuildContext context,
   }) {
+    // 解包降级态包装，按内部真实控件估算行高
+    if (w is IgnorePointer && w.child != null) {
+      return _extentOf(w.child!, rowW: rowW, s: s, context: context);
+    }
+    if (w is Opacity && w.child != null) {
+      return _extentOf(w.child!, rowW: rowW, s: s, context: context);
+    }
     if (w is _FxSlider) return 50;
     if (w is _FxRow || w is _AdvRow) return 54;
     if (w is _FxSwitchRow) return 50;
@@ -1324,6 +1335,8 @@ class _FxSlider extends StatefulWidget {
 
 class _FxSliderState extends State<_FxSlider> {
   late double _draft = widget.value;
+  Timer? _previewTimer;
+  double? _pendingPreview;
 
   @override
   void didUpdateWidget(covariant _FxSlider oldWidget) {
@@ -1331,6 +1344,31 @@ class _FxSliderState extends State<_FxSlider> {
     if (widget.value != oldWidget.value && widget.value != _draft) {
       _draft = widget.value;
     }
+  }
+
+  @override
+  void dispose() {
+    _previewTimer?.cancel();
+    super.dispose();
+  }
+
+  /// 拖动过程节流回调节点实时生效（约 7 次/秒），避免每帧写盘/DSP 下发
+  void _schedulePreview(double v) {
+    _pendingPreview = v;
+    if (_previewTimer != null) return;
+    _previewTimer = Timer(const Duration(milliseconds: 140), () {
+      _previewTimer = null;
+      final p = _pendingPreview;
+      _pendingPreview = null;
+      if (p != null && mounted) widget.onChanged(p);
+    });
+  }
+
+  void _commit(double v) {
+    _previewTimer?.cancel();
+    _previewTimer = null;
+    _pendingPreview = null;
+    widget.onChanged(v);
   }
 
   @override
@@ -1372,10 +1410,13 @@ class _FxSliderState extends State<_FxSlider> {
               divisions: widget.divisions,
               activeColor: _accent,
               inactiveColor: Colors.white.withValues(alpha: 0.14),
-              onChanged: (v) => setState(() => _draft = v),
+              onChanged: (v) {
+                setState(() => _draft = v);
+                _schedulePreview(v);
+              },
               onChangeEnd: (v) {
                 Haptics.tick();
-                widget.onChanged(v);
+                _commit(v);
               },
             ),
           ),

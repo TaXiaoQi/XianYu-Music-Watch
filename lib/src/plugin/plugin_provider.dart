@@ -398,96 +398,124 @@ class PluginManager extends StateNotifier<PluginListState> {
     );
   }
 
-  Future<void> toggleEnabled(String id) async {
-    await _ensureLoaded();
-    final engine = await _getEngine();
-    final list = state.sources.map((s) {
-      if (s.id == id) return s.copyWith(enabled: !s.enabled);
-      return s;
-    }).toList();
-    await engine.store.saveSources(list);
-    state = PluginListState(sources: list);
+  /// 插件列表写队列：状态更新都是「读 state → await 落盘 → 回写 state」，
+  /// 快速连续切换多个插件/更新标记时串行执行，避免后写覆盖先写的变更。
+  Future<void> _listWriteQueue = Future<void>.value();
 
-    final source = list.firstWhere((s) => s.id == id);
-    if (!source.enabled) {
-      await engine.destroy(id);
-    }
-    bakaManager.clearCache(id);
-  }
-
-  Future<void> setUpdateAvailable(String id, bool value) async {
-    await _ensureLoaded();
-    final changed = state.sources
-        .where((s) => s.id == id && s.updateAvailable != value)
-        .toList();
-    if (changed.isEmpty) return;
-    final engine = await _getEngine();
-    final list = state.sources
-        .map((s) => s.id == id ? s.copyWith(updateAvailable: value) : s)
-        .toList();
-    await engine.store.saveSources(list);
-    state = PluginListState(sources: list);
-  }
-
-  Future<void> toggleAll(bool enabled) async {
-    await _ensureLoaded();
-    final changed = state.sources.where((s) => s.enabled != enabled).toList();
-    if (changed.isEmpty) return;
-    final engine = await _getEngine();
-    final list = state.sources
-        .map((s) => s.copyWith(enabled: enabled))
-        .toList();
-    await engine.store.saveSources(list);
-    state = PluginListState(sources: list);
-    for (final s in changed) {
-      if (!enabled) {
-        await engine.destroy(s.id);
+  Future<T> _serializedListWrite<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _listWriteQueue = _listWriteQueue.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (e, st) {
+        completer.completeError(e, st);
       }
-      bakaManager.clearCache(s.id);
-    }
+    });
+    return completer.future;
   }
 
-  Future<void> remove(String id) async {
-    await _ensureLoaded();
-    final engine = await _getEngine();
-    await engine.destroy(id);
-    await engine.store.deleteScript(id);
-    final list = state.sources.where((s) => s.id != id).toList();
-    await engine.store.saveSources(list);
-    state = PluginListState(sources: list);
-    bakaManager.clearCache(id);
+  Future<void> toggleEnabled(String id) {
+    return _serializedListWrite(() async {
+      await _ensureLoaded();
+      final engine = await _getEngine();
+      final list = state.sources.map((s) {
+        if (s.id == id) return s.copyWith(enabled: !s.enabled);
+        return s;
+      }).toList();
+      await engine.store.saveSources(list);
+      state = PluginListState(sources: list);
+
+      final source = list.firstWhere((s) => s.id == id);
+      if (!source.enabled) {
+        await engine.destroy(id);
+      }
+      bakaManager.clearCache(id);
+    });
   }
 
-  Future<void> reorder(List<String> orderedIds) async {
-    await _ensureLoaded();
-    final engine = await _getEngine();
-    final current = state.sources;
-    final idToIndex = <String, int>{
-      for (var i = 0; i < orderedIds.length; i++) orderedIds[i]: i,
-    };
-    final remapped = current
-        .map(
-          (s) => idToIndex.containsKey(s.id)
-              ? s.copyWith(sortOrder: idToIndex[s.id]!)
-              : s,
-        )
-        .toList();
-    final list = sortPluginSources(remapped);
-    await engine.store.saveSources(list);
-    state = PluginListState(sources: list);
+  Future<void> setUpdateAvailable(String id, bool value) {
+    return _serializedListWrite(() async {
+      await _ensureLoaded();
+      final changed = state.sources
+          .where((s) => s.id == id && s.updateAvailable != value)
+          .toList();
+      if (changed.isEmpty) return;
+      final engine = await _getEngine();
+      final list = state.sources
+          .map((s) => s.id == id ? s.copyWith(updateAvailable: value) : s)
+          .toList();
+      await engine.store.saveSources(list);
+      state = PluginListState(sources: list);
+    });
+  }
+
+  Future<void> toggleAll(bool enabled) {
+    return _serializedListWrite(() async {
+      await _ensureLoaded();
+      final changed = state.sources.where((s) => s.enabled != enabled).toList();
+      if (changed.isEmpty) return;
+      final engine = await _getEngine();
+      final list = state.sources
+          .map((s) => s.copyWith(enabled: enabled))
+          .toList();
+      await engine.store.saveSources(list);
+      state = PluginListState(sources: list);
+      for (final s in changed) {
+        if (!enabled) {
+          await engine.destroy(s.id);
+        }
+        bakaManager.clearCache(s.id);
+      }
+    });
+  }
+
+  Future<void> remove(String id) {
+    return _serializedListWrite(() async {
+      await _ensureLoaded();
+      final engine = await _getEngine();
+      await engine.destroy(id);
+      await engine.store.deleteScript(id);
+      final list = state.sources.where((s) => s.id != id).toList();
+      await engine.store.saveSources(list);
+      state = PluginListState(sources: list);
+      bakaManager.clearCache(id);
+    });
+  }
+
+  Future<void> reorder(List<String> orderedIds) {
+    return _serializedListWrite(() async {
+      await _ensureLoaded();
+      final engine = await _getEngine();
+      final current = state.sources;
+      final idToIndex = <String, int>{
+        for (var i = 0; i < orderedIds.length; i++) orderedIds[i]: i,
+      };
+      final remapped = current
+          .map(
+            (s) => idToIndex.containsKey(s.id)
+                ? s.copyWith(sortOrder: idToIndex[s.id]!)
+                : s,
+          )
+          .toList();
+      final list = sortPluginSources(remapped);
+      await engine.store.saveSources(list);
+      state = PluginListState(sources: list);
+    });
   }
 
   /// 更新换 id 后沿用旧插件的排序位置，避免更新后插件沉底（用户反馈）。
-  Future<void> inheritSortOrder(String id, int sortOrder) async {
-    await _ensureLoaded();
-    final current = state.sources.where((s) => s.id == id).toList();
-    if (current.isEmpty || current.first.sortOrder == sortOrder) return;
-    final engine = await _getEngine();
-    final list = sortPluginSources(state.sources
-        .map((s) => s.id == id ? s.copyWith(sortOrder: sortOrder) : s)
-        .toList());
-    await engine.store.saveSources(list);
-    state = PluginListState(sources: list);
+  Future<void> inheritSortOrder(String id, int sortOrder) {
+    return _serializedListWrite(() async {
+      await _ensureLoaded();
+      final current = state.sources.where((s) => s.id == id).toList();
+      if (current.isEmpty || current.first.sortOrder == sortOrder) return;
+      final engine = await _getEngine();
+      final list = sortPluginSources(state.sources
+          .map((s) => s.id == id ? s.copyWith(sortOrder: sortOrder) : s)
+          .toList());
+      await engine.store.saveSources(list);
+      state = PluginListState(sources: list);
+    });
   }
 
   Future<bool> reload(String id) async {

@@ -19,6 +19,7 @@ import '../core/application_logger.dart';
 import '../core/secure_store.dart';
 import 'cloud_folder_selection_store.dart';
 import 'cloud_types.dart';
+import 'direct_link_cache.dart';
 
 const String _kCloudCredsKey = 'xianyu.cloud.creds.v1';
 const String _kCloudAesKey = 'xianyu.cloud.aes_key.v1';
@@ -200,6 +201,25 @@ class CloudCredentialsStore extends ChangeNotifier {
 
   /// 预热缓存与时钟（上传/下载判断前调用）。
   Future<void> ensureLoaded() => _ensureLoaded();
+
+  /// 主动退出登录：清空本机全部网盘绑定凭据、同步时钟、目录选择与直链缓存。
+  /// 不调用 [onPersisted]（避免把清空动作上传覆盖云端：重新登录同账号后
+  /// 会从云端同步拉回绑定）；会话过期不走这里，保留本机绑定便于续用。
+  Future<void> clearAll() async {
+    _cache = {};
+    _changeAt = null;
+    _syncedAt = null;
+    try {
+      await SecureStore.delete(_kCloudCredsKey);
+      await SecureStore.delete(_kCloudSyncMetaKey);
+    } catch (e) {
+      AppLog.warn('cloud', '清除网盘凭据失败: $e');
+    }
+    await CloudFolderSelectionStore.instance.clearLocal();
+    await CloudFolderNameCache.instance.clearLocal();
+    DirectLinkCache.instance.clear();
+    notifyListeners();
+  }
 
   /// 本地是否有待上传的变更（changeAt != null && changeAt != syncedAt，
   /// 防抖窗口由 sync 层 Timer 承担，等价 Core needs_upload 的时钟判定）。
