@@ -142,11 +142,20 @@ extension PlayerNotifierAudioChain on PlayerNotifier {
     });
   }
 
+  /// 实际生效的播放倍速：设置倍速 × 音效变速，夹在 0.5x~2.0x
+  /// （与 DSP 管线 `_syncDspEffects` 的下发口径保持一致，听歌时长统计同源）
+  double combinedPlaybackRate([SoundEffectSettings? sfx]) {
+    final s = sfx ?? _ref.read(soundEffectProvider).settings;
+    final fxRate = s.playbackRate.clamp(50.0, 200.0) / 100.0;
+    final speed = state.speed > 0 ? state.speed : 1.0;
+    return (speed * fxRate).clamp(0.5, 2.0).toDouble();
+  }
+
   Future<void> _applyEffectSpeedPitch(SoundEffectSettings s) async {
     if (_dspActive) return;
     try {
-      final rate = s.playbackRate.clamp(50.0, 200.0) / 100.0;
-      await _player.setSpeed(rate);
+      // 非 DSP 播放器同样按「设置倍速 × 音效变速」合成，不能互相覆盖
+      await _player.setSpeed(combinedPlaybackRate(s));
       if (s.preservesPitch) {
         await _player.setPitch(1.0);
       } else {

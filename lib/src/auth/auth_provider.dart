@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../cloud/cloud_credentials_store.dart';
 import '../core/app_http.dart' show appGet;
 import '../core/application_logger.dart';
 import '../core/db_path.dart';
@@ -187,7 +188,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
         AuthUser? user;
         if (userJson is Map<String, dynamic>) {
           user = AuthUser.fromJson(userJson);
-          state = AuthState(user: user);
         }
         if (stored.isNotEmpty) {
           final token = await unsealToken(stored);
@@ -202,6 +202,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
             }
           } else {
             _token = token;
+            // 只有 token 解封成功才恢复登录态，避免「有用户无 token」的伪登录
+            if (user != null) state = AuthState(user: user);
             if (!stored.startsWith(kTokenSealPrefix)) {
               // 旧版明文 token：升级为加密落盘
               await rust.authSaveCredentials(
@@ -210,6 +212,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
                 userJson: jsonEncode(user?.toJson()),
               );
             }
+          }
+        } else if (userJson != null) {
+          // 残留 userJson 但无 token：清理脏凭据
+          try {
+            await rust.authClearCredentials(dataDir: dir);
+          } catch (e) {
+            AppLog.warn('auth', '清理无 token 凭据失败: $e');
           }
         }
       }
@@ -388,15 +397,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return null;
   }
 
-  Future<String> _ipLocation() async {
+  Future<String> _ipLocation() => _ipLocationInner()
+      .timeout(const Duration(milliseconds: 1500), onTimeout: () => '手表');
+
+  Future<String> _ipLocationInner() async {
     try {
       final res = await appGet(Uri.parse('https://ipapi.co/json/'))
-          .timeout(const Duration(milliseconds: 2500));
+          .timeout(const Duration(milliseconds: 1200));
       if (res.statusCode == 200) {
         final body = await res
             .transform(utf8.decoder)
             .join()
-            .timeout(const Duration(milliseconds: 2500));
+            .timeout(const Duration(milliseconds: 1200));
         final j = jsonDecode(body) as Map<String, dynamic>;
         final parts = [
           j['city'],
@@ -416,6 +428,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> logout() async {
     await _clearLocalAuth();
     state = const AuthState();
+    // 主动退出登录：清空本机网盘绑定凭据/目录选择/直链缓存（区分于会话过期：
+    // 过期仅清弦予账号凭据，网盘绑定保留，重新登录后可继续使用/由云端同步）
+    try {
+      await CloudCredentialsStore.instance.clearAll();
+    } catch (e) {
+      AppLog.warn('auth', '退出登录清理网盘凭据失败: $e');
+    }
   }
 
   void consumeSessionExpired() {

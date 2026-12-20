@@ -138,7 +138,11 @@ class CloudPlaylist {
 class CloudPlaylistStore {
   static const _key = 'xianyu_watch_cloud_playlists_v1';
 
-  static Future<List<CloudPlaylist>> loadAll() async {
+  /// [failOnCorrupt] 为 true 时损坏的 JSON 会抛出异常（歌单页用于展示错误态
+  /// 并引导用户从备份恢复）；默认保持旧行为返回空列表，避免影响同步/备份链路。
+  static Future<List<CloudPlaylist>> loadAll({
+    bool failOnCorrupt = false,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);
     // 返回可变列表：调用方（备份导入）会在其上做去重合并
@@ -150,6 +154,7 @@ class CloudPlaylistStore {
           .map((e) => CloudPlaylist.fromJson(e.cast<String, dynamic>()))
           .toList();
     } catch (_) {
+      if (failOnCorrupt) rethrow;
       return const [];
     }
   }

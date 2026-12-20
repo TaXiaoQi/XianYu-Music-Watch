@@ -64,15 +64,18 @@ class FavoriteEntry {
 }
 
 class FavoritesState {
+  FavoritesState({this.entries = const []})
+      : _paths = {for (final e in entries) e.path};
+
   final List<FavoriteEntry> entries;
+  final Set<String> _paths;
 
-  const FavoritesState({this.entries = const []});
-
-  bool contains(String path) => entries.any((e) => e.path == path);
+  /// O(1) 判定（播放页每个进度 tick 都会查询红心状态）
+  bool contains(String path) => _paths.contains(path);
 }
 
 class FavoritesManager extends StateNotifier<FavoritesState> {
-  FavoritesManager() : super(const FavoritesState()) {
+  FavoritesManager() : super(FavoritesState()) {
     _load();
   }
 
@@ -93,8 +96,21 @@ class FavoritesManager extends StateNotifier<FavoritesState> {
           .where((e) => e.path.isNotEmpty)
           .toList();
       entries.sort((a, b) => b.addedAt.compareTo(a.addedAt));
-      if (state.entries.isNotEmpty) return;
-      state = FavoritesState(entries: entries);
+      if (state.entries.isEmpty) {
+        state = FavoritesState(entries: entries);
+      } else {
+        // 冷启动加载完成前用户已收藏/改动：合并持久化条目，避免直接丢弃旧收藏
+        final have = state.entries.map((e) => e.path).toSet();
+        final merged = [
+          ...state.entries,
+          ...entries.where((e) => !have.contains(e.path)),
+        ]..sort((a, b) => b.addedAt.compareTo(a.addedAt));
+        if (merged.length > _maxEntries) {
+          merged.removeRange(_maxEntries, merged.length);
+        }
+        state = FavoritesState(entries: merged);
+        await _persist();
+      }
     } catch (_) {}
   }
 
@@ -105,8 +121,9 @@ class FavoritesManager extends StateNotifier<FavoritesState> {
       entries.removeWhere((e) => e.path == entry.path);
     } else {
       entries.insert(0, entry);
-      if (entries.length > _maxEntries)
+      if (entries.length > _maxEntries) {
         entries.removeRange(_maxEntries, entries.length);
+      }
     }
     state = FavoritesState(entries: entries);
     await _persist();
@@ -116,8 +133,9 @@ class FavoritesManager extends StateNotifier<FavoritesState> {
   Future<bool> addIfAbsent(FavoriteEntry entry) async {
     if (state.contains(entry.path)) return false;
     final entries = [entry, ...state.entries];
-    if (entries.length > _maxEntries)
+    if (entries.length > _maxEntries) {
       entries.removeRange(_maxEntries, entries.length);
+    }
     state = FavoritesState(entries: entries);
     await _persist();
     return true;

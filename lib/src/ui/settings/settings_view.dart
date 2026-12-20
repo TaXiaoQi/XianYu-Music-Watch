@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wearable_rotary/wearable_rotary.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_version.dart';
 import '../../core/haptics.dart';
@@ -10,6 +10,7 @@ import '../../core/settings.dart';
 import '../../i18n/i18n.dart';
 import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
+import '../common/rotary_input.dart';
 import '../../core/watch_fit.dart';
 import '../../auth/auth_provider.dart';
 import '../../library/library_provider.dart';
@@ -17,12 +18,14 @@ import '../../player/stream_cache.dart';
 import '../common/stepped_list.dart';
 import '../cloud/cloud_bind_page.dart';
 import '../player/play_page_body.dart';
+import '../player/quality_label.dart';
 import '../online/plugin_manage_page.dart';
 import '../../plugin/plugin_provider.dart';
 import '../../backup/watch_backup.dart';
 import '../../core/application_logger.dart';
 import '../../link/link_provider.dart';
 import '../../update/app_update.dart';
+import '../common/theme_colors.dart';
 
 const String kWatchProjectUrl = 'https://github.com/TaXiaoQi/XianYu-Music-Watch';
 
@@ -36,7 +39,7 @@ class SettingsView extends ConsumerWidget {
     final rows = <Widget>[
       _categoryRow(
         s: s,
-        color: const Color(0xFFFF4D6E),
+        color: kAccent,
         icon: Icons.play_circle_rounded,
         title: tr('播放'),
         subtitle: tr('常亮 / 模式 / 音质 / 缓存'),
@@ -258,7 +261,7 @@ class _PlaybackPage extends ConsumerWidget {
         title: tr('音质偏好'),
         subtitle: tr('在线播放音质'),
         trailing: Text(
-          settings.onlineQuality == 'flac' ? tr('无损') : '320k',
+          qualityLabel(settings.onlineQuality),
           style: TextStyle(
               fontSize: 12 * s, color: Colors.white.withValues(alpha: 0.7)),
         ),
@@ -587,8 +590,20 @@ class _StreamCachePage extends ConsumerWidget {
 }
 
 Future<void> _clearStreamCache(BuildContext context) async {
-  final sizeMB = (await StreamCache.instance.sizeBytes() / 1048576).round();
-  await StreamCache.instance.clearAll();
+  int sizeMB;
+  try {
+    sizeMB = (await StreamCache.instance.sizeBytes() / 1048576).round();
+    await StreamCache.instance.clearAll();
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(tr('清除失败：{e}', {'e': e})),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+    return;
+  }
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
@@ -693,18 +708,6 @@ class _LibraryPageState extends ConsumerState<_LibraryPage> {
   }
 }
 
-/// 功能页入口 id → 展示文案（与 local_music_hub 的入口一一对应）
-const Map<String, String> _kHubEntryLabels = {
-  'account': '账号',
-  'daily': '每日推荐',
-  'toplist': '音源榜单',
-  'favorites': '收藏',
-  'playlists': '歌单',
-  'local': '本地音乐',
-  'search': '搜索',
-  'settings': '设置',
-};
-
 /// 外观设置：承载「功能页排序」，长按条目拖动调整顺序，改动即时保存
 /// （对齐桌面端「外观 → 侧边栏管理」的即时生效行为）
 class _AppearancePage extends ConsumerStatefulWidget {
@@ -716,7 +719,8 @@ class _AppearancePage extends ConsumerStatefulWidget {
 
 class _AppearancePageState extends ConsumerState<_AppearancePage> {
   final ScrollController _scroll = ScrollController();
-  StreamSubscription<RotaryEvent>? _rotarySub;
+  late final RotaryScroller _rotary;
+  double _scale = 1.0;
 
   /// 拖动进行中时暂停表冠滚动，避免与拖动自动滚动互相抢占
   bool _dragging = false;
@@ -724,27 +728,23 @@ class _AppearancePageState extends ConsumerState<_AppearancePage> {
   @override
   void initState() {
     super.initState();
-    _rotarySub = rotaryEvents.listen(_onRotary);
+    _rotary = RotaryScroller(
+      controller: _scroll,
+      stepPixelsBuilder: () => 36 * _scale,
+      shouldHandle: () =>
+          mounted &&
+          !_dragging &&
+          ModalRoute.of(context)?.isCurrent == true,
+      // 量化节流后每步一次轻震动（不再每个原始事件都震）
+      onSteps: (_) => Haptics.tick(),
+    )..attach();
   }
 
   @override
   void dispose() {
-    _rotarySub?.cancel();
+    _rotary.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  void _onRotary(RotaryEvent event) {
-    if (!mounted || !_scroll.hasClients || _dragging) return;
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    final s = context.watchScale();
-    final dir = event.direction == RotaryDirection.clockwise ? 1.0 : -1.0;
-    final m = ((event.magnitude ?? 48).clamp(0.0, 64.0)).toDouble();
-    final target = (_scroll.offset + dir * m * s)
-        .clamp(0.0, _scroll.position.maxScrollExtent);
-    if ((target - _scroll.offset).abs() < 0.5) return;
-    _scroll.jumpTo(target);
-    Haptics.tick();
   }
 
   void _onReorder(int oldIndex, int newIndex) {
@@ -786,10 +786,10 @@ class _AppearancePageState extends ConsumerState<_AppearancePage> {
         final t = Curves.easeOut.transform(animation.value);
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0xFFFF4D6E).withValues(alpha: 0.10 * t),
+            color: kAccent.withValues(alpha: 0.10 * t),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: const Color(0xFFFF4D6E).withValues(alpha: 0.45 * t),
+              color: kAccent.withValues(alpha: 0.45 * t),
               width: 1.5,
             ),
           ),
@@ -802,6 +802,7 @@ class _AppearancePageState extends ConsumerState<_AppearancePage> {
   @override
   Widget build(BuildContext context) {
     final s = context.watchScale();
+    _scale = s;
     final ids = normalizeHubEntryOrder(
       ref.watch(settingsProvider).valueOrNull?.hubEntryOrder,
     );
@@ -831,7 +832,7 @@ class _AppearancePageState extends ConsumerState<_AppearancePage> {
                 padding: EdgeInsets.only(top: 4 * s),
                 child: SteppedTile(
                   leading: Icon(Icons.restart_alt_rounded,
-                      size: 22 * s, color: const Color(0xFFFF4D6E)),
+                      size: 22 * s, color: kAccent),
                   title: tr('恢复默认顺序'),
                   onTap: _restoreDefault,
                 ),
@@ -860,7 +861,7 @@ class _AppearancePageState extends ConsumerState<_AppearancePage> {
                           ),
                         ),
                       ),
-                      title: tr(_kHubEntryLabels[id] ?? id),
+                      title: tr(kHubEntryLabels[id] ?? id),
                       trailing: Icon(
                         Icons.drag_handle_rounded,
                         size: 20 * s,
@@ -874,7 +875,7 @@ class _AppearancePageState extends ConsumerState<_AppearancePage> {
             Positioned(
               top: 2 * s,
               left: 2 * s,
-              child: _backChip(s),
+              child: const BackChip(),
             ),
           ],
         ),
@@ -1045,14 +1046,16 @@ class _BackupPageState extends ConsumerState<_BackupPage> {
     );
   }
 
-  Widget _iconBubble(double s, Color color, IconData icon) {
-    return Container(
-      width: 36 * s,
-      height: 36 * s,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: Icon(icon, size: 20 * s, color: Colors.white),
-    );
-  }
+}
+
+/// 备份/日志页通用的圆形前置图标
+Widget _iconBubble(double s, Color color, IconData icon) {
+  return Container(
+    width: 36 * s,
+    height: 36 * s,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    child: Icon(icon, size: 20 * s, color: Colors.white),
+  );
 }
 
 class _LogsPage extends ConsumerStatefulWidget {
@@ -1172,14 +1175,6 @@ class _LogsPageState extends ConsumerState<_LogsPage> {
     );
   }
 
-  Widget _iconBubble(double s, Color color, IconData icon) {
-    return Container(
-      width: 36 * s,
-      height: 36 * s,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: Icon(icon, size: 20 * s, color: Colors.white),
-    );
-  }
 }
 
 class _AboutPage extends ConsumerStatefulWidget {
@@ -1211,6 +1206,8 @@ class _AboutPageState extends ConsumerState<_AboutPage> {
       }
       await showUpdatePage(context, latest,
           onUpdate: () => toastUpdateOnPhone(context));
+    } catch (e) {
+      if (mounted) _toast(tr('检查更新失败：{e}', {'e': e}));
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -1221,12 +1218,14 @@ class _AboutPageState extends ConsumerState<_AboutPage> {
     final s = context.watchScale();
     final cfg =
         ref.watch(aboutConfigProvider).valueOrNull ?? const WatchAboutConfig();
+    final projectUrl =
+        cfg.projectUrl.isNotEmpty ? cfg.projectUrl : kWatchProjectUrl;
 
     final rows = <Widget>[
       _rowPill(
         s,
         leading: Icon(Icons.system_update_alt_rounded,
-            size: 24 * s, color: const Color(0xFFFF4D6E)),
+            size: 24 * s, color: kAccent),
         title: tr('版本更新'),
         subtitle: _checking
             ? tr('正在检查…')
@@ -1247,7 +1246,8 @@ class _AboutPageState extends ConsumerState<_AboutPage> {
           icon: Icons.language_rounded,
           label: tr('前往官网'),
           sub: cfg.officialSiteUrl,
-          onTap: () => _aboutOpenExternal(context, tr('前往官网')),
+          onTap: () => _aboutOpenExternal(
+              context, tr('前往官网'), cfg.officialSiteUrl),
         ),
       if (cfg.joinGroupUrl.isNotEmpty)
         _aboutLink(
@@ -1255,14 +1255,15 @@ class _AboutPageState extends ConsumerState<_AboutPage> {
           icon: Icons.group_rounded,
           label: tr('加入群组'),
           sub: tr('与开发者和玩友交流'),
-          onTap: () => _aboutOpenExternal(context, tr('加入群组')),
+          onTap: () =>
+              _aboutOpenExternal(context, tr('加入群组'), cfg.joinGroupUrl),
         ),
       _aboutLink(
         s,
         icon: Icons.code_rounded,
         label: tr('项目地址'),
-        sub: kWatchProjectUrl.replaceFirst('https://', ''),
-        onTap: () => _aboutOpenExternal(context, tr('项目仓库')),
+        sub: projectUrl.replaceFirst('https://', ''),
+        onTap: () => _aboutOpenExternal(context, tr('项目仓库'), projectUrl),
       ),
       _aboutLink(
         s,
@@ -1359,7 +1360,25 @@ class _AboutPageState extends ConsumerState<_AboutPage> {
     );
   }
 
-  void _aboutOpenExternal(BuildContext context, String label) {
+  Future<void> _aboutOpenExternal(
+    BuildContext context,
+    String label,
+    String url,
+  ) async {
+    var opened = false;
+    final u = url.trim();
+    if (u.isNotEmpty) {
+      try {
+        opened = await launchUrl(
+          Uri.parse(u),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        opened = false;
+      }
+    }
+    if (opened || !context.mounted) return;
+    // 手表无可用浏览器/无法打开时回落为提示去手机端打开
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(tr('请在手机端打开：{label}', {'label': label})),
@@ -1462,7 +1481,7 @@ Widget _aboutLink(
 }) {
   return _rowPill(
     s,
-    leading: Icon(icon, size: 24 * s, color: const Color(0xFFFF4D6E)),
+    leading: Icon(icon, size: 24 * s, color: kAccent),
     title: label,
     subtitle: sub,
     onTap: onTap,
@@ -1515,34 +1534,13 @@ class _SteppedPage extends StatelessWidget {
             Positioned(
               top: 2 * s,
               left: 2 * s,
-              child: _backChip(s),
+              child: const BackChip(),
             ),
           ],
         ),
       ),
     );
   }
-}
-
-Widget _backChip(double s) {
-  return PressableScale(
-    pressScale: 0.88,
-    child: Material(
-      color: Colors.white.withValues(alpha: 0.08),
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: Builder(
-        builder: (context) => InkWell(
-          onTap: () => Navigator.of(context).maybePop(),
-          child: Padding(
-            padding: EdgeInsets.all(9 * s),
-            child: Icon(Icons.arrow_back_rounded,
-                size: 18 * s, color: Colors.white.withValues(alpha: 0.85)),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// 设置/详情页统一行：内容整体左对齐，前置图标 + 标题/副标题靠左，右侧只留非装饰控件
@@ -1634,7 +1632,7 @@ Widget _switchRow({
       width: 48 * s,
       child: Switch(
           value: value,
-          activeThumbColor: const Color(0xFFFF4D6E),
+          activeThumbColor: kAccent,
           onChanged: onChanged),
     ),
     onTap: () => onChanged(!value),
@@ -1675,7 +1673,7 @@ class _SettingsChoiceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watchScale();
-    const accent = Color(0xFFFF4D6E);
+    const accent = kAccent;
     return PressableScale(
       child: Material(
         type: MaterialType.transparency,

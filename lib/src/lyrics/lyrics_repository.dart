@@ -8,6 +8,7 @@ import '../player/player_provider.dart';
 import '../plugin/fallback_modules/registry.dart';
 import '../plugin/fallback_modules/types.dart';
 import '../plugin/plugin_provider.dart';
+import '../plugin/plugin_search.dart';
 import '../rust/api.dart' as frb;
 import 'lyric_model.dart';
 
@@ -53,8 +54,59 @@ class LyricsRepository {
       }
       return '';
     }
+    // 网盘曲目没有本地 DB 记录，也没有插件曲目 JSON：尽力按 歌名+歌手
+    // 在已启用插件里检索同曲再取词；匹配不到则返回空（页面显示暂无歌词）。
+    if (item.cloudInfoJson != null && item.cloudInfoJson!.isNotEmpty) {
+      final cloud = await _fetchCloudSearchLyrics(item);
+      return cloud;
+    }
     final dbPath = await _ref.read(dbPathProvider.future);
     return frb.getSongLyricsPayload(dbPath: dbPath, path: item.path);
+  }
+
+  Future<String> _fetchCloudSearchLyrics(QueueItem item) async {
+    final title = item.title.trim();
+    if (title.isEmpty) return '';
+    final artist = item.artist.trim();
+    try {
+      final engine = await _ref.read(pluginEngineProvider.future);
+      final sources = (await engine.store.loadSources())
+          .where((s) => s.enabled)
+          .take(2)
+          .toList();
+      if (sources.isEmpty) return '';
+      final service = PluginSearchService(engine, sources);
+      final keyword = artist.isEmpty ? title : '$title $artist';
+      final groups = await service.searchAll(keyword, limit: 5);
+      String norm(String s) =>
+          s.toLowerCase().replaceAll(RegExp(r'[\s（）()【】\[\]·・\-_~～]'), '');
+      final t = norm(title);
+      final artists = artist
+          .split(RegExp(r'[/、,，&]'))
+          .map(norm)
+          .where((a) => a.isNotEmpty)
+          .toSet();
+      for (final (src, list) in groups) {
+        for (final r in list) {
+          if (norm(r.name) != t) continue;
+          if (artists.isNotEmpty) {
+            final hitArtists = r.singer
+                .split(RegExp(r'[/、,，&]'))
+                .map(norm)
+                .toSet();
+            if (hitArtists.intersection(artists).isEmpty) continue;
+          }
+          final q = service.toQueueItem(src, r);
+          final payload = await fetchPayloadJson(q);
+          if (payload.trim().isNotEmpty && payload.trim() != 'null') {
+            return payload;
+          }
+        }
+      }
+    } catch (_) {
+      // 检索失败按无歌词处理
+    }
+    return '';
   }
 
   Future<String> _fetchFromBuiltinSource(String source, String infoJson) async {

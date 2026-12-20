@@ -75,6 +75,12 @@ class PlaybackState {
 
   /// 音质菜单探测是否进行中
   final bool qualityMenuProbing;
+
+  /// 在线起播解析中（等直链/换源期间 UI 显示加载态）
+  final bool resolving;
+
+  /// 播放位置代次：seek / 切歌时自增，供听歌时长统计识别「非正常推进」
+  final int positionEpoch;
   const PlaybackState({
     this.current,
     this.queue = const [],
@@ -88,6 +94,8 @@ class PlaybackState {
     this.currentQuality,
     this.availableQualities = const [],
     this.qualityMenuProbing = false,
+    this.resolving = false,
+    this.positionEpoch = 0,
   });
 
   PlaybackState copyWith({
@@ -103,6 +111,8 @@ class PlaybackState {
     String? currentQuality,
     List<String>? availableQualities,
     bool? qualityMenuProbing,
+    bool? resolving,
+    int? positionEpoch,
   }) {
     return PlaybackState(
       current: current ?? this.current,
@@ -117,6 +127,8 @@ class PlaybackState {
       currentQuality: currentQuality ?? this.currentQuality,
       availableQualities: availableQualities ?? this.availableQualities,
       qualityMenuProbing: qualityMenuProbing ?? this.qualityMenuProbing,
+      resolving: resolving ?? this.resolving,
+      positionEpoch: positionEpoch ?? this.positionEpoch,
     );
   }
 }

@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/auth_provider.dart';
 import '../core/application_logger.dart';
+import '../effects/sound_effect_provider.dart';
 import '../i18n/i18n.dart';
 import 'player_provider.dart';
 
@@ -74,8 +76,76 @@ class ListenStatsState {
   );
 }
 
-class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
+/// 听歌时长采样器（纯逻辑，便于单测）：
+///
+/// 口径：以「真实播放推进的内容时长 ÷ 实际有效倍速」折算聆听墙钟秒数。
+/// - 暂停 / 缓冲 / 被系统挂起期间播放位置不推进 → 自然不计时；
+/// - seek / 切歌通过 positionEpoch 识别，跨代次样本丢弃，进度跳变不虚增；
+/// - 倍速（设置倍速 × 音效变速，0.5x~2x）换算回墙钟时间，不因倍速虚增；
+/// - 位置增量明显超过「经过时间 × 最高速率」视为异常跳位，拒绝计入并重建基线；
+/// - 短于采样间隔的停顿/续播误差不超过单次采样间隔（播放器状态流约 200ms）。
+class ListenTimeSampler {
+  int _lastEpoch = -1;
+  String? _lastPath;
+  double _lastPos = 0;
+  DateTime? _lastAt;
+  bool _hasBaseline = false;
+
+  void reset() {
+    _lastEpoch = -1;
+    _lastPath = null;
+    _lastPos = 0;
+    _lastAt = null;
+    _hasBaseline = false;
+  }
+
+  /// 输入一次播放状态样本，返回本次应计入的聆听墙钟秒数（>=0）。
+  double sample({
+    required bool playing,
+    required double position,
+    required int epoch,
+    required String? path,
+    required double effectiveRate,
+    required DateTime at,
+  }) {
+    final rate =
+        (effectiveRate.isFinite && effectiveRate > 0) ? effectiveRate : 1.0;
+    final prevAt = _lastAt;
+    final sameSession = _hasBaseline &&
+        playing &&
+        epoch == _lastEpoch &&
+        path == _lastPath &&
+        path != null;
+    var counted = 0.0;
+    if (sameSession && prevAt != null && position > _lastPos) {
+      final mediaDelta = position - _lastPos;
+      final wallDeltaUs = at.difference(prevAt).inMicroseconds;
+      if (wallDeltaUs > 0) {
+        final wallDelta = wallDeltaUs / 1e6;
+        // 允许的速率上限按 2x 封顶 × 2 倍容差，外加 1s 抖动余量
+        if (mediaDelta <= wallDelta * 2.0 * rate + 1.0) {
+          counted = mediaDelta / rate;
+          // 区间内倍速升高导致换算略超墙钟时以经过墙钟封顶
+          if (counted > wallDelta) counted = wallDelta;
+        }
+      }
+    }
+    _lastEpoch = epoch;
+    _lastPath = path;
+    _lastPos = position;
+    _lastAt = at;
+    _hasBaseline = true;
+    return counted;
+  }
+}
+
+class ListenStatsNotifier extends StateNotifier<ListenStatsState>
+    with WidgetsBindingObserver {
   ListenStatsNotifier(this._ref) : super(const ListenStatsState()) {
+    WidgetsBinding.instance.addObserver(this);
+    // 直接跟随播放器状态流（just_audio 位置流 / DSP 轮询约 200~250ms 一次），
+    // 位置每推进一小步就累计一次，精度远高于原来 15s 轮询的估算
+    _ref.listen<PlaybackState>(playerProvider, (_, next) => _onPlayerState(next));
     _restore();
     _tickTimer = Timer.periodic(_tickInterval, (_) => _tick());
   }
@@ -98,8 +168,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
   int _lastPullAt = 0;
 
   Timer? _tickTimer;
-  double _lastPos = -1;
-  DateTime _lastTick = DateTime.now();
+  final ListenTimeSampler _sampler = ListenTimeSampler();
   String _dailyDate = '';
   double _eventAccum = 0;
   List<Map<String, dynamic>> _queue = [];
@@ -119,27 +188,36 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
     if (_dailyDate != today) {
       _dailyDate = today;
       state = state.copyWith(localDaily: 0, serverDaily: 0);
+      // 跨天后未上报余额也要按新的一天重算（昨日事件不再计入今日）
+      _refreshPending();
       _schedulePersist();
     }
   }
 
   void _tick() {
     unawaited(_maybePullServerSnapshot());
-    final player = _ref.read(playerProvider);
-    final now = DateTime.now();
     _rollDayIfNeeded();
+  }
 
-    double delta = 0;
-    final pos = player.position;
-    if (_lastPos >= 0 && pos > _lastPos) {
-      final wallSec = now.difference(_lastTick).inMilliseconds / 1000.0;
-      final d = pos - _lastPos;
-      final speed = player.speed > 0 ? player.speed : 1.0;
-      if (d <= wallSec * speed + 2) delta = d;
-    }
-    _lastPos = pos;
-    _lastTick = now;
+  /// 当前实际有效倍速（与播放器下发口径一致：设置倍速 × 音效变速，0.5~2.0）
+  double _effectiveRate(PlaybackState st) {
+    final fxRate =
+        _ref.read(soundEffectProvider).settings.playbackRate.clamp(50.0, 200.0) /
+            100.0;
+    final speed = st.speed > 0 ? st.speed : 1.0;
+    return (speed * fxRate).clamp(0.5, 2.0).toDouble();
+  }
 
+  void _onPlayerState(PlaybackState st) {
+    _rollDayIfNeeded();
+    final delta = _sampler.sample(
+      playing: st.isPlaying,
+      position: st.position,
+      epoch: st.positionEpoch,
+      path: st.current?.path,
+      effectiveRate: _effectiveRate(st),
+      at: DateTime.now(),
+    );
     if (delta <= 0) return;
     state = state.copyWith(
       localTotal: state.localTotal + delta,
@@ -232,7 +310,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
         _queue.clear();
         _persistQueue();
         state = const ListenStatsState();
-        _lastPos = _ref.read(playerProvider).position;
+        _sampler.reset();
         _eventAccum = 0;
         _schedulePersist();
         return;
@@ -282,7 +360,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
         _queue.clear();
         _persistQueue();
         state = const ListenStatsState();
-        _lastPos = _ref.read(playerProvider).position;
+        _sampler.reset();
         _eventAccum = 0;
         _schedulePersist();
         return;
@@ -341,10 +419,8 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
     _queueLoaded = true;
   }
 
-  String _today() {
-    final now = DateTime.now();
-    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-  }
+  /// 日界统一按 UTC+8（与服务端账本/待上报余额的日界保持一致）
+  String _today() => utc8DayKey(DateTime.now().millisecondsSinceEpoch);
 
   Map<String, Object?> _decodeFlat(String raw) {
     final out = <String, Object?>{};
@@ -372,14 +448,32 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
 
   void _schedulePersist() {
     _persistDirty = true;
-    _persistTimer?.cancel();
-    _persistTimer = Timer(const Duration(seconds: 5), _persistNow);
+    // 节流而非防抖：持续播放时每 5 秒落盘一次，避免一直重置定时器永不落盘
+    if (_persistTimer?.isActive ?? false) return;
+    _persistTimer = Timer(const Duration(seconds: 5), () {
+      _persistTimer = null;
+      _persistNow();
+    });
   }
 
   Future<void> _persistNow() async {
     if (!_persistDirty) return;
     _persistDirty = false;
     await _persistSnapshot(state);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      // 切后台/锁屏立即落盘（含未上报事件队列），进程被杀也不丢最近进度
+      _persistTimer?.cancel();
+      _persistTimer = null;
+      _persistDirty = false;
+      unawaited(_persistSnapshot(this.state));
+      unawaited(_persistQueue());
+    }
   }
 
   Future<void> _persistSnapshot(ListenStatsState s) async {
@@ -404,8 +498,10 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
 
   Future<void> _persistQueue() async {
     try {
+      // 先快照再 await，避免异步间隙队列变化写入错乱顺序
+      final data = jsonEncode(_queue);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_queueKey, jsonEncode(_queue));
+      await prefs.setString(_queueKey, data);
     } catch (e) {
       AppLog.debug('stats', '写入听歌事件队列失败: $e');
     }
@@ -413,6 +509,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tickTimer?.cancel();
     _persistTimer?.cancel();
     final dirty = _persistDirty;
@@ -420,6 +517,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState> {
     if (dirty) {
       unawaited(_persistSnapshot(state));
     }
+    unawaited(_persistQueue());
     super.dispose();
   }
 }

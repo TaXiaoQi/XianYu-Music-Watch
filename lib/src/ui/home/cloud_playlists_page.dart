@@ -12,6 +12,7 @@ import '../../sync/playlist_store.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../local/local_music_hub.dart';
+import '../common/theme_colors.dart';
 
 class CloudPlaylistsPage extends ConsumerStatefulWidget {
   const CloudPlaylistsPage({super.key});
@@ -22,22 +23,41 @@ class CloudPlaylistsPage extends ConsumerStatefulWidget {
 
 class _CloudPlaylistsPageState extends ConsumerState<CloudPlaylistsPage> {
   Future<List<CloudPlaylist>>? _future;
+  bool _starting = false;
+
+  static Future<List<CloudPlaylist>> _load() =>
+      CloudPlaylistStore.loadAll(failOnCorrupt: true);
 
   @override
   void initState() {
     super.initState();
-    _future = CloudPlaylistStore.loadAll();
+    _future = _load();
   }
 
   Future<void> _play(CloudPlaylist pl, int index) async {
+    if (_starting) return;
     final items = pl.songs.map((s) => s.toQueueItem()).toList();
-    if (items.isEmpty) return;
-    await ref
-        .read(playerProvider.notifier)
-        .playQueue(items, startIndex: index);
-    if (!mounted) return;
-    ref.read(localHubPageProvider.notifier).state = 1;
-    Navigator.of(context).pop();
+    if (items.isEmpty || index < 0 || index >= items.length) return;
+    _starting = true;
+    try {
+      await ref
+          .read(playerProvider.notifier)
+          .playQueue(items, startIndex: index);
+      if (!mounted) return;
+      // 父页面 context 位于根路由之下：popUntil isFirst 会把歌单详情页
+      // 与本页一起收掉，真正回到播放页。
+      openHubPlayer(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('播放失败：{e}', {'e': e})),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      _starting = false;
+    }
   }
 
   @override
@@ -61,7 +81,41 @@ class _CloudPlaylistsPageState extends ConsumerState<CloudPlaylistsPage> {
                       height: 22 * s,
                       child: CircularProgressIndicator(
                           strokeWidth: 2 * s,
-                          color: const Color(0xFFFF4D6E)),
+                          color: kAccent),
+                    ),
+                  ),
+                ),
+              ]);
+            } else if (snap.hasError) {
+              body = Column(children: [
+                headerRow,
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.all(16 * s),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.error_outline_rounded,
+                              size: 30 * s,
+                              color: Colors.white.withValues(alpha: 0.4)),
+                          SizedBox(height: 8 * s),
+                          Text(
+                            tr('云歌单数据损坏，无法读取，请尝试从备份恢复'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11 * s,
+                              height: 1.5,
+                              color: Colors.white.withValues(alpha: 0.55),
+                            ),
+                          ),
+                          SizedBox(height: 10 * s),
+                          FilledButton(
+                            onPressed: () => setState(() => _future = _load()),
+                            child: Text(tr('重试')),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -105,9 +159,9 @@ class _CloudPlaylistsPageState extends ConsumerState<CloudPlaylistsPage> {
                     final pl = playlists[i];
                     return SteppedTile(
                       leading: SteppedLeadCircle(
-                        color: const Color(0xFFFF4D6E).withValues(alpha: 0.18),
+                        color: kAccent.withValues(alpha: 0.18),
                         child: Icon(Icons.queue_music_rounded,
-                            size: 22 * s, color: const Color(0xFFFF4D6E)),
+                            size: 22 * s, color: kAccent),
                       ),
                       title: pl.name,
                       subtitle: tr('{n} 首', {'n': pl.songs.length}),
@@ -120,7 +174,7 @@ class _CloudPlaylistsPageState extends ConsumerState<CloudPlaylistsPage> {
                                   )),
                         );
                         if (mounted) {
-                          setState(() => _future = CloudPlaylistStore.loadAll());
+                          setState(() => _future = _load());
                         }
                       },
                     );
@@ -158,6 +212,15 @@ class _CloudPlaylistDetailPageState
     CloudPlaylist? updated;
     try {
       updated = await updatePlaylistFromSource(context, ref, _playlist);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(tr('更新失败：{e}', {'e': e})),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _updating = false);
     }
@@ -194,9 +257,20 @@ class _CloudPlaylistDetailPageState
       return;
     }
     final updated = _playlist.copyWith(songs: [..._playlist.songs, ...fresh]);
-    setState(() => _playlist = updated);
-    await _save(updated);
+    try {
+      await _save(updated);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('保存失败：{e}', {'e': e})),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
+    setState(() => _playlist = updated);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(tr('已添加 {n} 首歌曲', {'n': fresh.length})),
@@ -224,7 +298,7 @@ class _CloudPlaylistDetailPageState
                           height: 20 * s,
                           child: CircularProgressIndicator(
                             strokeWidth: 2 * s,
-                            color: const Color(0xFFFF4D6E),
+                            color: kAccent,
                           ),
                         ),
                       )
@@ -249,9 +323,9 @@ class _CloudPlaylistDetailPageState
             if (i == _playlist.songs.length) {
               return SteppedTile(
                 leading: SteppedLeadCircle(
-                  color: const Color(0xFFFF4D6E).withValues(alpha: 0.18),
+                  color: kAccent.withValues(alpha: 0.18),
                   child: Icon(Icons.add_rounded,
-                      size: 22 * s, color: const Color(0xFFFF4D6E)),
+                      size: 22 * s, color: kAccent),
                 ),
                 title: tr('添加歌曲'),
                 subtitle: tr('从收藏中选歌到该歌单'),
@@ -269,7 +343,7 @@ class _CloudPlaylistDetailPageState
                     fontSize: 15 * s,
                     fontWeight: FontWeight.w700,
                     color: i < 3
-                        ? const Color(0xFFFF4D6E)
+                        ? kAccent
                         : Colors.white.withValues(alpha: 0.4),
                   ),
                 ),
@@ -311,7 +385,7 @@ CloudSong cloudSongOfFavorite(FavoriteEntry e) {
     artist: e.artist,
     album: e.album,
     durationSec: e.durationMs ~/ 1000,
-    coverUrl: e.coverUrl ?? e.coverPath,
+    coverUrl: e.coverUrl,
     pluginId: pluginId ?? '',
     source: source ?? e.source ?? '',
     format: format ?? '',
@@ -332,15 +406,13 @@ class _AddSongsPage extends ConsumerStatefulWidget {
 class _AddSongsPageState extends ConsumerState<_AddSongsPage> {
   final _selected = <String>{};
 
-  List<FavoriteEntry> get _candidates {
-    final favs = ref.watch(favoritesProvider).entries;
-    return favs
+  List<FavoriteEntry> _candidates(List<FavoriteEntry> entries) {
+    return entries
         .where((e) => e.path.isNotEmpty && !widget.existingPaths.contains(e.path))
         .toList();
   }
 
-  void _confirm(BuildContext context, double s) {
-    final favs = _candidates;
+  void _confirm(BuildContext context, List<FavoriteEntry> favs) {
     final byPath = {for (final e in favs) e.path: e};
     final songs = _selected
         .where(byPath.containsKey)
@@ -352,7 +424,7 @@ class _AddSongsPageState extends ConsumerState<_AddSongsPage> {
   @override
   Widget build(BuildContext context) {
     final s = context.watchScale();
-    final favs = _candidates;
+    final favs = _candidates(ref.watch(favoritesProvider).entries);
     final count = _selected.length;
     return Scaffold(
       backgroundColor: Colors.black,
@@ -364,14 +436,14 @@ class _AddSongsPageState extends ConsumerState<_AddSongsPage> {
             trailing: PressableScale(
               pressScale: 0.88,
               child: TextButton(
-                onPressed: count > 0 ? () => _confirm(context, s) : null,
+                onPressed: count > 0 ? () => _confirm(context, favs) : null,
                 child: Text(
                   count > 0 ? tr('添加({n})', {'n': count}) : tr('添加'),
                   style: TextStyle(
                     fontSize: 13 * s,
                     fontWeight: FontWeight.w600,
                     color: count > 0
-                        ? const Color(0xFFFF4D6E)
+                        ? kAccent
                         : Colors.white.withValues(alpha: 0.35),
                   ),
                 ),
@@ -401,13 +473,13 @@ class _AddSongsPageState extends ConsumerState<_AddSongsPage> {
             return SteppedTile(
               leading: SteppedLeadCircle(
                 color: sel
-                    ? const Color(0xFFFF4D6E).withValues(alpha: 0.18)
+                    ? kAccent.withValues(alpha: 0.18)
                     : Colors.white.withValues(alpha: 0.10),
                 child: Icon(
                   sel ? Icons.check_rounded : Icons.music_note_rounded,
                   size: 22 * s,
                   color: sel
-                      ? const Color(0xFFFF4D6E)
+                      ? kAccent
                       : Colors.white.withValues(alpha: 0.5),
                 ),
               ),

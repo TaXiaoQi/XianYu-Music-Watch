@@ -1,8 +1,5 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wearable_rotary/wearable_rotary.dart';
 
 import '../../cloud/cloud_credentials_store.dart';
 import '../../cloud/cloud_provider.dart';
@@ -11,10 +8,12 @@ import '../../cloud/cloud_types.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/full_dialog.dart';
+import '../common/rotary_input.dart';
 import 'cloud_browser_page.dart';
 import 'cloud_link_import_page.dart';
 import 'cloud_password_login_page.dart';
 import 'cloud_qrcode_login_page.dart';
+import '../common/theme_colors.dart';
 
 /// 网盘绑定页：支持网盘列表 + 已绑定账号管理（与移动端 cloud_bind_page
 /// 同构，手表小屏排布）。
@@ -35,13 +34,16 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
   bool _loading = true;
 
   final ScrollController _scroll = ScrollController();
-  StreamSubscription<RotaryEvent>? _rotarySub;
-  double _rotaryAcc = 0;
+  late final RotaryScroller _rotary;
+  int _reloadSeq = 0;
 
   @override
   void initState() {
     super.initState();
-    _rotarySub = rotaryEvents.listen(_onRotary);
+    _rotary = RotaryScroller(
+      controller: _scroll,
+      shouldHandle: () => mounted && ModalRoute.of(context)?.isCurrent == true,
+    )..attach();
     // 凭据落盘即自动刷新：登录同步后台导入绑定后，页面无需重启即跟随
     CloudCredentialsStore.instance.addListener(_reload);
     _reload();
@@ -50,35 +52,25 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
   @override
   void dispose() {
     CloudCredentialsStore.instance.removeListener(_reload);
-    _rotarySub?.cancel();
+    _rotary.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  /// 表冠滚动（与账号页 _onRotary 同源：顺时针=向下滚）。
-  void _onRotary(RotaryEvent event) {
-    if (!mounted || !_scroll.hasClients) return;
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    final dir = event.direction == RotaryDirection.clockwise ? 1.0 : -1.0;
-    final m = (event.magnitude ?? 48).clamp(0.0, 64.0).toDouble();
-    if (dir * _rotaryAcc < 0) _rotaryAcc = 0;
-    _rotaryAcc += dir * m;
-    final delta = _rotaryAcc * 0.5;
-    _rotaryAcc = 0;
-    final target =
-        (_scroll.offset + delta).clamp(0.0, _scroll.position.maxScrollExtent);
-    if ((target - _scroll.offset).abs() < 0.5) return;
-    _scroll.jumpTo(target);
-  }
-
   Future<void> _reload() async {
-    final map = <String, List<CloudAccount>>{};
-    for (final p in cloudProviders) {
-      map[p.id] = await CloudCredentialsStore.instance.accountsFor(p.id);
-    }
-    if (!mounted) return;
+    final seq = ++_reloadSeq;
+    final entries = await Future.wait(cloudProviders.map((p) async {
+      try {
+        final list = await CloudCredentialsStore.instance.accountsFor(p.id);
+        return MapEntry(p.id, list);
+      } catch (_) {
+        // 单盘查询失败不影响其余
+        return MapEntry(p.id, const <CloudAccount>[]);
+      }
+    }));
+    if (!mounted || seq != _reloadSeq) return;
     setState(() {
-      _accounts = map;
+      _accounts = {for (final e in entries) e.key: e.value};
       _loading = false;
     });
   }
@@ -107,7 +99,7 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
         title: tr('去手机端绑定'),
         message: tr(
           '{name} 需在网页内登录，腕上端不支持。\n请在手机端绑定后，登录同一弦予账号即可同步过来。',
-          {'name': p.displayName},
+          {'name': tr(p.displayName)},
         ),
         okLabel: tr('知道了'),
         okOnly: true,
@@ -131,8 +123,15 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
       message: tr('确定要解绑 {name} 吗？', {'name': a.nickname}),
       okLabel: tr('解绑'),
     );
-    if (ok != true) return;
-    await CloudCredentialsStore.instance.removeAccount(a.provider, a.accountId);
+    if (ok != true || !mounted) return;
+    try {
+      await CloudCredentialsStore.instance
+          .removeAccount(a.provider, a.accountId);
+    } catch (e) {
+      if (!mounted) return;
+      _toast(tr('解绑失败：{e}', {'e': e}));
+      return;
+    }
     if (!mounted) return;
     _toast(tr('已解绑'));
     _reload();
@@ -176,7 +175,7 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
                   ? Center(
                       child: CircularProgressIndicator(
                         strokeWidth: 2.5 * s,
-                        color: const Color(0xFFFF4D6E),
+                        color: kAccent,
                       ),
                     )
                   : ListView(
@@ -213,7 +212,7 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
         },
         child: Row(
           children: [
-            Icon(Icons.link_rounded, size: 18 * s, color: const Color(0xFFFF8FA3)),
+            Icon(Icons.link_rounded, size: 18 * s, color: kAccentSoft),
             SizedBox(width: 10 * s),
             Expanded(
               child: Column(
@@ -264,7 +263,7 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      p.displayName,
+                      tr(p.displayName),
                       style: TextStyle(
                         fontSize: 13.5 * s,
                         fontWeight: FontWeight.w600,
@@ -295,7 +294,7 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
                   accounts.isEmpty ? tr('绑定') : tr('添加账号'),
                   style: TextStyle(
                     fontSize: 12 * s,
-                    color: const Color(0xFFFF8FA3),
+                    color: kAccentSoft,
                   ),
                 ),
               ),

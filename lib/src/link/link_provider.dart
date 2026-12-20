@@ -225,6 +225,12 @@ class LinkController extends StateNotifier<LinkState>
 
   bool _disposed = false;
 
+  /// 当前是否处于联动模式活动态：独立模式不启动 SPP server/云中继/自动重连
+  bool _active = false;
+
+  /// 通道监听与原生服务是否已绑定（init 幂等；deactivate 后再次 init 复用）
+  bool _bound = false;
+
   final Map<String, String> _lyricCache = {};
 
   Completer<String>? _backupAckCompleter;
@@ -293,25 +299,36 @@ class LinkController extends StateNotifier<LinkState>
 
   bool Function()? isAmbient;
 
-  Future<void> init() async {
-    _channel.bind();
-    _sppAvailable =
-        Platform.isAndroid || await _channel.sppSupported();
-    onBackgroundNowPlaying = (title, artist) {
-      _channel.notifyNowPlaying(title, artist);
-    };
-    _subs.add(_channel.onRaw.listen(_onRaw));
-    _subs.add(_channel.onConnection.listen(_onConnection));
-    _subs.add(_channel.onPermission.listen(_onPermission));
-    _subs.add(_channel.onIncomingPair.listen(_onIncomingPair));
-    _subs.add(_cloud.onRaw.listen(_onRaw));
-    _subs.add(_cloud.onEvent.listen(_onCloudEvent));
-    _channel.startServer();
+  /// 启动/恢复到联动模式时调用（幂等）：首次绑定原生通道与服务，之后仅恢复
+  /// 自动连接；独立模式下默认不调用（不启动 SPP server/云中继），除非用户
+  /// 在设置里手动连接（[retry]/[selectDevice] 会以 `autoConnect:false` 激活）。
+  Future<void> init({bool autoConnect = true}) async {
+    if (_disposed) return;
+    _active = true;
+    if (!_bound) {
+      _bound = true;
+      _channel.bind();
+      _sppAvailable = Platform.isAndroid || await _channel.sppSupported();
+      onBackgroundNowPlaying = (title, artist) {
+        _channel.notifyNowPlaying(title, artist);
+      };
+      _subs.add(_channel.onRaw.listen(_onRaw));
+      _subs.add(_channel.onConnection.listen(_onConnection));
+      _subs.add(_channel.onPermission.listen(_onPermission));
+      _subs.add(_channel.onIncomingPair.listen(_onIncomingPair));
+      _subs.add(_cloud.onRaw.listen(_onRaw));
+      _subs.add(_cloud.onEvent.listen(_onCloudEvent));
+      _channel.startServer();
+    }
+    if (!_active || _disposed) return;
 
     final prefs = await SharedPreferences.getInstance();
     final addr = prefs.getString('watch.pairedAddress');
     final name = prefs.getString('watch.pairedName');
-    final auto = prefs.getBool('watch.autoEnabled') ?? true;
+    // 与设置页开关共用同一个持久化键（旧版 watch.autoEnabled 仅作回退读取）
+    final auto = prefs.getBool('watchLinkageEnabled') ??
+        prefs.getBool('watch.autoEnabled') ??
+        true;
     _cloudKey = prefs.getString('watch.cloudKey') ?? '';
     _cloudUrl = prefs.getString('watch.cloudUrl') ?? '';
     state = state.copyWith(
@@ -319,10 +336,21 @@ class LinkController extends StateNotifier<LinkState>
       pairedAddress: addr,
       pairedName: name,
     );
-    if (addr != null && auto) {
-      final linkageOn = prefs.getBool('watchLinkageEnabled') ?? true;
-      if (linkageOn) _attemptConnect();
+    if (autoConnect && addr != null && auto && _active) {
+      _attemptConnect();
     }
+  }
+
+  /// 切到独立模式：停止联动通道活动（断开当前链路、停自动重连/回探/保活），
+  /// 不再响应云绑定或回前台触发的自动连接；再次切回联动模式调 [init] 恢复。
+  Future<void> deactivate() async {
+    _active = false;
+    _reconnect?.cancel();
+    _reconnect = null;
+    _connectWatchdog?.cancel();
+    _connectWatchdog = null;
+    _stopBtProbe();
+    await disconnectManually();
   }
 
   @override
@@ -345,7 +373,10 @@ class LinkController extends StateNotifier<LinkState>
   // ---- 用户操作 ----
 
   Future<void> selectDevice(BondedDevice dev) async {
+    // 独立模式下用户手动选设备连接：先按需绑定通道/加载配对信息，再连接
+    if (!_active) await init(autoConnect: false);
     _reconnect?.cancel();
+    _connectWatchdog?.cancel();
     _userInitiated = true;
     _backoff = _minBackoff;
     state = state.copyWith(
@@ -374,27 +405,33 @@ class LinkController extends StateNotifier<LinkState>
       phase: LinkPhase.disconnected,
       now: null,
       viaCloud: false,
+      incomingName: '',
+      incomingAddress: '',
     );
     await _cloud.close();
     await _channel.disconnect();
   }
 
   Future<void> setAutoEnabled(bool v) async {
+    if (state.autoEnabled == v) return;
     state = state.copyWith(autoEnabled: v);
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('watchLinkageEnabled', v);
     await prefs.setBool('watch.autoEnabled', v);
     if (v) {
-      final addr = state.pairedAddress;
-      if (addr != null && state.phase == LinkPhase.disconnected) {
+      if (state.phase == LinkPhase.disconnected) {
         _backoff = _minBackoff;
+        _btPhaseStart = null;
         _attemptConnect();
-      } else if (_cloudKey.isNotEmpty &&
-          state.phase == LinkPhase.disconnected) {
-        _backoff = _minBackoff;
-        _tryCloud();
       }
     } else {
+      // 关闭联动：停掉所有自动重连/回探，并断开当前连接
       _reconnect?.cancel();
+      _connectWatchdog?.cancel();
+      _stopBtProbe();
+      if (state.phase != LinkPhase.disconnected || _cloudTryActive) {
+        await disconnectManually();
+      }
     }
   }
 
@@ -416,8 +453,12 @@ class LinkController extends StateNotifier<LinkState>
   void setVolume(double v) =>
       _sendCmd(LinkCmdAction.volume, arg: {'v': v.clamp(0.0, 1.0)});
 
-  void retry() {
+  Future<void> retry() async {
+    // 手动「连接设备」：独立模式下通道未激活时先按需激活（不自动连其它设备）
+    if (!_active) await init(autoConnect: false);
+    if (_disposed) return;
     _reconnect?.cancel();
+    _connectWatchdog?.cancel();
     _userInitiated = true;
     _backoff = _minBackoff;
     _btPhaseStart = null;
@@ -431,7 +472,7 @@ class LinkController extends StateNotifier<LinkState>
   /// connected（见 _startAlive 注释）或退避计时器还没到期，回到前台不会
   /// 有任何动作，只能靠划掉重启 —— 这正是「腕上端过程中不更新状态」的来源。
   void refreshOnResume() {
-    if (_disposed || !state.autoEnabled) return;
+    if (_disposed || !_active || !state.autoEnabled) return;
     if (state.phase == LinkPhase.connected) return;
     if (_cloudTryActive) return; // 云正在握手中，让它走完
     _reconnect?.cancel();
@@ -471,7 +512,7 @@ class LinkController extends StateNotifier<LinkState>
   }
 
   void _onIncomingPair(IncomingPairRequest req) {
-    if (state.phase != LinkPhase.disconnected) {
+    if (!_active || state.phase != LinkPhase.disconnected) {
       _channel.rejectPair();
       return;
     }
@@ -542,6 +583,7 @@ class LinkController extends StateNotifier<LinkState>
   // ---- 连接生命周期 ----
 
   void _attemptConnect() {
+    if (!_active) return;
     if (state.phase == LinkPhase.connected ||
         state.phase == LinkPhase.connecting) {
       return;
@@ -608,6 +650,7 @@ class LinkController extends StateNotifier<LinkState>
     _connectWatchdog?.cancel();
     _cancelBtProbeTimeout();
     _btProbing = false;
+    if (!_active) return;
     state = state.copyWith(incomingName: '', incomingAddress: '');
     if (evt.connected) {
       _onLinkUp(name: evt.name, viaCloud: false);
@@ -696,6 +739,7 @@ class LinkController extends StateNotifier<LinkState>
   // ---- 云端兜底传输 ----
 
   void _tryCloud() {
+    if (!_active) return;
     if (_cloudKey.isEmpty) return;
     if (!state.autoEnabled) return;
     if (_cloudTryActive || state.phase == LinkPhase.connected) return;
@@ -799,6 +843,7 @@ class LinkController extends StateNotifier<LinkState>
   Timer? _connectWatchdog;
 
   void _scheduleReconnect() {
+    if (!_active) return;
     if (!state.autoEnabled) return;
     if (state.pairedAddress == null && _cloudKey.isEmpty) return;
     _reconnect?.cancel();
@@ -997,7 +1042,9 @@ class LinkController extends StateNotifier<LinkState>
       await prefs.setString('watch.cloudUrl', _cloudUrl);
     }
     if (_disposed) return;
-    if (state.phase == LinkPhase.disconnected && state.autoEnabled) {
+    if (_active &&
+        state.phase == LinkPhase.disconnected &&
+        state.autoEnabled) {
       _reconnect?.cancel();
       _backoff = _minBackoff;
       _attemptConnect();

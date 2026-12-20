@@ -8,6 +8,7 @@ import '../common/full_dialog.dart';
 import '../common/stepped_list.dart';
 import '../controller/watch_controller_page.dart';
 import 'link_page.dart';
+import '../common/theme_colors.dart';
 
 class LinkageHome extends ConsumerStatefulWidget {
   const LinkageHome({super.key});
@@ -45,12 +46,12 @@ class _LinkageHomeState extends ConsumerState<LinkageHome> {
             if (i == 0) return const LinkEntryTile();
             return SteppedTile(
               leading: SteppedLeadCircle(
-                color: const Color(0xFFFF4D6E),
+                color: kAccent,
                 child: Icon(Icons.rocket_launch_rounded,
                     size: 22 * s, color: Colors.white),
               ),
               title: tr('启动独立模式'),
-              subtitle: tr('完整独立播放 · 需重启生效'),
+              subtitle: tr('完整独立播放 · 立即生效'),
               trailing: Icon(
                 Icons.chevron_right_rounded,
                 size: 22 * s,

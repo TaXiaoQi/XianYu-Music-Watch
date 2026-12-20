@@ -128,12 +128,10 @@ extension PlayerNotifierSession on PlayerNotifier {
         await _player.setVolume(
           _ref.read(settingsProvider).valueOrNull?.volume ?? 1.0,
         );
-        if (spd != 1.0) {
-          try {
-            await _player.setSpeed(spd);
-          } catch (e) {
-            AppLog.warn('player', '恢复播放速度失败: $e');
-          }
+        try {
+          await _player.setSpeed(combinedPlaybackRate());
+        } catch (e) {
+          AppLog.warn('player', '恢复播放速度失败: $e');
         }
         audioHandler?.syncMediaItem(
           currentItem,

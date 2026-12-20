@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'dart:async' show Future;
+
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter/widgets.dart' show BuildContext, InheritedNotifier;
 
 import '../rust/api.dart' as frb;
 import 's2t_table.dart';
@@ -10,6 +13,22 @@ import 'en_dict_watch.dart';
 import 'tw_dict.dart';
 
 enum I18nMode { zhCn, zhTw, en }
+
+/// 语言模式变更通知作用域：挂在 MaterialApp.builder 中包住全部路由。
+/// 依赖它的组件在切换语言时原地重建，无需重建 MaterialApp/Navigator
+/// （避免切语言把导航栈清空回首页）。
+class I18nScope extends InheritedNotifier<ValueNotifier<int>> {
+  const I18nScope({
+    super.key,
+    required super.notifier,
+    required super.child,
+  });
+
+  /// 读取并建立依赖；返回当前语言版本号（仅用于触发重建）。
+  static int of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<I18nScope>()?.notifier?.value ??
+      0;
+}
 
 class I18n {
   I18n._();
@@ -25,7 +44,12 @@ class I18n {
     if (m == mode) return;
     mode = m;
     _convCache.clear();
-    modeVersion.value++;
+    // 延后到当前帧结束再通知：setMode 在 XianYuWatchApp.build 中被调用，
+    // 若同步 notifyListeners 会触发依赖方在 build 期间 markNeedsBuild。
+    final next = modeVersion.value + 1;
+    Future.microtask(() {
+      if (modeVersion.value < next) modeVersion.value = next;
+    });
   }
 }
 

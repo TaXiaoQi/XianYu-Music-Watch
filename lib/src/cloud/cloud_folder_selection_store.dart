@@ -61,6 +61,16 @@ class CloudFolderNameCache {
     }
   }
 
+  /// 主动退出登录：清空本机缓存与落盘（不触发上传）。
+  Future<void> clearLocal() async {
+    _cache = {};
+    try {
+      await SecureStore.delete(_kNamesKey);
+    } catch (e) {
+      AppLog.warn('cloud', '网盘已选目录名称缓存清除失败: $e');
+    }
+  }
+
   /// 全量导出（跨设备同步随凭据密封串携带）。
   Future<Map<String, Map<String, String>>> allNames() async {
     final map = await _ensureLoaded();
@@ -159,6 +169,16 @@ class CloudFolderSelectionStore {
   Future<List<String>> pathsFor(String providerId, String accountId) async {
     final map = await _ensureLoaded();
     return map[cloudFolderSelKey(providerId, accountId)] ?? const [];
+  }
+
+  /// 主动退出登录：清空本机缓存与落盘（不触发上传）。
+  Future<void> clearLocal() async {
+    _cache = {};
+    try {
+      await SecureStore.delete(_kFolderSelKey);
+    } catch (e) {
+      AppLog.warn('cloud', '网盘已选文件夹清除失败: $e');
+    }
   }
 
   /// 全量导出（跨设备同步随凭据密封串携带）。

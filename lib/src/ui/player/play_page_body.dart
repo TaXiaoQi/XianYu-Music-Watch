@@ -16,8 +16,10 @@ import '../common/rotary_input.dart';
 import '../common/stepped_list.dart';
 import 'effects_page.dart';
 import 'player_source.dart';
+import 'quality_label.dart';
+import '../common/theme_colors.dart';
 
-const Color kPlayerAccent = Color(0xFFFF4D6E);
+const Color kPlayerAccent = kAccent;
 
 class PlayPageBody extends StatefulWidget {
   const PlayPageBody({
@@ -71,6 +73,9 @@ class _PlayPageBodyState extends State<PlayPageBody> {
   Timer? _seekSendTimer;
   Timer? _longSeekTimer;
 
+  /// 已提示过的播放错误（同一错误只弹一次；错误清空后重置）
+  String? _lastShownError;
+
   @override
   void initState() {
     super.initState();
@@ -101,7 +106,7 @@ class _PlayPageBodyState extends State<PlayPageBody> {
         .push(
           MaterialPageRoute<void>(
             builder: (_) => PlayerVolumePage(
-              initial: (_volume ?? src.volume).clamp(0.0, 1.0),
+              initial: _effectiveVolume(src),
               onChanged: _onVolumePageChanged,
             ),
           ),
@@ -109,11 +114,22 @@ class _PlayPageBodyState extends State<PlayPageBody> {
         .whenComplete(() => _volumePageOpen = false);
   }
 
+  /// 当前显示/调节起点的音量：刚调过（1s 内）沿用本地值，否则回到播放源真实音量
+  double _effectiveVolume(PlayerViewSource src) {
+    if (_volume != null &&
+        DateTime.now().difference(_lastRotary) <= const Duration(seconds: 1)) {
+      return _volume!.clamp(0.0, 1.0);
+    }
+    return src.volume.clamp(0.0, 1.0);
+  }
+
   void _onVolumePageChanged(double v) {
+    if (!mounted) return;
     _lastRotary = DateTime.now();
     setState(() => _volume = v);
     _volumeSendTimer?.cancel();
     _volumeSendTimer = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
       widget.sourceBuilder().setVolume(_volume ?? 0.5);
     });
   }
@@ -254,15 +270,29 @@ class _PlayPageBodyState extends State<PlayPageBody> {
     return (a / (2 * math.pi)).clamp(0.0, 1.0);
   }
 
+  /// 播放错误浮层提示：错误变化时通过 SnackBar 告知用户（避免静默失败）
+  void _syncError(String? error) {
+    if (error == _lastShownError) return;
+    _lastShownError = error;
+    if (error == null || error.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final msg = tr(error);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(msg), duration: const Duration(seconds: 3)),
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final src = widget.sourceBuilder();
     final s = context.watchScale();
     final ringSize = 92 * s;
+    _syncError(src.error);
 
-    if (DateTime.now().difference(_lastRotary) > const Duration(seconds: 1)) {
-      _volume = src.volume;
-    }
+    // build 内不写 _volume 字段（纯渲染），按静默时长实时推导显示音量
+    final volume = _effectiveVolume(src);
     final displayProgress =
         _scrubTarget ??
         ((src.duration > 0) ? (src.position / src.duration) : 0.0);
@@ -431,11 +461,23 @@ class _PlayPageBodyState extends State<PlayPageBody> {
                                       alignment: Alignment.center,
                                       children: [
                                         ClipOval(child: _cover(src.cover)),
-                                        PlayPauseMorphIcon(
-                                          playing: src.isPlaying,
-                                          size: ringSize * 0.42,
-                                          color: Colors.white,
-                                        ),
+                                        if (src.resolving)
+                                          SizedBox(
+                                            width: ringSize * 0.3,
+                                            height: ringSize * 0.3,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.5 * s,
+                                              color: Colors.white.withValues(
+                                                alpha: 0.92,
+                                              ),
+                                            ),
+                                          )
+                                        else
+                                          PlayPauseMorphIcon(
+                                            playing: src.isPlaying,
+                                            size: ringSize * 0.42,
+                                            color: Colors.white,
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -506,18 +548,15 @@ class _PlayPageBodyState extends State<PlayPageBody> {
                           ),
                         _bottomBtn(
                           s: s,
-                          icon: (_volume ?? src.volume) <= 0
+                          icon: volume <= 0
                               ? Icons.volume_off_rounded
-                              : (_volume ?? src.volume) < 0.5
+                              : volume < 0.5
                               ? Icons.volume_down_rounded
                               : Icons.volume_up_rounded,
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => PlayerVolumePage(
-                                initial: (_volume ?? src.volume).clamp(
-                                  0.0,
-                                  1.0,
-                                ),
+                                initial: volume,
                                 onChanged: _onVolumePageChanged,
                               ),
                             ),
@@ -777,7 +816,7 @@ class _PlayerSettingsSheetState extends State<_PlayerSettingsSheet> {
                       ),
                     ),
                     Text(
-                      _qualityLabel(src.currentQuality ?? src.onlineQuality),
+                      qualityLabel(src.currentQuality ?? src.onlineQuality),
                       style: TextStyle(
                         fontSize: 12 * s,
                         fontWeight: FontWeight.w600,
@@ -937,7 +976,12 @@ class _QualityPageState extends State<_QualityPage> {
   }
 
   Future<void> _loadOptions() async {
-    final opts = await widget.sourceBuilder().qualityOptions();
+    List<String> opts;
+    try {
+      opts = await widget.sourceBuilder().qualityOptions();
+    } catch (_) {
+      return;
+    }
     if (!mounted) return;
     setState(() => _options = opts);
   }
@@ -958,12 +1002,14 @@ class _QualityPageState extends State<_QualityPage> {
         _loadOptions();
       }
     }
-    src.qualitySizes().then((sizes) {
+    src.qualitySizes().then<void>((sizes) {
       if (!mounted) return;
       setState(() {
         _probing = probing;
         _sizes = sizes;
       });
+    }).catchError((_) {
+      // 体积查询失败不影响档位选择；下一轮轮询重试
     });
   }
 
@@ -988,11 +1034,20 @@ class _QualityPageState extends State<_QualityPage> {
     if (_switching || q == cur) return;
     Haptics.tick();
     setState(() => _switching = true);
+    String? failure;
     try {
       // 同曲续播重播，耗时数秒；轮询持续刷新当前档与体积
-      await widget.sourceBuilder().switchQuality(q);
-    } finally {
-      if (mounted) setState(() => _switching = false);
+      final ok = await widget.sourceBuilder().switchQuality(q);
+      if (!ok) failure = tr('切换音质失败');
+    } catch (e) {
+      failure = tr('切换音质失败：{e}', {'e': e});
+    }
+    if (!mounted) return;
+    setState(() => _switching = false);
+    if (failure != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure), duration: const Duration(seconds: 2)),
+      );
     }
   }
 
@@ -1005,7 +1060,7 @@ class _QualityPageState extends State<_QualityPage> {
       for (final q in visible)
         _QualityRow(
           s: s,
-          label: _qualityLabel(q),
+          label: qualityLabel(q),
           sizeSuffix: _qualitySizeSuffix(q, _sizes),
           active: q == cur,
           busy: _switching && q == cur,
@@ -1108,45 +1163,6 @@ class _QualityRow extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-String _qualityLabel(String? q) {
-  if (q == null || q.isEmpty) return 'HQ';
-  switch (q) {
-    case 'mgg':
-      return 'MGG';
-    case '128k':
-      return '128K';
-    case '192k':
-      return '192K';
-    case '320k':
-      return '320K';
-    case 'flac':
-      return 'FLAC';
-    case 'flac24bit':
-      return 'FLAC24';
-    case 'spatial':
-      // 汽水(qs) 特有空间音频档
-      return tr('空间音频');
-    case 'hires':
-      return 'Hi-Res';
-    case 'vinyl':
-      return tr('黑胶');
-    case 'dolby':
-      return tr('杜比');
-    case 'dts':
-      return 'DTS';
-    case 'atmos':
-      return 'Atmos';
-    case 'atmos_plus':
-      return 'Atmos+';
-    case 'atmos_pro':
-      return tr('全景声916');
-    case 'master':
-      return 'Master';
-    default:
-      return q.toUpperCase();
   }
 }
 
@@ -1254,6 +1270,16 @@ class _MarqueeTextState extends State<_MarqueeText>
   static const _headPause = Duration(milliseconds: 1400);
 
   late final AnimationController _c = AnimationController(vsync: this);
+
+  @override
+  void didUpdateWidget(covariant _MarqueeText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 文案变化（切歌）：停止旧滚动并归零，避免沿用上一首的滚动周期/相位
+    if (oldWidget.text != widget.text) {
+      _c.stop();
+      _c.value = 0;
+    }
+  }
 
   @override
   void dispose() {

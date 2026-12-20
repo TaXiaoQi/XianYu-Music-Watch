@@ -18,6 +18,7 @@ class _PairViewState extends ConsumerState<PairView> {
   List<BondedDevice>? _devices;
   bool _needsPermission = false;
   bool _loading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -26,29 +27,51 @@ class _PairViewState extends ConsumerState<PairView> {
   }
 
   Future<void> _reload() async {
-    final controller = ref.read(linkControllerProvider.notifier);
-    if (!await controller.hasBluetoothPermission()) {
-      if (mounted) {
+    if (mounted && !_loading) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final controller = ref.read(linkControllerProvider.notifier);
+      final granted = await controller.hasBluetoothPermission();
+      if (!mounted) return;
+      if (!granted) {
         setState(() {
           _needsPermission = true;
           _loading = false;
         });
+        return;
       }
-      return;
-    }
-    final devices = await controller.loadPairedDevices();
-    if (mounted) {
+      final devices = await controller.loadPairedDevices();
+      if (!mounted) return;
       setState(() {
         _devices = devices;
         _needsPermission = false;
         _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _needsPermission = false;
+        _devices = const [];
+        _error = tr('加载已配对设备失败：{e}', {'e': e});
       });
     }
   }
 
   Future<void> _requestPermission() async {
-    await ref.read(linkControllerProvider.notifier).requestBluetoothPermission();
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    try {
+      await ref
+          .read(linkControllerProvider.notifier)
+          .requestBluetoothPermission();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    } catch (_) {
+      // 授权通道异常时仍尝试刷新一次状态
+    }
     await _reload();
   }
 
@@ -84,6 +107,31 @@ class _PairViewState extends ConsumerState<PairView> {
                         child: Text(tr('授予权限')),
                       ),
                     ],
+                  ),
+                )
+              : _error != null
+              ? Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.all(16 * s),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12 * s,
+                            height: 1.5,
+                            color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        SizedBox(height: 10 * s),
+                        FilledButton(
+                          onPressed: _reload,
+                          child: Text(tr('重试')),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               : (_devices ?? const []).isEmpty

@@ -10,7 +10,9 @@ import '../../cloud/share_link_parser.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/stepped_list.dart';
+import '../local/local_music_hub.dart' show openHubPlayer;
 import '../../player/player_provider.dart';
+import '../common/theme_colors.dart';
 
 /// 分享链接导入页：粘贴链接 → 识别盘 → 解析文件列表 → 播放/转存播放。
 ///
@@ -29,6 +31,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
   final _pwdCtrl = TextEditingController();
   bool _parsing = false;
   bool _transferring = false;
+  bool _starting = false;
   CloudProvider? _provider;
   CloudShareParse? _share;
 
@@ -76,7 +79,12 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
       _toast(tr('该网盘暂未支持'));
       return;
     }
-    setState(() => _parsing = true);
+    setState(() {
+      _parsing = true;
+      // 重新解析时清空上一次结果，失败时不残留旧分享列表误导用户
+      _provider = null;
+      _share = null;
+    });
     try {
       final pwd = _pwdCtrl.text.trim();
       final share =
@@ -92,71 +100,102 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
       });
     } catch (e) {
       if (!mounted) return;
-      _toast(e is CloudException ? e.message : tr('分享链接解析失败'));
-      setState(() => _parsing = false);
+      _toast(e is CloudException ? tr(e.message) : tr('分享链接解析失败'));
+      setState(() {
+        _provider = null;
+        _share = null;
+        _parsing = false;
+      });
     }
   }
 
   Future<void> _playFile(CloudFile f) async {
     final provider = _provider;
     final share = _share;
-    if (provider == null || share == null || _transferring) return;
-    final accounts =
-        await CloudCredentialsStore.instance.accountsFor(provider.id);
-
-    if (share.directPlayable) {
-      // 免转存直链：已绑账号用其凭据，未绑定也允许（免登录通道）。
-      final ctx = CloudPlayContext(
-        provider: provider.id,
-        accountId: accounts.isEmpty ? '_' : accounts.first.accountId,
-        file: f,
-        share: share,
-      );
-      await ref
-          .read(playerProvider.notifier)
-          .playQueue(
-              [cloudPlayQueueItem(ctx, artist: provider.displayName)],
-              startIndex: 0);
+    if (provider == null ||
+        share == null ||
+        _transferring ||
+        _starting ||
+        !mounted) {
       return;
     }
-
-    // 需转存：必须已绑定。
-    if (accounts.isEmpty) {
-      if (!mounted) return;
-      _toast(tr('请先绑定{name}', {'name': provider.displayName}));
-      return;
-    }
-    final account = accounts.first;
-    setState(() => _transferring = true);
+    _starting = true;
     try {
-      final transferred = await provider.transferShareFiles(account.cred, share);
-      if (!mounted) return;
-      final audioFiles = transferred.where((x) => x.isAudio).toList();
-      if (audioFiles.isEmpty) {
-        _toast(tr('分享内没有音频文件'));
+      final List<CloudAccount> accounts;
+      try {
+        accounts =
+            await CloudCredentialsStore.instance.accountsFor(provider.id);
+      } catch (e) {
+        if (!mounted) return;
+        _toast(tr('请先绑定{name}', {'name': tr(provider.displayName)}));
         return;
       }
-      var start = audioFiles.indexWhere((x) => x.name == f.name);
-      if (start < 0) start = 0;
-      final items = [
-        for (final x in audioFiles)
-          cloudPlayQueueItem(
-            CloudPlayContext(
-              provider: provider.id,
-              accountId: account.accountId,
-              file: x,
-            ),
-            artist: provider.displayName,
-          ),
-      ];
-      await ref
-          .read(playerProvider.notifier)
-          .playQueue(items, startIndex: start);
-    } catch (e) {
       if (!mounted) return;
-      _toast(e is CloudException ? e.message : tr('转存失败，请重试'));
+
+      if (share.directPlayable) {
+        // 免转存直链：已绑账号用其凭据，未绑定也允许（免登录通道）。
+        final ctx = CloudPlayContext(
+          provider: provider.id,
+          accountId: accounts.isEmpty ? '_' : accounts.first.accountId,
+          file: f,
+          share: share,
+        );
+        try {
+          await ref.read(playerProvider.notifier).playQueue(
+              [cloudPlayQueueItem(ctx, artist: tr(provider.displayName))],
+              startIndex: 0);
+        } catch (e) {
+          if (!mounted) return;
+          _toast(tr('播放失败：{e}', {'e': e}));
+          return;
+        }
+        if (!mounted) return;
+        openHubPlayer(context);
+        return;
+      }
+
+      // 需转存：必须已绑定。
+      if (accounts.isEmpty) {
+        _toast(tr('请先绑定{name}', {'name': tr(provider.displayName)}));
+        return;
+      }
+      final account = accounts.first;
+      setState(() => _transferring = true);
+      try {
+        final transferred =
+            await provider.transferShareFiles(account.cred, share);
+        if (!mounted) return;
+        final audioFiles = transferred.where((x) => x.isAudio).toList();
+        if (audioFiles.isEmpty) {
+          _toast(tr('分享内没有音频文件'));
+          return;
+        }
+        var start = audioFiles.indexWhere((x) => x.name == f.name);
+        if (start < 0) start = 0;
+        final items = [
+          for (final x in audioFiles)
+            cloudPlayQueueItem(
+              CloudPlayContext(
+                provider: provider.id,
+                accountId: account.accountId,
+                file: x,
+              ),
+              artist: tr(provider.displayName),
+            ),
+        ];
+        await ref
+            .read(playerProvider.notifier)
+            .playQueue(items, startIndex: start);
+        if (!mounted) return;
+        openHubPlayer(context);
+      } catch (e) {
+        if (!mounted) return;
+        _toast(e is CloudException ? tr(e.message) : tr('转存失败，请重试'));
+      } finally {
+        if (mounted) setState(() => _transferring = false);
+      }
     } finally {
-      if (mounted) setState(() => _transferring = false);
+      _starting = false;
     }
   }
 
@@ -210,14 +249,14 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
                       height: 15 * s,
                       child: CircularProgressIndicator(
                         strokeWidth: 2 * s,
-                        color: const Color(0xFFFF8FA3),
+                        color: kAccentSoft,
                       ),
                     )
                   : Text(
                       tr('解析'),
                       style: TextStyle(
                         fontSize: 12 * s,
-                        color: const Color(0xFFFF8FA3),
+                        color: kAccentSoft,
                       ),
                     ),
             ),
@@ -241,7 +280,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
               child: Center(
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5 * s,
-                  color: const Color(0xFFFF4D6E),
+                  color: kAccent,
                 ),
               ),
             ),
@@ -261,7 +300,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
-              provider.displayName,
+              tr(provider.displayName),
               style: TextStyle(
                 fontSize: 12.5 * s,
                 fontWeight: FontWeight.w600,
@@ -273,7 +312,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
               style: TextStyle(
                 fontSize: 10.5 * s,
                 color: share.directPlayable
-                    ? const Color(0xFFFF8FA3)
+                    ? kAccentSoft
                     : Colors.white.withValues(alpha: 0.5),
               ),
             ),
@@ -298,7 +337,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
                     : Icons.insert_drive_file_rounded),
             size: 16 * s,
             color: f.isAudio
-                ? const Color(0xFFFF8FA3)
+                ? kAccentSoft
                 : Colors.white.withValues(alpha: 0.4),
           ),
           SizedBox(width: 8 * s),
@@ -319,7 +358,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
             Icon(
               Icons.play_circle_outline_rounded,
               size: 16 * s,
-              color: const Color(0xFFFF8FA3),
+              color: kAccentSoft,
             ),
         ],
       ),

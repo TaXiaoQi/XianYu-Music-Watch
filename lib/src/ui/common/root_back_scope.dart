@@ -47,11 +47,12 @@ class _RootBackScopeState extends State<RootBackScope> {
 
   void _handleBack() {
     final c = widget.pageCtrl;
-    if (c != null) {
-      final busy = (c.hasClients && c.position.isScrollingNotifier.value) ||
+    if (c != null && c.hasClients) {
+      final busy = c.position.isScrollingNotifier.value ||
           DateTime.now().difference(_lastPageChange) <
               const Duration(milliseconds: 600);
       if (busy) return;
+      // page 仅在已挂载 position 时可读（无 client 时访问会断言/抛错）
       final p = c.page?.round() ?? 0;
       if (p > 0) {
         c.animateToPage(

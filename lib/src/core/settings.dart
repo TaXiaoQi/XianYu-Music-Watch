@@ -42,6 +42,18 @@ const kDefaultHubEntryOrder = <String>[
   'settings',
 ];
 
+/// 功能页入口 id → 展示文案（与 local_music_hub 的入口一一对应，单一来源）
+const Map<String, String> kHubEntryLabels = {
+  'account': '账号',
+  'daily': '每日推荐',
+  'toplist': '音源榜单',
+  'favorites': '收藏',
+  'playlists': '歌单',
+  'local': '本地音乐',
+  'search': '搜索',
+  'settings': '设置',
+};
+
 /// 归一化已保存的功能页顺序（与桌面端 normalizeSidebarOrder 同策略）：
 /// 非列表/为空回落默认；未知 id、重复 id 丢弃；缺失 id 按默认相对顺序
 /// 追加末尾（新增入口默认排在最后）
@@ -226,8 +238,31 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     );
   }
 
-  Future<void> _save(AppSettings next, {bool markChanged = true}) async {
-    final prev = await _current();
+  /// 写队列：所有设置变更串行执行「读当前值 → 计算新值 → 落盘」，
+  /// 避免并发 setter 在 await 间隙互相覆盖（丢更新）。
+  Future<void> _writeQueue = Future<void>.value();
+
+  /// 串行化一次读改写。[markChanged] 为 false 时不打本地变更时间戳
+  /// （云端合并/恢复经 saveAll 走这条路径）。
+  Future<void> _update(
+    AppSettings Function(AppSettings current) mutate, {
+    bool markChanged = true,
+  }) {
+    final run = _writeQueue.then((_) async {
+      final prev = await _current();
+      final next = mutate(prev);
+      await _save(prev, next, markChanged: markChanged);
+    });
+    // 队列自身吞掉异常继续向后走，调用方仍能收到本次写入的错误
+    _writeQueue = run.catchError((_) {});
+    return run;
+  }
+
+  Future<void> _save(
+    AppSettings prev,
+    AppSettings next, {
+    bool markChanged = true,
+  }) async {
     state = AsyncData(next);
     final prefs = await SharedPreferences.getInstance();
     await Future.wait([
@@ -261,50 +296,51 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     }
   }
 
-  Future<void> setVolume(double v) async =>
-      _save((await _current()).copyWith(volume: v));
-  Future<void> setPlayMode(int m) async =>
-      _save((await _current()).copyWith(playMode: m));
-  Future<void> setPlaybackSpeed(double s) async =>
-      _save((await _current()).copyWith(playbackSpeed: s));
-  Future<void> setKeepScreenOn(bool v) async =>
-      _save((await _current()).copyWith(keepScreenOn: v));
-  Future<void> setLibraryMinDurationSeconds(int s) async =>
-      _save((await _current()).copyWith(libraryMinDurationSeconds: s));
-  Future<void> setLibraryMinFileSizeMb(double mb) async =>
-      _save((await _current()).copyWith(libraryMinFileSizeMb: mb));
-  Future<void> setScanFormats(List<String> v) async =>
-      _save((await _current()).copyWith(scanFormats: v));
-  Future<void> setWatchLinkageEnabled(bool v) async =>
-      _save((await _current()).copyWith(watchLinkageEnabled: v));
-  Future<void> setOnlineQuality(String v) async =>
-      _save((await _current()).copyWith(onlineQuality: v));
-  Future<void> setShowLyricsTranslation(bool v) async =>
-      _save((await _current()).copyWith(showLyricsTranslation: v));
-  Future<void> setLyricFontSize(int v) async =>
-      _save((await _current()).copyWith(lyricFontSize: v.clamp(0, 3)));
-  Future<void> setLyricOffsetMs(int v) async =>
-      _save((await _current()).copyWith(lyricOffsetMs: v.clamp(-100, 100)));
-  Future<void> setOnlineFailureBehavior(String v) async =>
-      _save((await _current()).copyWith(onlineFailureBehavior: v));
-  Future<void> setStreamCacheSizeMB(int v) async =>
-      _save((await _current()).copyWith(streamCacheSizeMB: v.clamp(0, 2000)));
+  Future<void> setVolume(double v) =>
+      _update((s) => s.copyWith(volume: v.clamp(0.0, 1.0)));
+  Future<void> setPlayMode(int m) =>
+      _update((s) => s.copyWith(playMode: m.clamp(0, 2)));
+  Future<void> setPlaybackSpeed(double v) =>
+      _update((cur) => cur.copyWith(playbackSpeed: v));
+  Future<void> setKeepScreenOn(bool v) =>
+      _update((s) => s.copyWith(keepScreenOn: v));
+  Future<void> setLibraryMinDurationSeconds(int v) =>
+      _update((cur) => cur.copyWith(libraryMinDurationSeconds: v));
+  Future<void> setLibraryMinFileSizeMb(double mb) =>
+      _update((s) => s.copyWith(libraryMinFileSizeMb: mb));
+  Future<void> setScanFormats(List<String> v) =>
+      _update((s) => s.copyWith(scanFormats: v));
+  Future<void> setWatchLinkageEnabled(bool v) =>
+      _update((s) => s.copyWith(watchLinkageEnabled: v));
+  Future<void> setOnlineQuality(String v) =>
+      _update((s) => s.copyWith(onlineQuality: v));
+  Future<void> setShowLyricsTranslation(bool v) =>
+      _update((s) => s.copyWith(showLyricsTranslation: v));
+  Future<void> setLyricFontSize(int v) =>
+      _update((s) => s.copyWith(lyricFontSize: v.clamp(0, 3)));
+  Future<void> setLyricOffsetMs(int v) =>
+      _update((s) => s.copyWith(lyricOffsetMs: v.clamp(-100, 100)));
+  Future<void> setOnlineFailureBehavior(String v) =>
+      _update((s) => s.copyWith(onlineFailureBehavior: v));
+  Future<void> setStreamCacheSizeMB(int v) =>
+      _update((s) => s.copyWith(streamCacheSizeMB: v.clamp(0, 2000)));
 
-  Future<void> setAutoResumeAfterInterruption(bool v) async =>
-      _save((await _current()).copyWith(autoResumeAfterInterruption: v));
+  Future<void> setAutoResumeAfterInterruption(bool v) =>
+      _update((s) => s.copyWith(autoResumeAfterInterruption: v));
 
-  Future<void> setShowRealQualitySizes(bool v) async =>
-      _save((await _current()).copyWith(showRealQualitySizes: v));
+  Future<void> setShowRealQualitySizes(bool v) =>
+      _update((s) => s.copyWith(showRealQualitySizes: v));
 
-  Future<void> setLanguage(String v) async =>
-      _save((await _current()).copyWith(language: v));
+  Future<void> setLanguage(String v) =>
+      _update((s) => s.copyWith(language: v));
 
-  Future<void> setHubEntryOrder(List<String> v) async =>
-      _save((await _current()).copyWith(hubEntryOrder: v));
+  Future<void> setHubEntryOrder(List<String> v) =>
+      _update((s) => s.copyWith(hubEntryOrder: v));
 
   /// 直接提交（状态 + 落盘），供云端设置合并/恢复使用：不打变更时间戳，
   /// 账本由同步流程显式写入
-  Future<void> saveAll(AppSettings next) => _save(next, markChanged: false);
+  Future<void> saveAll(AppSettings next) =>
+      _update((_) => next, markChanged: false);
 }
 
 final settingsProvider = AsyncNotifierProvider<SettingsNotifier, AppSettings>(

@@ -21,6 +21,8 @@ class StreamCache {
 
   Directory? get _root => _dir;
 
+  // 边下边存依赖 just_audio 的 LockCachingAudioSource（实验性但已固定版本使用）
+  // ignore: experimental_member_use
   Future<LockCachingAudioSource?> sourceFor(
     String url, {
     Map<String, String>? headers,
@@ -34,6 +36,7 @@ class StreamCache {
       await root.create(recursive: true);
       final f = File('${root.path}/${_keyOf(url)}.audio');
       _activeFile = f;
+      // ignore: experimental_member_use
       return LockCachingAudioSource(
         Uri.parse(url),
         cacheFile: f,

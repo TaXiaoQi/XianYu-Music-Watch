@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wearable_rotary/wearable_rotary.dart';
 
 import '../../core/ambient.dart';
 import '../../core/settings.dart';
@@ -13,6 +12,7 @@ import '../../i18n/i18n.dart';
 import '../../lyrics/lyric_model.dart';
 import '../../core/haptics.dart';
 import '../common/press_scale.dart';
+import '../common/rotary_input.dart';
 import 'play_page_body.dart' show kPlayerAccent;
 
 class LyricsView extends ConsumerStatefulWidget {
@@ -47,12 +47,10 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   double _vPad = 0;
 
   final ScrollController _scroll = ScrollController();
-  StreamSubscription<RotaryEvent>? _rotarySub;
+  late final RotaryScroller _rotary;
   TimingNavigator? _navigator;
   List<LyricLine> _lines = const [];
   int _currentIndex = -1;
-
-  double _rotaryAcc = 0;
 
   int _hapticRow = 0;
   Timer? _hapticDebounce;
@@ -79,7 +77,28 @@ class _LyricsViewState extends ConsumerState<LyricsView>
     _smoothPos.value = _basePos;
     _ticker = createTicker((_) => _pushSmooth());
     _syncLines();
-    _rotarySub = rotaryEvents.listen(_onRotary);
+    _rotary = RotaryScroller(
+      controller: _scroll,
+      stepPixelsBuilder: () => _rowExtent * 0.75,
+      shouldHandle: () {
+        if (!mounted || !_scroll.hasClients) return false;
+        if (ModalRoute.of(context)?.isCurrent != true) return false;
+        final guard = widget.rotaryGuard;
+        return guard == null || guard();
+      },
+      onSteps: (_) {
+        _manualUntil = DateTime.now().add(const Duration(seconds: 4));
+        _hapticDebounce?.cancel();
+        _hapticDebounce = Timer(const Duration(milliseconds: 150), () {
+          if (!mounted || !_scroll.hasClients) return;
+          final row = (_scroll.offset / _rowExtent).floor();
+          if (row != _hapticRow) {
+            _hapticRow = row;
+            Haptics.tick();
+          }
+        });
+      },
+    )..attach();
     ref.listenManual(ambientModeProvider, (_, _) => _updateTicker());
   }
 
@@ -101,7 +120,7 @@ class _LyricsViewState extends ConsumerState<LyricsView>
 
   @override
   void dispose() {
-    _rotarySub?.cancel();
+    _rotary.dispose();
     _hapticDebounce?.cancel();
     _ticker.dispose();
     _smoothPos.dispose();
@@ -137,33 +156,6 @@ class _LyricsViewState extends ConsumerState<LyricsView>
       _baseTime = _nowSec();
       _smoothPos.value = frozen;
     }
-  }
-
-  void _onRotary(RotaryEvent event) {
-    if (!mounted || !_scroll.hasClients) return;
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    final guard = widget.rotaryGuard;
-    if (guard != null && !guard()) return;
-    final dir = event.direction == RotaryDirection.clockwise ? 1.0 : -1.0;
-    final m = (event.magnitude ?? 48).clamp(0.0, 64.0).toDouble();
-    if (dir * _rotaryAcc < 0) _rotaryAcc = 0;
-    _rotaryAcc += dir * m;
-    final delta = _rotaryAcc * 0.5;
-    _rotaryAcc = 0;
-    final target = (_scroll.offset + delta)
-        .clamp(0.0, _scroll.position.maxScrollExtent);
-    if ((target - _scroll.offset).abs() < 0.5) return;
-    _scroll.jumpTo(target);
-    _manualUntil = DateTime.now().add(const Duration(seconds: 4));
-    _hapticDebounce?.cancel();
-    _hapticDebounce = Timer(const Duration(milliseconds: 150), () {
-      if (!mounted || !_scroll.hasClients) return;
-      final row = (_scroll.offset / _rowExtent).floor();
-      if (row != _hapticRow) {
-        _hapticRow = row;
-        Haptics.tick();
-      }
-    });
   }
 
   void _syncLines() {

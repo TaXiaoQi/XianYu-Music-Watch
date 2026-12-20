@@ -184,6 +184,8 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
       position: 0,
       duration: item.durationMs / 1000.0,
       error: null,
+      resolving: true,
+      positionEpoch: state.positionEpoch + 1,
     );
     audioHandler?.syncMediaItem(item, item.durationMs / 1000.0);
     try {
@@ -197,7 +199,8 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
           await _tryStartDspPipeline(item.path, startAtSecs: startAtSecs)) {
         if (epoch != _playEpoch) return false;
         _skipDepth = 0;
-        state = state.copyWith(isPlaying: true, error: null);
+        state = state.copyWith(
+            isPlaying: true, error: null, resolving: false);
         _syncPlaybackState();
         _persistSession();
         return true;
@@ -213,19 +216,19 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
       await _player.setVolume(
         _ref.read(settingsProvider).valueOrNull?.volume ?? 1.0,
       );
-      if (state.speed != 1.0) {
-        try {
-          await _player.setSpeed(state.speed);
-        } catch (e) {
-          AppLog.warn('player', '设置播放速度失败: $e');
-        }
+      try {
+        // 始终按合成倍速下发（重置上一首残留速度，并保留音效变速设置）
+        await _player.setSpeed(combinedPlaybackRate());
+      } catch (e) {
+        AppLog.warn('player', '设置播放速度失败: $e');
       }
       if (epoch != _playEpoch) return false;
       _switchingSource = false;
       await _player.play();
       if (epoch != _playEpoch) return false;
       _skipDepth = 0;
-      state = state.copyWith(isPlaying: true, error: null);
+      state = state.copyWith(
+          isPlaying: true, error: null, resolving: false);
       _persistSession();
       return true;
     } catch (e) {
@@ -242,7 +245,8 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
           _skipDepth = 0;
         }
       }
-      state = state.copyWith(isPlaying: false, error: '播放失败：$e');
+      state = state.copyWith(
+          isPlaying: false, error: '播放失败：$e', resolving: false);
       _persistSession();
       return false;
     } finally {
@@ -504,12 +508,18 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
       } catch (e) {
         AppLog.warn('player', 'USB 独占跳转失败: $e');
       }
-      state = state.copyWith(position: secs);
+      state = state.copyWith(
+        position: secs,
+        positionEpoch: state.positionEpoch + 1,
+      );
       _syncPlaybackState();
       return;
     }
     await _player.seek(Duration(milliseconds: (secs * 1000).round()));
-    state = state.copyWith(position: secs);
+    state = state.copyWith(
+      position: secs,
+      positionEpoch: state.positionEpoch + 1,
+    );
     _syncPlaybackState();
   }
 
@@ -566,10 +576,12 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
   Future<void> setSpeed(double s) async {
     final v = s.clamp(0.5, 3.0);
     state = state.copyWith(speed: v);
-    try {
-      await _player.setSpeed(v);
-    } catch (e) {
-      AppLog.warn('player', '设置播放速度失败: $e');
+    if (!_dspActive) {
+      try {
+        await _player.setSpeed(combinedPlaybackRate());
+      } catch (e) {
+        AppLog.warn('player', '设置播放速度失败: $e');
+      }
     }
     if (_dspActive) {
       _syncDspEffects(_ref.read(soundEffectProvider).settings);
@@ -636,7 +648,8 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
         }
       }
     }
-    state = state.copyWith(isPlaying: false, error: '播放中断：$e');
+    state = state.copyWith(
+        isPlaying: false, error: '播放中断：$e', resolving: false);
   }
 
   Future<bool?> toggleFavorite() async {

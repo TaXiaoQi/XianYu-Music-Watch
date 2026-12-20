@@ -8,6 +8,7 @@ import '../../player/player_provider.dart';
 import '../common/stepped_list.dart';
 import '../home/cloud_playlists_page.dart';
 import 'local_music_hub.dart';
+import '../common/theme_colors.dart';
 
 class FavoritesPage extends ConsumerWidget {
   const FavoritesPage({super.key});
@@ -53,7 +54,7 @@ class FavoritesPage extends ConsumerWidget {
                     fontSize: 15 * s,
                     fontWeight: FontWeight.w700,
                     color: i < 3
-                        ? const Color(0xFFFF4D6E)
+                        ? kAccent
                         : Colors.white.withValues(alpha: 0.4),
                   ),
                 ),
@@ -63,7 +64,7 @@ class FavoritesPage extends ConsumerWidget {
               trailing: Icon(
                 Icons.favorite_rounded,
                 size: 18 * s,
-                color: const Color(0xFFFF4D6E),
+                color: kAccent,
               ),
               onTap: () => _play(context, ref, favs, i),
             );
@@ -79,13 +80,31 @@ class FavoritesPage extends ConsumerWidget {
     List<FavoriteEntry> favs,
     int index,
   ) async {
-    final items = favs
-        .map((e) => cloudSongOfFavorite(e).toQueueItem())
-        .toList(growable: false);
-    if (items.isEmpty) return;
-    await ref.read(playerProvider.notifier).playQueue(items, startIndex: index);
+    final items = favs.map((e) {
+      final item = cloudSongOfFavorite(e).toQueueItem();
+      // 本地歌曲的封面是文件路径，必须回填到 coverPath；
+      // 若错放进 coverUrl 会被播放页当网络图片加载而失败。
+      if (!e.path.startsWith('cloud://') && item.onlineSongJson == null) {
+        return item.copyWith(coverPath: e.coverPath, coverUrl: e.coverUrl);
+      }
+      return item;
+    }).toList(growable: false);
+    if (items.isEmpty || index < 0 || index >= items.length) return;
+    try {
+      await ref
+          .read(playerProvider.notifier)
+          .playQueue(items, startIndex: index);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('播放失败：{e}', {'e': e})),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
     if (!context.mounted) return;
-    ref.read(localHubPageProvider.notifier).state = 1;
-    Navigator.of(context).pop();
+    openHubPlayer(context);
   }
 }

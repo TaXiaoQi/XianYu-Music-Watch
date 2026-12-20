@@ -16,7 +16,9 @@ const String kWatchUpdatePromptKey = 'watch_app_update_last_prompt_date';
 
 ({List<int> fields, String? pre, int preNum}) _parseVersion(String raw) {
   var s = raw.trim();
+  if (s.isEmpty) return (fields: const <int>[], pre: null, preNum: 0);
   if (s[0] == 'v' || s[0] == 'V') s = s.substring(1);
+  if (s.isEmpty) return (fields: const <int>[], pre: null, preNum: 0);
   final dash = s.indexOf('-');
   final main = dash >= 0 ? s.substring(0, dash) : s;
   final preStr = dash >= 0 ? s.substring(dash + 1) : null;
@@ -31,9 +33,13 @@ const String kWatchUpdatePromptKey = 'watch_app_update_last_prompt_date';
 
 /// 语义化版本比较：a > b 返回 1，a < b 返回 -1，相等返回 0。
 int compareVersions(String a, String b) {
-  if (a.isEmpty || b.isEmpty) return a.isEmpty == b.isEmpty ? 0 : (a.isEmpty ? -1 : 1);
-  final pa = _parseVersion(a);
-  final pb = _parseVersion(b);
+  final sa = a.trim();
+  final sb = b.trim();
+  if (sa.isEmpty || sb.isEmpty) {
+    return sa.isEmpty == sb.isEmpty ? 0 : (sa.isEmpty ? -1 : 1);
+  }
+  final pa = _parseVersion(sa);
+  final pb = _parseVersion(sb);
   final len =
       pa.fields.length > pb.fields.length ? pa.fields.length : pb.fields.length;
   for (var i = 0; i < len; i++) {
@@ -85,7 +91,7 @@ Future<void> showUpdatePage(
   return showFullDialog<void>(
     context: context,
     builder: (ctx) {
-      final s = context.watchScale();
+      final s = ctx.watchScale();
       return FullDialogScaffold(
         title: tr('发现新版本'),
         content: Column(

@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:wearable_rotary/wearable_rotary.dart';
 
 import '../../core/watch_fit.dart';
 import '../../auth/auth_provider.dart';
@@ -12,7 +11,9 @@ import '../../i18n/i18n.dart';
 import '../../player/listen_stats.dart';
 import '../../sync/sync_provider.dart';
 import '../common/full_dialog.dart';
+import '../common/rotary_input.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 
 class AccountView extends ConsumerStatefulWidget {
   const AccountView({super.key});
@@ -27,37 +28,23 @@ class _AccountViewState extends ConsumerState<AccountView> {
   /// 扫码登录页是本页唯一的裸 ListView（登录态/密码登录走 SteppedListView，
   /// 表冠滚动由其内建处理），这里单独接表冠。
   final ScrollController _qrScroll = ScrollController();
-  StreamSubscription<RotaryEvent>? _rotarySub;
-  double _rotaryAcc = 0;
+  late final RotaryScroller _rotary;
 
   @override
   void initState() {
     super.initState();
-    _rotarySub = rotaryEvents.listen(_onRotary);
+    // 表冠旋转滚动扫码页：未登录/密码态下 _qrScroll 无挂载（hasClients=false），事件自然忽略。
+    _rotary = RotaryScroller(
+      controller: _qrScroll,
+      shouldHandle: () => mounted && ModalRoute.of(context)?.isCurrent == true,
+    )..attach();
   }
 
   @override
   void dispose() {
-    _rotarySub?.cancel();
+    _rotary.dispose();
     _qrScroll.dispose();
     super.dispose();
-  }
-
-  /// 表冠旋转滚动扫码页：增量换算与歌词页 _onRotary 同源（顺时针=向下滚）。
-  /// 未登录/密码态下 _qrScroll 无挂载（hasClients=false），事件自然忽略。
-  void _onRotary(RotaryEvent event) {
-    if (!mounted || !_qrScroll.hasClients) return;
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    final dir = event.direction == RotaryDirection.clockwise ? 1.0 : -1.0;
-    final m = (event.magnitude ?? 48).clamp(0.0, 64.0).toDouble();
-    if (dir * _rotaryAcc < 0) _rotaryAcc = 0;
-    _rotaryAcc += dir * m;
-    final delta = _rotaryAcc * 0.5;
-    _rotaryAcc = 0;
-    final target = (_qrScroll.offset + delta)
-        .clamp(0.0, _qrScroll.position.maxScrollExtent);
-    if ((target - _qrScroll.offset).abs() < 0.5) return;
-    _qrScroll.jumpTo(target);
   }
 
   @override
@@ -139,7 +126,7 @@ class _AccountViewState extends ConsumerState<AccountView> {
                               tr('使用密码登录'),
                               style: TextStyle(
                                 fontSize: 12 * s,
-                                color: Color(0xFFFF8FA3),
+                                color: kAccentSoft,
                               ),
                             ),
                           ),
@@ -157,7 +144,7 @@ class _AccountViewState extends ConsumerState<AccountView> {
       children: [
         CircleAvatar(
           radius: 24 * _identityS,
-          backgroundColor: const Color(0xFFFF4D6E),
+          backgroundColor: kAccent,
           backgroundImage: avatar,
           child: avatar == null
               ? Icon(
@@ -219,8 +206,8 @@ class _AccountViewState extends ConsumerState<AccountView> {
           }
         },
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFFFF4D6E),
-          side: const BorderSide(color: Color(0xFFFF4D6E)),
+          foregroundColor: kAccent,
+          side: const BorderSide(color: kAccent),
           padding: EdgeInsets.symmetric(horizontal: 22 * s, vertical: 6 * s),
         ),
         icon: Icon(Icons.logout_rounded, size: 16 * s),
@@ -293,7 +280,7 @@ class _ListenStatsCardState extends ConsumerState<_ListenStatsCard> {
               Icon(
                 Icons.graphic_eq_rounded,
                 size: 15 * s,
-                color: const Color(0xFFFF8FA3),
+                color: kAccentSoft,
               ),
               SizedBox(width: 6 * s),
               Text(
@@ -365,7 +352,7 @@ class _SyncCard extends ConsumerWidget {
               Icon(
                 Icons.cloud_sync_rounded,
                 size: 15 * s,
-                color: const Color(0xFFFF8FA3),
+                color: kAccentSoft,
               ),
               SizedBox(width: 6 * s),
               Text(
@@ -387,7 +374,7 @@ class _SyncCard extends ConsumerWidget {
                   fit: BoxFit.scaleDown,
                   child: Switch(
                     value: sync.autoSync,
-                    activeThumbColor: const Color(0xFFFF4D6E),
+                    activeThumbColor: kAccent,
                     onChanged: (v) =>
                         ref.read(syncProvider.notifier).setAutoSync(v),
                   ),
@@ -403,7 +390,7 @@ class _SyncCard extends ConsumerWidget {
                   height: 12 * s,
                   child: CircularProgressIndicator(
                     strokeWidth: 2 * s,
-                    color: const Color(0xFFFF8FA3),
+                    color: kAccentSoft,
                   ),
                 ),
                 SizedBox(width: 6 * s),
@@ -411,7 +398,7 @@ class _SyncCard extends ConsumerWidget {
                   tr('同步中…'),
                   style: TextStyle(
                     fontSize: 11 * s,
-                    color: const Color(0xFFFF8FA3),
+                    color: kAccentSoft,
                   ),
                 ),
               ] else
@@ -465,7 +452,7 @@ class _SyncCard extends ConsumerWidget {
                         : () => ref.read(syncProvider.notifier).syncDownload(),
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white.withValues(alpha: 0.10),
-                      foregroundColor: const Color(0xFFFF8FA3),
+                      foregroundColor: kAccentSoft,
                       padding: EdgeInsets.symmetric(horizontal: 6 * s),
                     ),
                     icon: Icon(Icons.cloud_download_rounded, size: 15 * s),
@@ -483,7 +470,7 @@ class _SyncCard extends ConsumerWidget {
                         : () => ref.read(syncProvider.notifier).syncUpload(),
                     style: FilledButton.styleFrom(
                       backgroundColor: Colors.white.withValues(alpha: 0.10),
-                      foregroundColor: const Color(0xFFFF8FA3),
+                      foregroundColor: kAccentSoft,
                       padding: EdgeInsets.symmetric(horizontal: 6 * s),
                     ),
                     icon: Icon(Icons.cloud_upload_rounded, size: 15 * s),
@@ -636,6 +623,12 @@ class _PasswordLoginFormState extends ConsumerState<_PasswordLoginForm> {
       ref.read(authProvider.notifier).setFormError(e.message);
       if (e.message.contains('人机验证')) await _loadCaptcha();
       return;
+    } catch (e) {
+      if (!mounted) return;
+      ref
+          .read(authProvider.notifier)
+          .setFormError(tr('登录失败：{e}', {'e': e}));
+      return;
     }
     if (!mounted) return;
     await ref
@@ -711,7 +704,7 @@ class _PasswordLoginFormState extends ConsumerState<_PasswordLoginForm> {
       width: double.infinity,
       height: double.infinity,
       child: SteppedPill(
-        color: const Color(0xFFFF4D6E),
+        color: kAccent,
         onTap: canSubmit ? _submit : null,
         child: Center(
           child: auth.loading
@@ -773,7 +766,7 @@ class _PasswordLoginFormState extends ConsumerState<_PasswordLoginForm> {
             height: 16 * s,
             child: CircularProgressIndicator(
               strokeWidth: 2 * s,
-              color: const Color(0xFFFF4D6E),
+              color: kAccent,
             ),
           ),
         ),
@@ -807,7 +800,7 @@ class _PasswordLoginFormState extends ConsumerState<_PasswordLoginForm> {
             style: TextStyle(
               fontSize: 13 * s,
               fontWeight: FontWeight.w600,
-              color: const Color(0xFFFF8FA3),
+              color: kAccentSoft,
             ),
           ),
           onTap: _loadCaptcha,
@@ -856,7 +849,7 @@ class _PasswordLoginFormState extends ConsumerState<_PasswordLoginForm> {
             onPressed: widget.onSwitchMode,
             child: Text(
               tr('使用扫码登录'),
-              style: TextStyle(fontSize: 12 * s, color: const Color(0xFFFF8FA3)),
+              style: TextStyle(fontSize: 12 * s, color: kAccentSoft),
             ),
           ),
         ),
@@ -997,7 +990,7 @@ class _QrLoginPanelState extends ConsumerState<_QrLoginPanel> {
           child: Center(
             child: switch (_status) {
               'loading' => CircularProgressIndicator(
-                color: const Color(0xFFFF4D6E),
+                color: kAccent,
                 strokeWidth: 2.5 * s,
               ),
               'expired' || 'error' => Column(
@@ -1012,7 +1005,7 @@ class _QrLoginPanelState extends ConsumerState<_QrLoginPanel> {
                   FilledButton.tonal(
                     onPressed: _start,
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF4D6E),
+                      backgroundColor: kAccent,
                       foregroundColor: Colors.white,
                       minimumSize: Size(0, 28 * s),
                       padding: EdgeInsets.symmetric(

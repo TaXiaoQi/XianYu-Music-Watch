@@ -11,6 +11,7 @@ import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../controller/watch_controller_page.dart';
 import '../pair/pair_view.dart';
+import '../common/theme_colors.dart';
 
 class LinkEntryTile extends ConsumerWidget {
   const LinkEntryTile({
@@ -30,6 +31,7 @@ class LinkEntryTile extends ConsumerWidget {
     final settings =
         ref.watch(settingsProvider).valueOrNull ?? const AppSettings();
     final link = ref.watch(linkControllerProvider);
+    final isStandalone = ref.watch(appModeProvider) == appModeStandalone;
 
     String subtitle;
     if (!settings.watchLinkageEnabled) {
@@ -41,12 +43,17 @@ class LinkEntryTile extends ConsumerWidget {
         case LinkPhase.connecting:
           subtitle = tr('正在连接…');
         case LinkPhase.disconnected:
-          subtitle = link.pairedAddress == null
-              ? tr('点此配对手机')
-              : tr('未连接，点此连接设备');
+          if (isStandalone) {
+            subtitle = tr('独立模式 · 点击手动连接');
+          } else {
+            subtitle = link.pairedAddress == null
+                ? tr('点此配对手机')
+                : tr('未连接，点此连接设备');
+          }
       }
     }
 
+    final connected = link.phase == LinkPhase.connected;
     return SteppedTile(
       titleColor: titleColor,
       subtitleColor: subtitleColor,
@@ -54,9 +61,7 @@ class LinkEntryTile extends ConsumerWidget {
       leading: SteppedLeadCircle(
         color: const Color(0xFF4A90D9),
         child: Icon(
-          link.phase == LinkPhase.connected
-              ? Icons.watch_rounded
-              : Icons.watch_off_rounded,
+          connected ? Icons.watch_rounded : Icons.watch_off_rounded,
           size: 22 * s,
           color: Colors.white,
         ),
@@ -91,14 +96,17 @@ class LinkagePage extends ConsumerWidget {
       _switchRow(
         s: s,
         title: tr('联动'),
-        subtitle: settings.watchLinkageEnabled
-            ? tr('连接手机后可远程控制播放')
-            : tr('已关闭，不自动连接手机'),
+        subtitle: !settings.watchLinkageEnabled
+            ? tr('已关闭，不自动连接手机')
+            : (isStandalone
+                ? tr('独立模式默认不自动连接，点击下方设备手动连接')
+                : tr('连接手机后可远程控制播放')),
         value: settings.watchLinkageEnabled,
         onChanged: (v) =>
             ref.read(settingsProvider.notifier).setWatchLinkageEnabled(v),
       ),
       if (isStandalone) _toLinkModeRow(context, ref, s),
+      // 独立模式默认不自动启动联动通道，但允许在此手动连接设备
       ..._linkRows(context, ref, link, s),
     ];
     return Scaffold(
@@ -111,7 +119,7 @@ class LinkagePage extends ConsumerWidget {
               itemCount: rows.length,
               itemBuilder: (context, i) => rows[i],
             ),
-            Positioned(top: 2 * s, left: 2 * s, child: _backChip(s)),
+            Positioned(top: 2 * s, left: 2 * s, child: const BackChip()),
           ],
         ),
       ),
@@ -150,7 +158,9 @@ List<Widget> _linkRows(
               size: 22 * s,
               color: Colors.white.withValues(alpha: 0.38),
             ),
-            onTap: ref.read(linkControllerProvider.notifier).retry,
+            onTap: () {
+              ref.read(linkControllerProvider.notifier).retry();
+            },
           ),
         );
         rows.add(
@@ -179,7 +189,7 @@ List<Widget> _linkRows(
         rows.add(
           SteppedTile(
             leading: SteppedLeadCircle(
-              color: const Color(0xFFFF4D6E),
+              color: kAccent,
               child: Icon(
                 Icons.watch_rounded,
                 size: 22 * s,
@@ -210,7 +220,7 @@ Widget _toLinkModeRow(BuildContext context, WidgetRef ref, double s) {
       child: Icon(Icons.watch_rounded, size: 22 * s, color: Colors.white),
     ),
     title: tr('切换到联动模式'),
-    subtitle: tr('轻量联动 · 保存后重启生效'),
+    subtitle: tr('轻量联动 · 立即生效'),
     trailing: Icon(
       Icons.chevron_right_rounded,
       size: 22 * s,
@@ -284,7 +294,14 @@ Widget _connectingRow(
           PressableScale(
             pressScale: 0.88,
             child: TextButton(
-              onPressed: controller.disconnectManually,
+              onPressed: () {
+                // 独立模式下手动取消连接：停用联动通道，避免回前台又自动重连
+                if (ref.read(appModeProvider) == appModeStandalone) {
+                  controller.deactivate();
+                } else {
+                  controller.disconnectManually();
+                }
+              },
               style: TextButton.styleFrom(
                 padding: EdgeInsets.symmetric(horizontal: 8 * s),
                 minimumSize: Size(0, 32 * s),
@@ -307,7 +324,7 @@ class LinkDevicePage extends ConsumerWidget {
     final s = context.watchScale();
     final link = ref.watch(linkControllerProvider);
     final controller = ref.read(linkControllerProvider.notifier);
-    final accent = const Color(0xFFFF4D6E);
+    final accent = kAccent;
     final rows = <Widget>[
       SteppedTile(
         leading: SteppedLeadCircle(
@@ -353,9 +370,14 @@ class LinkDevicePage extends ConsumerWidget {
           size: 22 * s,
           color: Colors.white.withValues(alpha: 0.38),
         ),
-        onTap: () {
-          controller.disconnectManually();
-          Navigator.of(context).maybePop();
+        onTap: () async {
+          // 独立模式下手动断开：同时停用联动通道，之后不再自动重连（除非再次手动连接）
+          if (ref.read(appModeProvider) == appModeStandalone) {
+            await controller.deactivate();
+          } else {
+            await controller.disconnectManually();
+          }
+          if (context.mounted) Navigator.of(context).maybePop();
         },
       ),
       SteppedTile(
@@ -389,7 +411,7 @@ class LinkDevicePage extends ConsumerWidget {
               itemCount: rows.length,
               itemBuilder: (context, i) => rows[i],
             ),
-            Positioned(top: 2 * s, left: 2 * s, child: _backChip(s)),
+            Positioned(top: 2 * s, left: 2 * s, child: const BackChip()),
           ],
         ),
       ),
@@ -412,7 +434,7 @@ Widget _switchRow({
           Padding(
             padding: EdgeInsets.only(left: 4 * s),
             child: SteppedLeadCircle(
-              color: const Color(0xFFFF4D6E),
+              color: kAccent,
               child: Icon(
                 Icons.sync_alt_rounded,
                 size: 20 * s,
@@ -452,7 +474,7 @@ Widget _switchRow({
             width: 48 * s,
             child: Switch(
               value: value,
-              activeThumbColor: const Color(0xFFFF4D6E),
+              activeThumbColor: kAccent,
               onChanged: onChanged,
             ),
           ),
@@ -462,26 +484,3 @@ Widget _switchRow({
   );
 }
 
-Widget _backChip(double s) {
-  return PressableScale(
-    pressScale: 0.88,
-    child: Material(
-      color: Colors.white.withValues(alpha: 0.08),
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: Builder(
-        builder: (context) => InkWell(
-          onTap: () => Navigator.of(context).maybePop(),
-          child: Padding(
-            padding: EdgeInsets.all(9 * s),
-            child: Icon(
-              Icons.arrow_back_rounded,
-              size: 18 * s,
-              color: Colors.white.withValues(alpha: 0.85),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}

@@ -59,10 +59,15 @@ class SecureStore {
     try {
       await _storage.delete(key: key);
     } catch (_) {}
-    if (legacyPrefsKey != null) {
+    // 安全存储缺失时 write 会回退写 SharedPreferences 同名键，删除必须同步
+    // 清掉回退副本，否则敏感数据残留（logout 清理网盘凭据依赖此行为）
+    try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(legacyPrefsKey);
-    }
+      await prefs.remove(key);
+      if (legacyPrefsKey != null && legacyPrefsKey != key) {
+        await prefs.remove(legacyPrefsKey);
+      }
+    } catch (_) {}
   }
 }
 

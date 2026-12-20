@@ -38,8 +38,11 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
   late final PageController _pageCtrl;
   late int _page;
 
-  final Map<String, List<LyricLine>> _parsedLyrics = {};
-  bool _parsing = false;
+  /// 解析缓存：key 为歌曲 id，值同时记录来源 payload，歌词负载更新
+  ///（如译文补发）时不会命中旧缓存。
+  final Map<String, ({String payload, List<LyricLine> lines})> _parsedLyrics =
+      {};
+  String? _parsingKey;
 
   @override
   void initState() {
@@ -54,26 +57,41 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
     super.dispose();
   }
 
-  List<LyricLine> _lyricsOf(LinkState link) {
+  String? _lyricKey(LinkState link) {
     final id = link.lyricSongId;
     final payload = link.lyricPayload;
     if (id == null || payload == null || id != (link.now?.id ?? '')) {
-      return const [];
+      return null;
     }
+    return '$id|${payload.length}|${payload.hashCode}';
+  }
+
+  List<LyricLine> _lyricsOf(LinkState link) {
+    final key = _lyricKey(link);
+    if (key == null) return const [];
+    final id = link.lyricSongId!;
+    final payload = link.lyricPayload!;
     final cached = _parsedLyrics[id];
-    if (cached != null) return cached;
-    if (!_parsing) {
-      _parsing = true;
+    if (cached != null && cached.payload == payload) return cached.lines;
+    if (_parsingKey != key) {
+      _parsingKey = key;
       Future(() => parsePayload(payload)).then((lines) {
-        _parsing = false;
+        if (_parsingKey == key) _parsingKey = null;
         if (!mounted) return;
-        _parsedLyrics[id] = lines;
+        _parsedLyrics[id] = (payload: payload, lines: lines);
         if (_parsedLyrics.length > 8) {
           _parsedLyrics.remove(_parsedLyrics.keys.first);
         }
         setState(() {});
       }).catchError((_) {
-        _parsing = false;
+        if (_parsingKey == key) _parsingKey = null;
+        if (!mounted) return;
+        // 解析失败缓存空结果：联动机每次状态刷新（进度 tick）不再重复解析
+        _parsedLyrics[id] = (payload: payload, lines: const []);
+        if (_parsedLyrics.length > 8) {
+          _parsedLyrics.remove(_parsedLyrics.keys.first);
+        }
+        setState(() {});
       });
     }
     return const [];
@@ -83,6 +101,8 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
   Widget build(BuildContext context) {
     final link = ref.watch(linkControllerProvider);
     final lyrics = _lyricsOf(link);
+    final parsingLyrics =
+        lyrics.isEmpty && _parsingKey != null && _parsingKey == _lyricKey(link);
     final now = link.now;
 
     final body = Scaffold(
@@ -113,6 +133,7 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
               ),
               LyricsView(
                 lines: lyrics,
+                emptyText: parsingLyrics ? '歌词加载中…' : '暂无歌词',
                 position: link.position,
                 isPlaying: link.isPlaying,
                 onSeek: (secs) =>

@@ -11,6 +11,7 @@ import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../local/local_music_hub.dart';
+import '../common/theme_colors.dart';
 
 class OnlineSearchPage extends ConsumerStatefulWidget {
   const OnlineSearchPage({super.key});
@@ -23,6 +24,7 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
   final _controller = TextEditingController();
   bool _searching = false;
   bool _installing = false;
+  bool _starting = false;
   // 安装中页面返回 = 取消导入（终止后台安装并静默收尾）
   bool _installCancelled = false;
   String? _error;
@@ -108,19 +110,36 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
   }
 
   Future<void> _play(int groupIndex, int itemIndex) async {
-    final engine = await ref.read(pluginEngineProvider.future);
-    final service = PluginSearchService(engine, _sources);
-    final items = <QueueItem>[];
-    var start = 0;
-    for (var gi = 0; gi < _results.length; gi++) {
-      final (src, group) = _results[gi];
-      if (gi == groupIndex) start = items.length + itemIndex;
-      items.addAll(group.map((r) => service.toQueueItem(src, r)));
+    if (_starting) return;
+    if (groupIndex < 0 || groupIndex >= _results.length) return;
+    _starting = true;
+    try {
+      final engine = await ref.read(pluginEngineProvider.future);
+      final service = PluginSearchService(engine, _sources);
+      final items = <QueueItem>[];
+      var start = 0;
+      for (var gi = 0; gi < _results.length; gi++) {
+        final (src, group) = _results[gi];
+        if (gi == groupIndex) start = items.length + itemIndex;
+        items.addAll(group.map((r) => service.toQueueItem(src, r)));
+      }
+      if (start < 0 || start >= items.length) return;
+      await ref
+          .read(playerProvider.notifier)
+          .playQueue(items, startIndex: start);
+      if (!mounted) return;
+      openHubPlayer(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr('播放失败：{e}', {'e': e})),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      _starting = false;
     }
-    await ref.read(playerProvider.notifier).playQueue(items, startIndex: start);
-    if (!mounted) return;
-    ref.read(localHubPageProvider.notifier).state = 1;
-    Navigator.of(context).pop();
   }
 
   @override
@@ -220,7 +239,7 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
               src.name,
               style: TextStyle(
                 fontSize: 12 * s,
-                color: const Color(0xFFFF8FA3),
+                color: kAccentSoft,
                 fontWeight: FontWeight.w600,
               ),
             ),

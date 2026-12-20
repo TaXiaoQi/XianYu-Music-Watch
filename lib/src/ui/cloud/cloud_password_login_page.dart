@@ -11,6 +11,7 @@ import '../../core/application_logger.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 
 /// 账密登录页（httpPassword / smsPassword 范式，与移动端
 /// cloud_password_login_page 同构）。
@@ -97,7 +98,7 @@ class _CloudPasswordLoginPageState
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error = e is CloudException ? e.message : tr('登录失败，请重试');
+        _error = e is CloudException ? tr(e.message) : tr('登录失败，请重试');
       });
     }
   }
@@ -105,136 +106,14 @@ class _CloudPasswordLoginPageState
   /// 验证码输入弹窗，确认后提交校验完成绑定。[hint] 为说明文案
   ///（不传用「新设备登录」默认）。
   Future<void> _promptSmsCode(String username, String? hint) async {
-    final s = context.watchScale();
-    final codeCtrl = TextEditingController();
-    var resendIn = 0;
-    var resendBusy = false;
-    Timer? cooldown;
-    String? code;
-    try {
-      code = await showDialog<String>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDState) => AlertDialog(
-            backgroundColor: const Color(0xFF232326),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16 * s),
-            ),
-            title: Text(
-              tr('输入短信验证码'),
-              style: TextStyle(fontSize: 14 * s, fontWeight: FontWeight.w700),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  hint != null && hint.isNotEmpty
-                      ? hint
-                      : tr('检测到新设备登录，验证码已发送至 {username}',
-                          {'username': username}),
-                  style: TextStyle(
-                    fontSize: 11.5 * s,
-                    height: 1.4,
-                    color: Colors.white.withValues(alpha: 0.6),
-                  ),
-                ),
-                SizedBox(height: 10 * s),
-                TextField(
-                  controller: codeCtrl,
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  style: TextStyle(fontSize: 14 * s, letterSpacing: 2 * s),
-                  decoration: InputDecoration(
-                    hintText: tr('短信验证码'),
-                    counterText: '',
-                    isDense: true,
-                    focusedBorder: const UnderlineInputBorder(
-                      borderSide: BorderSide(color: Color(0xFFFF4D6E)),
-                    ),
-                  ),
-                  onSubmitted: (v) => Navigator.of(ctx).pop(v),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: resendBusy || resendIn > 0
-                    ? null
-                    : () async {
-                        if (resendBusy || resendIn > 0) return;
-                        setDState(() => resendBusy = true);
-                        try {
-                          await _provider.resendDeviceSms(username);
-                          setDState(() {
-                            resendIn = 60;
-                            resendBusy = false;
-                          });
-                          cooldown?.cancel();
-                          cooldown = Timer.periodic(
-                            const Duration(seconds: 1),
-                            (_) {
-                              if (resendIn <= 1) {
-                                cooldown?.cancel();
-                                setDState(() => resendIn = 0);
-                              } else {
-                                setDState(() => resendIn -= 1);
-                              }
-                            },
-                          );
-                        } catch (e) {
-                          setDState(() => resendBusy = false);
-                          if (mounted) {
-                            _toast(e is CloudException
-                                ? e.message
-                                : tr('发送失败，请稍后再试'));
-                          }
-                        }
-                      },
-                child: Text(
-                  resendBusy
-                      ? tr('发送中…')
-                      : resendIn > 0
-                          ? '${tr('发送验证码')}(${resendIn}s)'
-                          : tr('发送验证码'),
-                  style: TextStyle(
-                    fontSize: 12 * s,
-                    color: resendBusy || resendIn > 0
-                        ? Colors.white.withValues(alpha: 0.4)
-                        : const Color(0xFFFF4D6E),
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(
-                  tr('取消'),
-                  style: TextStyle(
-                    fontSize: 12 * s,
-                    color: Colors.white.withValues(alpha: 0.5),
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(codeCtrl.text.trim()),
-                child: Text(
-                  tr('确定'),
-                  style: TextStyle(
-                    fontSize: 12 * s,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFFFF4D6E),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      cooldown?.cancel();
-      codeCtrl.dispose();
-    }
+    final code = await showDialog<String>(
+      context: context,
+      builder: (_) => _SmsCodeDialog(
+        provider: _provider,
+        username: username,
+        hint: hint,
+      ),
+    );
     if (code == null || code.isEmpty || !mounted) return;
     setState(() {
       _submitting = true;
@@ -251,7 +130,7 @@ class _CloudPasswordLoginPageState
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error = e is CloudException ? e.message : tr('登录失败，请重试');
+        _error = e is CloudException ? tr(e.message) : tr('登录失败，请重试');
       });
     }
   }
@@ -263,7 +142,7 @@ class _CloudPasswordLoginPageState
       SizedBox(
         width: double.infinity,
         child: Text(
-          tr('登录{name}后即可播放网盘内的音乐', {'name': _provider.displayName}),
+          tr('登录{name}后即可播放网盘内的音乐', {'name': tr(_provider.displayName)}),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 11 * s,
@@ -309,7 +188,7 @@ class _CloudPasswordLoginPageState
         width: double.infinity,
         height: double.infinity,
         child: SteppedPill(
-          color: const Color(0xFFFF4D6E),
+          color: kAccent,
           onTap: _submitting ? null : _submit,
           child: Center(
             child: _submitting
@@ -334,7 +213,7 @@ class _CloudPasswordLoginPageState
     );
 
     return SteppedListView(
-      header: PageTitleHeader(_provider.displayName, showBack: true),
+      header: PageTitleHeader(tr(_provider.displayName), showBack: true),
       itemCount: rows.length,
       itemBuilder: (context, i) => rows[i],
     );
@@ -397,6 +276,175 @@ class _CloudPasswordLoginPageState
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 短信验证码输入弹窗（独立 State）：控制器与重发冷却定时器随弹窗生命周期
+/// 创建/销毁，弹窗取消后不会再有 setState-after-dispose 或控制器提前释放。
+class _SmsCodeDialog extends StatefulWidget {
+  const _SmsCodeDialog({
+    required this.provider,
+    required this.username,
+    this.hint,
+  });
+
+  final CloudProvider provider;
+  final String username;
+  final String? hint;
+
+  @override
+  State<_SmsCodeDialog> createState() => _SmsCodeDialogState();
+}
+
+class _SmsCodeDialogState extends State<_SmsCodeDialog> {
+  final TextEditingController _codeCtrl = TextEditingController();
+  Timer? _cooldown;
+  int _resendIn = 0;
+  bool _resendBusy = false;
+  String? _resendError;
+
+  @override
+  void dispose() {
+    _cooldown?.cancel();
+    _codeCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _resend() async {
+    if (_resendBusy || _resendIn > 0) return;
+    setState(() {
+      _resendBusy = true;
+      _resendError = null;
+    });
+    try {
+      await widget.provider.resendDeviceSms(widget.username);
+      if (!mounted) return;
+      setState(() {
+        _resendIn = 60;
+        _resendBusy = false;
+      });
+      _cooldown?.cancel();
+      _cooldown = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (!mounted) {
+          t.cancel();
+          return;
+        }
+        if (_resendIn <= 1) {
+          t.cancel();
+          setState(() => _resendIn = 0);
+        } else {
+          setState(() => _resendIn -= 1);
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _resendBusy = false;
+        _resendError =
+            e is CloudException ? tr(e.message) : tr('发送失败，请稍后再试');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watchScale();
+    final hint = widget.hint;
+    return AlertDialog(
+      backgroundColor: const Color(0xFF232326),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16 * s),
+      ),
+      title: Text(
+        tr('输入短信验证码'),
+        style: TextStyle(fontSize: 14 * s, fontWeight: FontWeight.w700),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              hint != null && hint.isNotEmpty
+                  ? hint
+                  : tr('检测到新设备登录，验证码已发送至 {username}',
+                      {'username': widget.username}),
+              style: TextStyle(
+                fontSize: 11.5 * s,
+                height: 1.4,
+                color: Colors.white.withValues(alpha: 0.6),
+              ),
+            ),
+            SizedBox(height: 10 * s),
+            TextField(
+              controller: _codeCtrl,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              style: TextStyle(fontSize: 14 * s, letterSpacing: 2 * s),
+              decoration: InputDecoration(
+                hintText: tr('短信验证码'),
+                counterText: '',
+                isDense: true,
+                focusedBorder: const UnderlineInputBorder(
+                  borderSide: BorderSide(color: kAccent),
+                ),
+              ),
+              onSubmitted: (v) => Navigator.of(context).pop(v),
+            ),
+            if (_resendError != null) ...[
+              SizedBox(height: 6 * s),
+              Text(
+                _resendError!,
+                style: TextStyle(
+                  fontSize: 11 * s,
+                  color: const Color(0xFFFF6B81),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _resendBusy || _resendIn > 0 ? null : _resend,
+          child: Text(
+            _resendBusy
+                ? tr('发送中…')
+                : _resendIn > 0
+                    ? '${tr('发送验证码')}($_resendIn s)'
+                    : tr('发送验证码'),
+            style: TextStyle(
+              fontSize: 12 * s,
+              color: _resendBusy || _resendIn > 0
+                  ? Colors.white.withValues(alpha: 0.4)
+                  : kAccent,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            tr('取消'),
+            style: TextStyle(
+              fontSize: 12 * s,
+              color: Colors.white.withValues(alpha: 0.5),
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_codeCtrl.text.trim()),
+          child: Text(
+            tr('确定'),
+            style: TextStyle(
+              fontSize: 12 * s,
+              fontWeight: FontWeight.w700,
+              color: kAccent,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

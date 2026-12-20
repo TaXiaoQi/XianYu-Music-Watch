@@ -3,10 +3,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:wearable_rotary/wearable_rotary.dart';
 import '../../core/haptics.dart';
 import '../../core/watch_fit.dart';
 import 'press_scale.dart';
+import 'rotary_input.dart';
 
 /// 功能条统一胶囊底色：近黑的深灰，贴近 WearOS 系统设置暗色菜单（对齐系统风格）
 const Color kSteppedTileBg = Color(0xFF1E1E22);
@@ -108,6 +108,7 @@ class _SteppedListViewState extends State<SteppedListView> {
 
   double _viewportH = 0;
   double _startPad = 0;
+  double _scale = 1.0;
 
   /// 统一槽位几何（WearOS ScalingLazyColumn 模式）：槽高不随缩放变化，
   /// 缩放/透明度只作用在槽内视觉上。滚动范围、构建范围、绘制位置
@@ -116,9 +117,7 @@ class _SteppedListViewState extends State<SteppedListView> {
   List<double> _slotHeights = const [];
 
   final ScrollController _scroll = ScrollController();
-  StreamSubscription<RotaryEvent>? _rotarySub;
-
-  double _rotaryAcc = 0;
+  late final RotaryScroller _rotary;
 
   Timer? _settleTimer;
 
@@ -146,40 +145,33 @@ class _SteppedListViewState extends State<SteppedListView> {
   @override
   void initState() {
     super.initState();
-    _rotarySub = rotaryEvents.listen(_onRotary);
+    _rotary = RotaryScroller(
+      controller: _scroll,
+      stepPixelsBuilder: () => 40 * _scale,
+      shouldHandle: () {
+        if (!mounted || !_scroll.hasClients) return false;
+        if (ModalRoute.of(context)?.isCurrent != true) return false;
+        final guard = widget.rotaryGuard;
+        return guard == null || guard();
+      },
+      onSteps: (_) {
+        _lastRotaryAt = DateTime.now();
+        _settleTimer?.cancel();
+        _settleTimer = Timer(
+          const Duration(milliseconds: 60),
+          () => _settleToGrid(feedback: true),
+        );
+      },
+    )..attach();
   }
 
   @override
   void dispose() {
     _settleTimer?.cancel();
     _thumbHideTimer?.cancel();
-    _rotarySub?.cancel();
+    _rotary.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  void _onRotary(RotaryEvent event) {
-    if (!mounted || !_scroll.hasClients) return;
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    final guard = widget.rotaryGuard;
-    if (guard != null && !guard()) return;
-    final pitch = _nomPitch;
-    final max = _scroll.position.maxScrollExtent;
-    final dir = event.direction == RotaryDirection.clockwise ? 1.0 : -1.0;
-    final m = (event.magnitude ?? 48).clamp(0.0, 64.0).toDouble();
-    if (dir * _rotaryAcc < 0) _rotaryAcc = 0;
-    _rotaryAcc = (dir * m + _rotaryAcc).clamp(-1.5 * pitch, 1.5 * pitch);
-    final delta = _rotaryAcc * 0.5;
-    _rotaryAcc = 0;
-    final target = (_scroll.offset + delta).clamp(0.0, max);
-    if ((target - _scroll.offset).abs() < 0.5) return;
-    _scroll.jumpTo(target);
-    _lastRotaryAt = DateTime.now();
-    _settleTimer?.cancel();
-    _settleTimer = Timer(
-      const Duration(milliseconds: 60),
-      () => _settleToGrid(feedback: true),
-    );
   }
 
   // ── 槽位几何 ─────────────────────────────────────────────
@@ -207,6 +199,7 @@ class _SteppedListViewState extends State<SteppedListView> {
   /// 居中；仅用于绘制位移/缩放/亮度，滚动/构建/吸附仍在定距槽坐标系，
   /// 列表两端不存在参考布局漂移，行不会因裁剪消失。
   ({
+    int lo,
     List<double> centers,
     List<double> scales,
     List<double> heights,
@@ -216,40 +209,62 @@ class _SteppedListViewState extends State<SteppedListView> {
   double _paintCacheScale = -1;
   double _paintCacheVh = -1;
   double _paintCachePad = -1;
+  bool _paintCacheRound = false;
+  double _paintCacheSpacing = -1;
+  double? Function(int)? _paintCacheRowExtent;
 
   /// 视口中心对应的分数档位：按定距槽位表插值。行高可变时与线性档距
   /// 不一致，必须以槽位表为准——吸附偏移由槽位表导出，此处同源插值
   /// 才能保证吸附点 a 恰为整数、焦点行像素级居中、列表尾部不漂移。
+  /// 槽位中心单调递增，二分查找 O(log n)。
   double _anchorRank(double offset) {
     final n = widget.itemCount;
     if (n == 0 || _slotTops.length != n) return 0;
     final c = offset + _viewportH / 2;
-    var i = 0;
-    while (i < n - 1 && _slotTops[i + 1] + _slotHeights[i + 1] / 2 <= c) {
-      i++;
+    var lo = 0;
+    var hi = n - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      final cm = _slotTops[mid] + _slotHeights[mid] / 2;
+      if (cm <= c) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
     }
-    if (i >= n - 1) return (n - 1).toDouble();
-    final c0 = _slotTops[i] + _slotHeights[i] / 2;
-    final c1 = _slotTops[i + 1] + _slotHeights[i + 1] / 2;
-    final f = ((c - c0) / (c1 - c0)).clamp(0.0, 1.0);
-    return i + f;
+    if (lo >= n - 1) return (n - 1).toDouble();
+    final c0 = _slotTops[lo] + _slotHeights[lo] / 2;
+    final c1 = _slotTops[lo + 1] + _slotHeights[lo + 1] / 2;
+    final denom = c1 - c0;
+    final f = denom <= 0 ? 0.0 : ((c - c0) / denom).clamp(0.0, 1.0);
+    return lo + f;
   }
 
-  ({List<double> centers, List<double> scales, List<double> heights})
+  /// 只计算焦点行上下各 8 行窗口的压排布局（下标相对 lo 存于窗口数组中）。
+  /// 长列表滚动时每帧只做 O(1) 窗口计算，不再按列表总长分配/遍历。
+  ({int lo, List<double> centers, List<double> scales, List<double> heights})
   _paintLayout(double offset) {
+    final n = widget.itemCount;
+    final s = _s;
+    final round = _round;
+    final spacing = _rowSpacing;
+    final rowExtent = widget.rowExtent;
     if (_paintCacheOffset == offset &&
-        _paintCacheCount == widget.itemCount &&
-        _paintCacheScale == _s &&
+        _paintCacheCount == n &&
+        _paintCacheScale == s &&
         _paintCacheVh == _viewportH &&
         _paintCachePad == _startPad &&
+        _paintCacheRound == round &&
+        _paintCacheSpacing == spacing &&
+        identical(_paintCacheRowExtent, rowExtent) &&
         _paintCache != null) {
       return _paintCache!;
     }
-    final n = widget.itemCount;
-    final centers = List<double>.filled(n, 0);
-    final scales = List<double>.filled(n, 1.0);
-    final heights = List<double>.filled(n, 0.0);
-    if (n > 0 && _round && _viewportH > 0) {
+    var lo = 0;
+    var centers = const <double>[];
+    var scales = const <double>[];
+    var heights = const <double>[];
+    if (n > 0 && round && _viewportH > 0) {
       final vh = _viewportH;
       final pitch0 = _nomPitch;
       // 分数锚点 a ∈ [0, n-1]：从槽位表插值，吸附后 a 为整数，
@@ -257,7 +272,7 @@ class _SteppedListViewState extends State<SteppedListView> {
       final a = _anchorRank(offset);
       final i0 = a.floor().clamp(0, n - 1);
       final f = a - i0;
-      final lo = math.max(0, i0 - 8);
+      lo = math.max(0, i0 - 8);
       final hi = math.min(n - 1, i0 + 9);
       final m = hi - lo + 1;
       final pos = List<double>.generate(
@@ -269,7 +284,7 @@ class _SteppedListViewState extends State<SteppedListView> {
       for (var it = 0; it < 5; it++) {
         for (var k = 0; k < m; k++) {
           sc[k] = _scaleFromDist((pos[k] - vh / 2).abs() / pitch0);
-          h[k] = _capsuleOf(lo + k) * _s * sc[k] * _rowSpacing;
+          h[k] = _capsuleOf(lo + k) * s * sc[k] * spacing;
         }
         final h0 = h[i0 - lo];
         final h1 = h[math.min(i0 + 1, n - 1) - lo];
@@ -287,23 +302,33 @@ class _SteppedListViewState extends State<SteppedListView> {
           pos[j - lo] = up;
         }
       }
+      final c = List<double>.filled(m, 0.0);
+      final sc2 = List<double>.filled(m, 1.0);
+      final hh = List<double>.filled(m, 0.0);
       for (var k = 0; k < m; k++) {
         final row = lo + k;
-        scales[row] = _scaleFromDist((pos[k] - vh / 2).abs() / pitch0);
-        heights[row] = _capsuleOf(row) * _s * scales[row] * _rowSpacing;
-        centers[row] = pos[k];
+        final scale = _scaleFromDist((pos[k] - vh / 2).abs() / pitch0);
+        sc2[k] = scale;
+        hh[k] = _capsuleOf(row) * s * scale * spacing;
+        c[k] = pos[k];
       }
+      centers = c;
+      scales = sc2;
+      heights = hh;
     }
-    _paintCache = (centers: centers, scales: scales, heights: heights);
+    _paintCache = (lo: lo, centers: centers, scales: scales, heights: heights);
     _paintCacheOffset = offset;
     _paintCacheCount = n;
-    _paintCacheScale = _s;
+    _paintCacheScale = s;
     _paintCacheVh = _viewportH;
     _paintCachePad = _startPad;
+    _paintCacheRound = round;
+    _paintCacheSpacing = spacing;
+    _paintCacheRowExtent = rowExtent;
     return _paintCache!;
   }
 
-  /// 每次构建重算槽位表（O(n)，n 为可见条目量级，可忽略）
+  /// 每次构建重算槽位表（O(n)，只在 build 时执行一次；滚动帧不再遍历全表）
   void _computeSlots() {
     final n = widget.itemCount;
     final tops = List<double>.filled(n, 0);
@@ -333,18 +358,10 @@ class _SteppedListViewState extends State<SteppedListView> {
   }
 
   int _focusRow(double offset) {
-    final anchor = offset + _viewportH / 2;
-    var best = 0;
-    var bestD = double.infinity;
-    for (var i = 0; i < widget.itemCount; i++) {
-      final c = _slotTops[i] + _slotHeights[i] / 2;
-      final dd = (c - anchor).abs();
-      if (dd < bestD) {
-        bestD = dd;
-        best = i;
-      }
-    }
-    return best;
+    final n = widget.itemCount;
+    if (n <= 0 || _slotTops.length != n) return 0;
+    // 最近槽位中心 = 分数锚点四舍五入（二分求锚点，替代整表线性扫描）
+    return _anchorRank(offset).round().clamp(0, n - 1);
   }
 
   double _snapFor(int row) {
@@ -383,6 +400,7 @@ class _SteppedListViewState extends State<SteppedListView> {
   @override
   Widget build(BuildContext context) {
     final s = context.watchScale();
+    _scale = s;
     final round = context.isRoundWatch;
     final header = widget.header;
     final headerBand = header == null ? 0.0 : widget.headerExtent * s;
@@ -460,12 +478,14 @@ class _SteppedListViewState extends State<SteppedListView> {
                         var dy = 0.0;
                         if (round && widget.itemCount > 0 && _scroll.hasClients) {
                           final lay = _paintLayout(_scroll.offset);
-                          final headerTopLive =
-                              lay.centers[0] -
-                              lay.heights[0] / 2 -
-                              4 * s -
-                              headerBand;
-                          dy = headerTopLive - (startPad - _scroll.offset);
+                          final k = -lay.lo; // 首行在窗口内时的下标
+                          if (k >= 0 && k < lay.centers.length) {
+                            final headerTopLive = lay.centers[k] -
+                                lay.heights[k] / 2 -
+                                4 * s -
+                                headerBand;
+                            dy = headerTopLive - (startPad - _scroll.offset);
+                          }
                         }
                         return Transform.translate(
                           offset: Offset(0, dy),
@@ -493,17 +513,24 @@ class _SteppedListViewState extends State<SteppedListView> {
                         // 压排中心 − 定距槽中心。缩放/亮度跟随压排位置，
                         // 无级连续。
                         final lay = _paintLayout(offset);
-                        scale = lay.scales[row];
-                        final painted = lay.centers[row];
-                        final slotCenter =
-                            _slotTops[row] + slotH / 2 - offset;
-                        dy = painted - slotCenter;
-                        final kx =
-                            ((scale - _farScale) / (1.0 - _farScale)).clamp(
-                              0.0,
-                              1.0,
-                            );
-                        alpha = 0.45 + 0.55 * kx;
+                        final k = row - lay.lo;
+                        if (k >= 0 && k < lay.scales.length) {
+                          scale = lay.scales[k];
+                          final painted = lay.centers[k];
+                          final slotCenter =
+                              _slotTops[row] + slotH / 2 - offset;
+                          dy = painted - slotCenter;
+                          final kx =
+                              ((scale - _farScale) / (1.0 - _farScale)).clamp(
+                                0.0,
+                                1.0,
+                              );
+                          alpha = 0.45 + 0.55 * kx;
+                        } else {
+                          // 窗口外（构建缓存区边缘）：按最远行观感兜底
+                          scale = _farScale;
+                          alpha = 0.45;
+                        }
                       }
                       // 视觉在槽内居中缩放 + 压排布局位移；透明度只是视觉，不拦命中
                       return _SlotBox(
@@ -674,7 +701,39 @@ class _ScrollThumbPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ScrollThumbPainter oldDelegate) => false;
+  bool shouldRepaint(_ScrollThumbPainter oldDelegate) =>
+      oldDelegate.strokeWidth != strokeWidth || oldDelegate.round != round;
+}
+
+/// 圆屏/方屏通用圆形返回钮（设置子页与联动页共用，替代各处复制的 _backChip）
+class BackChip extends StatelessWidget {
+  const BackChip({super.key, this.scale});
+
+  /// 不传则按 [WatchFitContext.watchScale] 取当前缩放
+  final double? scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scale ?? context.watchScale();
+    return PressableScale(
+      pressScale: 0.88,
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.08),
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: Builder(
+          builder: (context) => InkWell(
+            onTap: () => Navigator.of(context).maybePop(),
+            child: Padding(
+              padding: EdgeInsets.all(9 * s),
+              child: Icon(Icons.arrow_back_rounded,
+                  size: 18 * s, color: Colors.white.withValues(alpha: 0.85)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class SteppedPill extends StatelessWidget {
@@ -740,23 +799,6 @@ class SteppedTile extends StatelessWidget {
     final textReserve =
         (leading != null ? 48.0 * s : 0.0) +
         (trailing != null ? 28.0 * s : 0.0);
-    debugPrint(
-      'XYTile s=$s reserve=$textReserve mq=${MediaQuery.sizeOf(context)} '
-      'dpr=${MediaQuery.of(context).devicePixelRatio} '
-      'title="$title" sub="$subtitle"',
-    );
-    final probe = TextPainter(
-      text: TextSpan(
-        text: title,
-        style: TextStyle(fontSize: 17 * s, fontWeight: FontWeight.w600),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout(maxWidth: 400);
-    debugPrint(
-      'XYProbe w=${probe.width} maxIntrinsic=${probe.maxIntrinsicWidth}',
-    );
-    probe.dispose();
     return SteppedPill(
       onTap: onTap,
       color: backgroundColor,
@@ -764,7 +806,6 @@ class SteppedTile extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: 3 * s, vertical: 2 * s),
         child: LayoutBuilder(
           builder: (context, c) {
-            debugPrint('XYStack maxW=${c.maxWidth} maxH=${c.maxHeight}');
             // 每侧预留最多 0.42 宽，杜绝 padding 吞掉整个文字区
             final reserve = math.min(
               textReserve,
@@ -784,6 +825,7 @@ class SteppedTile extends StatelessWidget {
                             title,
                             maxLines: 1,
                             softWrap: false,
+                            overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 17 * s,
@@ -798,6 +840,7 @@ class SteppedTile extends StatelessWidget {
                               subtitle!,
                               maxLines: 1,
                               softWrap: false,
+                              overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 12 * s,
