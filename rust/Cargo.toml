@@ -3,7 +3,7 @@ name = "xianyu_watch"
 version = "0.1.0"
 description = "弦予音乐腕上端薄壳（FFI 桥接层），纯逻辑在 submodule rust/core（XianYu-Music-Core）"
 authors = ["lyc"]
-license = "LicenseRef-XSAL-1.1"
+license = "LicenseRef-XSAL-1.2"
 edition = "2021"
 
 [lib]
