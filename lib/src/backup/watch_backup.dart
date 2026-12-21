@@ -39,8 +39,7 @@ class WatchBackupService {
       playlists.add({
         'name': p.name,
         'songs': p.songs.map((e) => e.toJson()).toList(),
-        if (p.sourcePluginId != null)
-          'sourcePluginId': p.sourcePluginId,
+        if (p.sourcePluginId != null) 'sourcePluginId': p.sourcePluginId,
         if (p.sourceUrl != null) 'sourceUrl': p.sourceUrl,
         if (p.sourceRaw != null) 'sourceRaw': p.sourceRaw,
       });
@@ -80,8 +79,9 @@ class WatchBackupService {
         'settings': {
           'desktop': null,
           'mobile': null,
-          kBackupPlatformWatch:
-              settings != null ? _settingsToJson(settings) : null,
+          kBackupPlatformWatch: settings != null
+              ? _settingsToJson(settings)
+              : null,
         },
       },
     };
@@ -155,7 +155,9 @@ class WatchBackupService {
         final sourceRaw = entry['source'];
         if (script.trim().isEmpty || sourceRaw is! Map) continue;
         try {
-          final source = PluginSource.fromJson(sourceRaw.cast<String, dynamic>());
+          final source = PluginSource.fromJson(
+            sourceRaw.cast<String, dynamic>(),
+          );
           await manager.installFromScript(
             script,
             nameOverride: source.name.isNotEmpty ? source.name : null,
@@ -178,8 +180,10 @@ class WatchBackupService {
         try {
           final current = _ref.read(settingsProvider).valueOrNull;
           if (current != null) {
-            final restored =
-                _settingsFromJson(current, slot.cast<String, dynamic>());
+            final restored = _settingsFromJson(
+              current,
+              slot.cast<String, dynamic>(),
+            );
             await _ref.read(settingsProvider.notifier).saveAll(restored);
             settingsApplied = 1;
           }
@@ -198,25 +202,25 @@ class WatchBackupService {
   }
 
   Map<String, dynamic> _settingsToJson(AppSettings s) => {
-        'volume': s.volume,
-        'playMode': s.playMode,
-        'playbackSpeed': s.playbackSpeed,
-        'keepScreenOn': s.keepScreenOn,
-        'libraryMinDurationSeconds': s.libraryMinDurationSeconds,
-        'libraryMinFileSizeMb': s.libraryMinFileSizeMb,
-        'scanFormats': s.scanFormats,
-        'watchLinkageEnabled': s.watchLinkageEnabled,
-        'onlineQuality': s.onlineQuality,
-        'showLyricsTranslation': s.showLyricsTranslation,
-        'lyricFontSize': s.lyricFontSize,
-        'lyricOffsetMs': s.lyricOffsetMs,
-        'onlineFailureBehavior': s.onlineFailureBehavior,
-        'streamCacheSizeMB': s.streamCacheSizeMB,
-        'autoResumeAfterInterruption': s.autoResumeAfterInterruption,
-        'showRealQualitySizes': s.showRealQualitySizes,
-        'language': s.language,
-        'hubEntryOrder': s.hubEntryOrder,
-      };
+    'volume': s.volume,
+    'playMode': s.playMode,
+    'playbackSpeed': s.playbackSpeed,
+    'keepScreenOn': s.keepScreenOn,
+    'libraryMinDurationSeconds': s.libraryMinDurationSeconds,
+    'libraryMinFileSizeMb': s.libraryMinFileSizeMb,
+    'scanFormats': s.scanFormats,
+    'watchLinkageEnabled': s.watchLinkageEnabled,
+    'onlineQuality': s.onlineQuality,
+    'showLyricsTranslation': s.showLyricsTranslation,
+    'lyricFontSize': s.lyricFontSize,
+    'lyricOffsetMs': s.lyricOffsetMs,
+    'onlineFailureBehavior': s.onlineFailureBehavior,
+    'streamCacheSizeMB': s.streamCacheSizeMB,
+    'autoResumeAfterInterruption': s.autoResumeAfterInterruption,
+    'showRealQualitySizes': s.showRealQualitySizes,
+    'language': s.language,
+    'hubEntryOrder': s.hubEntryOrder,
+  };
 
   AppSettings _settingsFromJson(AppSettings fallback, Map<String, dynamic> j) {
     int? asInt(String k) => j[k] is num ? (j[k] as num).toInt() : null;
@@ -265,7 +269,9 @@ String watchBackupFileName() {
 /// 将备份 JSON 写入腕上端应用文档目录，返回完整路径；失败抛出异常。
 Future<String> writeWatchBackupFileLocal(String json) async {
   final dir = await getApplicationDocumentsDirectory();
-  final file = File('${dir.path}/xianyu_watch_backups/${watchBackupFileName()}');
+  final file = File(
+    '${dir.path}/xianyu_watch_backups/${watchBackupFileName()}',
+  );
   await file.writeAsString(json, flush: true);
   return file.path;
 }
@@ -276,12 +282,15 @@ Future<String?> readLatestLocalBackupFile() async {
     final dir = await getApplicationDocumentsDirectory();
     final folder = Directory('${dir.path}/xianyu_watch_backups');
     if (!folder.existsSync()) return null;
-    final files = folder
-        .listSync()
-        .whereType<File>()
-        .where((f) => f.path.endsWith('.json'))
-        .toList()
-      ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    final files =
+        folder
+            .listSync()
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.json'))
+            .toList()
+          ..sort(
+            (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
+          );
     if (files.isEmpty) return null;
     return await files.first.readAsString();
   } catch (e) {
@@ -290,6 +299,22 @@ Future<String?> readLatestLocalBackupFile() async {
   }
 }
 
+/// 本地备份文件存储：封装文档目录读写，供设置页通过 provider 注入。
+class WatchBackupStorage {
+  const WatchBackupStorage();
+
+  /// 写入一份本地备份，返回完整文件路径。
+  Future<String> save(String json) => writeWatchBackupFileLocal(json);
+
+  /// 读取最新的本地备份；不存在时返回 null。
+  Future<String?> readLatest() => readLatestLocalBackupFile();
+}
+
+/// 本地备份存储 provider。
+final watchBackupStorageProvider = Provider<WatchBackupStorage>(
+  (ref) => const WatchBackupStorage(),
+);
+
 final watchBackupProvider = Provider<WatchBackupService>(
-  (ref) => WatchBackupService(ref),
+  WatchBackupService.new,
 );

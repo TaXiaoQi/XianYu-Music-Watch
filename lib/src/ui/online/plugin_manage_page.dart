@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../auth/auth_provider.dart';
 import '../../cloud/cloud_credentials_store.dart';
 import '../../cloud/cloud_registry.dart';
-import '../../auth/auth_provider.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../plugin/cloud_source_prefs.dart';
@@ -13,8 +14,8 @@ import '../../plugin/plugin_subscriptions.dart';
 import '../../plugin/plugin_updates.dart';
 import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
-import '../common/stepped_list.dart';
 import '../common/source_tag.dart';
+import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
 
 class PluginManagePage extends ConsumerStatefulWidget {
@@ -35,32 +36,33 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
   Map<String, int> _cloudAccountCounts = {};
   Set<String> _cloudDisabled = {};
   late final void Function() _cloudListenerReg = _onCloudStoreChanged;
+  late final CloudCredentialsStore _store;
 
   @override
   void initState() {
     super.initState();
-    CloudCredentialsStore.instance.addListener(_cloudListenerReg);
+    _store = ref.read(cloudCredentialsStoreProvider);
+    _store.addListener(_cloudListenerReg);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadCloudState();
+      if (mounted) unawaited(_loadCloudState());
     });
   }
 
   @override
   void dispose() {
-    CloudCredentialsStore.instance.removeListener(_cloudListenerReg);
+    _store.removeListener(_cloudListenerReg);
     super.dispose();
   }
 
   void _onCloudStoreChanged() {
-    if (mounted) _loadCloudState();
+    if (mounted) unawaited(_loadCloudState());
   }
 
   Future<void> _loadCloudState() async {
     final counts = <String, int>{};
     for (final p in cloudProviders) {
       try {
-        counts[p.id] =
-            (await CloudCredentialsStore.instance.accountsFor(p.id)).length;
+        counts[p.id] = (await _store.accountsFor(p.id)).length;
       } catch (_) {
         counts[p.id] = 0; // 单盘查询失败不影响其余
       }
@@ -97,27 +99,24 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
     final ok = await showFullConfirm(
       context,
       title: tr('删除网盘音源「{name}」', {'name': name}),
-      message: tr(
-        '将同时解绑其下 {n} 个已绑定的网盘账号，绑定信息将无法恢复。',
-        {'n': count},
-      ),
+      message: tr('将同时解绑其下 {n} 个已绑定的网盘账号，绑定信息将无法恢复。', {'n': count}),
       okLabel: tr('删除'),
     );
     if (ok != true || !mounted) return;
     try {
-      final accounts =
-          await CloudCredentialsStore.instance.accountsFor(providerId);
+      final accounts = await _store.accountsFor(providerId);
       for (final account in accounts) {
-        await CloudCredentialsStore.instance
-            .removeAccount(providerId, account.accountId);
+        await _store.removeAccount(providerId, account.accountId);
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr(
-            '已删除「{name}」音源并解绑 {n} 个账号',
-            {'name': name, 'n': accounts.length},
-          )),
+          content: Text(
+            tr('已删除「{name}」音源并解绑 {n} 个账号', {
+              'name': name,
+              'n': accounts.length,
+            }),
+          ),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -125,7 +124,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('删除失败：{e}', {'e': e})),
+            content: Text(tr('删除失败：{e}', {'e': localizeError(e)})),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -174,7 +173,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('检查更新失败：{e}', {'e': e})),
+            content: Text(tr('检查更新失败：{e}', {'e': localizeError(e)})),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -207,7 +206,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(outcome.message),
+          content: Text(localizeMessage(outcome.message)),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -216,7 +215,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('更新失败：{e}', {'e': e})),
+            content: Text(tr('更新失败：{e}', {'e': localizeError(e)})),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -242,7 +241,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('删除失败：{e}', {'e': e})),
+          content: Text(tr('删除失败：{e}', {'e': localizeError(e)})),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -283,7 +282,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
             result.success
                 ? tr('已安装 {names}', {'names': result.names.join('、')})
                 : tr('安装失败：{errors}', {
-                    'errors': result.errors.join('；'),
+                    'errors': localizeMessage(result.errors.join('；')),
                   }),
           ),
           duration: const Duration(seconds: 2),
@@ -293,10 +292,8 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       // 用户返回已取消：静默终止，不再弹失败提示
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(
-          SnackBar(content: Text(tr('安装失败：{e}', {'e': e}))),
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('安装失败：{e}', {'e': localizeError(e)}))),
         );
       }
     } finally {
@@ -319,22 +316,30 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
           padding: EdgeInsets.symmetric(horizontal: 4 * s),
           child: Row(
             children: [
-              const BackButton(),
+              BackChip(scale: s),
               SizedBox(width: 2 * s),
-              Text(
-                tr('插件管理'),
-                style: TextStyle(
-                  fontSize: 15 * s,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white.withValues(alpha: 0.9),
+              Expanded(
+                child: Text(
+                  tr('插件管理'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15 * s,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white.withValues(alpha: 0.9),
+                  ),
                 ),
               ),
-              const Spacer(),
               PressableScale(
                 pressScale: 0.88,
                 child: IconButton(
                   tooltip: tr('检测全部更新'),
                   onPressed: _checking ? null : _checkAllUpdates,
+                  padding: EdgeInsets.all(4 * s),
+                  constraints: BoxConstraints(
+                    minWidth: 34 * s,
+                    minHeight: 34 * s,
+                  ),
                   icon: _checking
                       ? SizedBox(
                           width: 16 * s,
@@ -349,6 +354,11 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
                 child: IconButton(
                   tooltip: tr('添加插件'),
                   onPressed: _installing ? null : _addPlugin,
+                  padding: EdgeInsets.all(4 * s),
+                  constraints: BoxConstraints(
+                    minWidth: 34 * s,
+                    minHeight: 34 * s,
+                  ),
                   icon: _installing
                       ? SizedBox(
                           width: 20 * s,
@@ -445,7 +455,6 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       width: 40 * s,
       height: 30 * s,
       child: FittedBox(
-        fit: BoxFit.contain,
         child: Switch(
           value: value,
           activeThumbColor: kAccent,
@@ -513,9 +522,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
     final displayName = name == null ? providerId : tr(name);
     final count = _cloudAccountCounts[providerId] ?? 0;
     final enabled = !_cloudDisabled.contains(providerId);
-    final desc = enabled
-        ? tr('已绑定 {n} 个账号', {'n': count})
-        : tr('已关闭');
+    final desc = enabled ? tr('已绑定 {n} 个账号', {'n': count}) : tr('已关闭');
     return SteppedPill(
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 5 * s),
@@ -526,11 +533,14 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
               height: 36 * s,
               alignment: Alignment.center,
               decoration: const BoxDecoration(
-                color: Color(0xFFEC4141),
+                color: kDangerStrong,
                 shape: BoxShape.circle,
               ),
-              child: Icon(Icons.cloud_outlined,
-                  size: 18 * s, color: Colors.white),
+              child: Icon(
+                Icons.cloud_outlined,
+                size: 18 * s,
+                color: Colors.white,
+              ),
             ),
             SizedBox(width: 8 * s),
             Expanded(
@@ -553,11 +563,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
                         ),
                       ),
                       SizedBox(width: 4 * s),
-                      _rowTag(
-                        label: tr('网盘'),
-                        color: const Color(0xFFFF6B81),
-                        s: s,
-                      ),
+                      _rowTag(label: tr('网盘'), color: kDanger, s: s),
                     ],
                   ),
                   SizedBox(height: 1 * s),
@@ -611,13 +617,13 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
               height: 36 * s,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: src.format == PluginFormat.anime
-                    ? const Color(0xFFA855F7)
-                    : const Color(0xFF4A90D9),
+                color: src.format == PluginFormat.anime ? kPurple : kBlue,
                 shape: BoxShape.circle,
               ),
               child: Text(
-                src.name.isEmpty ? '?' : src.name.characters.first.toUpperCase(),
+                src.name.isEmpty
+                    ? '?'
+                    : src.name.characters.first.toUpperCase(),
                 style: TextStyle(
                   fontSize: 16 * s,
                   fontWeight: FontWeight.w700,
@@ -641,34 +647,29 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
                           style: TextStyle(
                             fontSize: 14 * s,
                             fontWeight: FontWeight.w600,
-                            color: hasUpdate
-                                ? const Color(0xFFFF6B81)
-                                : Colors.white,
+                            color: hasUpdate ? kDanger : Colors.white,
                           ),
                         ),
                       ),
                       if (subTag != null) ...[
                         SizedBox(width: 4 * s),
-                        _rowTag(
-                          label: subTag.label,
-                          color: const Color(0xFFE6A23C),
-                          s: s,
-                        ),
+                        _rowTag(label: subTag.label, color: kWarning, s: s),
                       ],
                     ],
                   ),
                   SizedBox(height: 1 * s),
                   Text(
                     hasUpdate
-                        ? tr('有更新 v{version} → 检测到新版本',
-                            {'version': src.version})
+                        ? tr('有更新 v{version} → 检测到新版本', {
+                            'version': src.version,
+                          })
                         : 'v${src.version}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 10.5 * s,
                       color: hasUpdate
-                          ? const Color(0xFFFF6B81)
+                          ? kDanger
                           : Colors.white.withValues(alpha: 0.45),
                     ),
                   ),
@@ -682,8 +683,8 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
               onChanged: updating
                   ? null
                   : (v) => ref
-                      .read(pluginManagerProvider.notifier)
-                      .toggleEnabled(src.id),
+                        .read(pluginManagerProvider.notifier)
+                        .toggleEnabled(src.id),
               s: s,
             ),
             if (updating)
@@ -771,9 +772,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
     final picked = await _showMorePage(
       title: name,
       subtitle: 'v1.0.0 · 小奇 · $desc',
-      actions: [
-        (value: 'delete', label: tr('删除网盘音源'), primary: false),
-      ],
+      actions: [(value: 'delete', label: tr('删除网盘音源'), primary: false)],
     );
     if (picked == 'delete' && mounted) {
       await _removeCloudSource(providerId);
@@ -789,8 +788,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
           ? tr('有更新 v{version} → 检测到新版本', {'version': src.version})
           : 'v${src.version}',
       actions: [
-        if (hasUpdate)
-          (value: 'update', label: tr('更新到新版本'), primary: true),
+        if (hasUpdate) (value: 'update', label: tr('更新到新版本'), primary: true),
         (value: 'delete', label: tr('删除插件'), primary: false),
       ],
     );

@@ -84,7 +84,11 @@ class _PressScaleHostState extends State<PressScaleHost> {
 /// PressableScale(pressScale: 0.88, child: IconButton(...))
 /// ```
 class PressableScale extends SingleChildRenderObjectWidget {
-  const PressableScale({super.key, this.pressScale = 0.94, required super.child});
+  const PressableScale({
+    super.key,
+    this.pressScale = 0.94,
+    required super.child,
+  });
 
   /// 按下时的目标缩放；大卡片/行/瓦片用默认，小图标按钮建议 0.88~0.92
   final double pressScale;
@@ -95,7 +99,9 @@ class PressableScale extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(
-      BuildContext context, covariant RenderPressableScale renderObject) {
+    BuildContext context,
+    covariant RenderPressableScale renderObject,
+  ) {
     renderObject.pressScale = pressScale;
   }
 }
@@ -149,8 +155,7 @@ class RenderPressableScale extends RenderProxyBox {
     // 半隐式欧拉积分；dt 夹到单帧上限防卡帧后爆炸
     final dt = _lastElapsed == null
         ? 0.0
-        : ((elapsed - _lastElapsed!).inMicroseconds / 1e6)
-            .clamp(0.0, 0.032);
+        : ((elapsed - _lastElapsed!).inMicroseconds / 1e6).clamp(0.0, 0.032);
     _lastElapsed = elapsed;
     final damping = 2 * _dampingRatio * math.sqrt(_stiffness); // c = 2ζ√k
     _velocity += (_stiffness * (_target - _scale) - damping * _velocity) * dt;
@@ -171,8 +176,11 @@ class RenderPressableScale extends RenderProxyBox {
   // 以缩放中心（1 - s）· c 补偿平移，等效于绕中心缩放
   Matrix4 _transform() {
     final c = size.center(Offset.zero);
-    return Matrix4.translationValues(c.dx * (1 - _scale), c.dy * (1 - _scale), 0)
-        .multiplied(Matrix4.diagonal3Values(_scale, _scale, 1));
+    return Matrix4.translationValues(
+      c.dx * (1 - _scale),
+      c.dy * (1 - _scale),
+      0,
+    ).multiplied(Matrix4.diagonal3Values(_scale, _scale, 1));
   }
 
   @override

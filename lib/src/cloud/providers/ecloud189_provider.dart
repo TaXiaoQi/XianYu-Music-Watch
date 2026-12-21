@@ -48,9 +48,9 @@ class Ecloud189Provider extends CloudProvider {
 
   @override
   List<CloudLoginField> get loginFields => const [
-        CloudLoginField(key: 'username', label: '手机号', isPhone: true),
-        CloudLoginField(key: 'password', label: '密码', obscure: true),
-      ];
+    CloudLoginField(key: 'username', label: '手机号', isPhone: true),
+    CloudLoginField(key: 'password', label: '密码', obscure: true),
+  ];
 
   static const _ua =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -111,8 +111,7 @@ class Ecloud189Provider extends CloudProvider {
   }
 
   /// 现役账密登录全链；要求设备短信二次校验时发码并暂存会话。
-  Future<CloudAccount> _passwordLogin(
-      String username, String password) async {
+  Future<CloudAccount> _passwordLogin(String username, String password) async {
     // 1. loginUrl.action：302 跳链逐跳采 Cookie，落点取 lt/reqId/appId。
     final entry = await _openLoginPage();
     final jar = entry.jar;
@@ -170,8 +169,15 @@ class Ecloud189Provider extends CloudProvider {
     if (!resp.isOk) throw const CloudException('登录失败');
     final body = resp.json;
     // 临时诊断：登录提交响应（含 lt/落点/会话摘要，便于对齐风控差异）。
-    AppLog.debug('cloud',
-        'ecloud189 loginSubmit status=${resp.status} body=${jsonEncode(body).substring(0, body.toString().length < 400 ? jsonEncode(body).length : 400)} lt=${entry.lt.length} cookies=${jar.keys.join(',')}');
+    final bodyText = jsonEncode(body);
+    final bodyPreview = bodyText.length > 400
+        ? bodyText.substring(0, 400)
+        : bodyText;
+    AppLog.debug(
+      'cloud',
+      'ecloud189 loginSubmit status=${resp.status} body=$bodyPreview '
+          'lt=${entry.lt.length} cookies=${jar.keys.join(',')}',
+    );
     final result = (body['result'] as num?)?.toInt() ?? -1;
     final toUrl = (body['toUrl'] ?? '').toString();
     // 新客户端强制设备短信二次校验：用加密 mobile 发码并暂存会话。
@@ -219,7 +225,8 @@ class Ecloud189Provider extends CloudProvider {
 
   /// loginUrl.action 跳链：逐跳 GET 采 Cookie，落点 URL 带 lt/reqId/appId。
   Future<_LoginEntry> _openLoginPage() async {
-    var url = 'https://cloud.189.cn/api/portal/loginUrl.action'
+    var url =
+        'https://cloud.189.cn/api/portal/loginUrl.action'
         '?redirectURL=https%3A%2F%2Fcloud.189.cn%2Fmain.action';
     final jar = <String, String>{};
     var last = url;
@@ -237,8 +244,11 @@ class Ecloud189Provider extends CloudProvider {
       throw const CloudException('登录服务不可用');
     }
     // 临时诊断：跳链落点与采集到的会话 Cookie。
-    AppLog.debug('cloud',
-        'ecloud189 openLogin final=${last.length > 120 ? last.substring(0, 120) : last} cookies=${jar.keys.join(',')}');
+    final finalPreview = last.length > 120 ? last.substring(0, 120) : last;
+    AppLog.debug(
+      'cloud',
+      'ecloud189 openLogin final=$finalPreview cookies=${jar.keys.join(',')}',
+    );
     return _LoginEntry(
       jar: jar,
       loginUrl: last,
@@ -249,37 +259,39 @@ class Ecloud189Provider extends CloudProvider {
   }
 
   Map<String, String> _sessionHeaders(_LoginEntry entry) => {
-        'User-Agent': _ua,
-        'lt': entry.lt,
-        'reqid': entry.reqId,
-        'Referer': entry.loginUrl,
-        'Origin': 'https://open.e.189.cn',
-      };
+    'User-Agent': _ua,
+    'lt': entry.lt,
+    'reqid': entry.reqId,
+    'Referer': entry.loginUrl,
+    'Origin': 'https://open.e.189.cn',
+  };
 
   /// 设备二次校验发码：mobile 用登录响应返回的加密串。
   Future<void> _sendDeviceSms(_SmsSession s) async {
     final resp = await cloudPostForm(
       'https://open.e.189.cn/api/logbox/oauth2/sendSmsCodeForSecondAuth.do',
       {'mobile': s.mobileEnc, 'appKey': s.appKey},
-      headers: {
-        ..._sessionHeadersOf(s),
-        'Cookie': cookieHeader(s.jar),
-      },
+      headers: {..._sessionHeadersOf(s), 'Cookie': cookieHeader(s.jar)},
     );
     if (!resp.isOk) throw const CloudException('验证码发送失败');
     final result = (resp.json['result'] as num?)?.toInt() ?? -1;
     // 临时诊断：发码响应。
-    AppLog.debug('cloud',
-        'ecloud189 sendSms result=$result body=${jsonEncode(resp.json).length > 200 ? jsonEncode(resp.json).substring(0, 200) : jsonEncode(resp.json)} mobileLen=${s.mobileEnc.length} ltLen=${s.lt.length}');
+    final smsBody = jsonEncode(resp.json);
+    final smsPreview = smsBody.length > 200
+        ? smsBody.substring(0, 200)
+        : smsBody;
+    AppLog.debug(
+      'cloud',
+      'ecloud189 sendSms result=$result body=$smsPreview '
+          'mobileLen=${s.mobileEnc.length} ltLen=${s.lt.length}',
+    );
     if (result != 0) {
-      throw CloudException(
-          (resp.json['msg'] ?? '验证码发送失败').toString());
+      throw CloudException((resp.json['msg'] ?? '验证码发送失败').toString());
     }
   }
 
   /// 设备二次校验提交：验证码放 epd（RSA hex + pre 前缀）。
-  Future<CloudAccount> _submitDeviceAuth(
-      _SmsSession s, String smsCode) async {
+  Future<CloudAccount> _submitDeviceAuth(_SmsSession s, String smsCode) async {
     final resp = await cloudPostForm(
       'https://open.e.189.cn/api/logbox/oauth2/submitForSecondAuth.do',
       {
@@ -294,10 +306,7 @@ class Ecloud189Provider extends CloudProvider {
         'state': s.state,
         'paramId': s.paramId,
       },
-      headers: {
-        ..._sessionHeadersOf(s),
-        'Cookie': cookieHeader(s.jar),
-      },
+      headers: {..._sessionHeadersOf(s), 'Cookie': cookieHeader(s.jar)},
     );
     if (!resp.isOk) throw const CloudException('验证码校验失败');
     final body = resp.json;
@@ -318,16 +327,19 @@ class Ecloud189Provider extends CloudProvider {
   }
 
   Map<String, String> _sessionHeadersOf(_SmsSession s) => {
-        'User-Agent': _ua,
-        'lt': s.lt,
-        'reqid': s.reqId,
-        'Referer': s.loginUrl,
-        'Origin': 'https://open.e.189.cn',
-      };
+    'User-Agent': _ua,
+    'lt': s.lt,
+    'reqid': s.reqId,
+    'Referer': s.loginUrl,
+    'Origin': 'https://open.e.189.cn',
+  };
 
   /// 逐跳 GET：只采 Set-Cookie 与 Location，不跟随。
   Future<String?> _hopGet(
-      String url, Map<String, String> jar, String referer) async {
+    String url,
+    Map<String, String> jar,
+    String referer,
+  ) async {
     final uri = Uri.parse(url);
     await validateHop(uri, false);
     final client = sharedHttpClient;
@@ -357,7 +369,9 @@ class Ecloud189Provider extends CloudProvider {
   /// portal 会话交换：302 跳转链上每跳都可能下发新 Cookie，
   /// appRequest 手动重定向只暴露最终跳的响应头，这里逐跳采。
   Future<String> _exchangePortalSession(
-      Map<String, String> jar, String returnUrl) async {
+    Map<String, String> jar,
+    String returnUrl,
+  ) async {
     if (returnUrl.isEmpty) return cookieHeader(jar);
     var url = returnUrl;
     for (var hop = 0; hop < 8; hop++) {
@@ -378,8 +392,7 @@ class Ecloud189Provider extends CloudProvider {
     Map<String, String> cred,
     String path, {
     String? cursor,
-  }) =>
-      rustListDir(id, cred, path, cursor: cursor);
+  }) => rustListDir(id, cred, path, cursor: cursor);
 
   @override
   Future<CloudShareParse> parseShareLink(String url, String? pwd) =>
@@ -389,13 +402,13 @@ class Ecloud189Provider extends CloudProvider {
   Future<List<CloudFile>> transferShareFiles(
     Map<String, String> cred,
     CloudShareParse share,
-  ) =>
-      rustTransferShare(id, cred, share);
+  ) => rustTransferShare(id, cred, share);
 
   @override
   Future<CloudDirectLink> getDirectLink(
-          Map<String, String> cred, CloudFile file) =>
-      rustDirectLink(id, cred, file);
+    Map<String, String> cred,
+    CloudFile file,
+  ) => rustDirectLink(id, cred, file);
 }
 
 class _LoginEntry {

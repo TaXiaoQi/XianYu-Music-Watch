@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +8,7 @@ import '../../i18n/i18n.dart';
 import '../../link/link_provider.dart';
 import '../../link/rfcomm_client.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 
 class PairView extends ConsumerStatefulWidget {
   const PairView({super.key});
@@ -23,7 +26,7 @@ class _PairViewState extends ConsumerState<PairView> {
   @override
   void initState() {
     super.initState();
-    _reload();
+    unawaited(_reload());
   }
 
   Future<void> _reload() async {
@@ -58,7 +61,7 @@ class _PairViewState extends ConsumerState<PairView> {
         _loading = false;
         _needsPermission = false;
         _devices = const [];
-        _error = tr('加载已配对设备失败：{e}', {'e': e});
+        _error = tr('加载已配对设备失败：{e}', {'e': localizeError(e)});
       });
     }
   }
@@ -88,7 +91,6 @@ class _PairViewState extends ConsumerState<PairView> {
               ? Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Icon(
                         Icons.bluetooth_disabled_rounded,
@@ -126,10 +128,7 @@ class _PairViewState extends ConsumerState<PairView> {
                           ),
                         ),
                         SizedBox(height: 10 * s),
-                        FilledButton(
-                          onPressed: _reload,
-                          child: Text(tr('重试')),
-                        ),
+                        FilledButton(onPressed: _reload, child: Text(tr('重试'))),
                       ],
                     ),
                   ),
@@ -153,7 +152,7 @@ class _PairViewState extends ConsumerState<PairView> {
                     final dev = _devices![i];
                     return SteppedTile(
                       leading: SteppedLeadCircle(
-                        color: const Color(0xFF3D7BFD),
+                        color: kBlueBright,
                         child: Icon(
                           Icons.smartphone_rounded,
                           size: 20 * s,
@@ -163,12 +162,12 @@ class _PairViewState extends ConsumerState<PairView> {
                       title: dev.name,
                       subtitle: dev.address,
                       onTap: () {
-                        ref
-                            .read(linkControllerProvider.notifier)
-                            .selectDevice(dev);
-                        Navigator.of(
-                          context,
-                        ).popUntil((r) => r.isFirst);
+                        unawaited(
+                          ref
+                              .read(linkControllerProvider.notifier)
+                              .selectDevice(dev),
+                        );
+                        Navigator.of(context).popUntil((r) => r.isFirst);
                       },
                     );
                   },

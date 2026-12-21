@@ -12,11 +12,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:xianyu_watch/src/sync/settings_section_map.generated.dart';
-import 'package:xianyu_watch/src/sync/settings_sync.dart' show kCommonSettingKeys;
+import 'package:xianyu_watch/src/sync/settings_sync.dart'
+    show kCommonSettingKeys;
 
 Map<String, dynamic> loadFixture() {
-  final raw =
-      File('test/fixtures/core/settings_section_map.json').readAsStringSync();
+  final raw = File(
+    'test/fixtures/core/settings_section_map.json',
+  ).readAsStringSync();
   return jsonDecode(raw) as Map<String, dynamic>;
 }
 
@@ -30,13 +32,12 @@ void main() {
     expect(kCoreCommonSettingKeys, strList(fixture['common_keys']));
     expect(kCoreDeviceLocalKeys, strList(fixture['device_local_keys']));
     expect(kCoreAudioSectionFields, strList(fixture['audio_section_fields']));
-    expect(
-        kCoreMobileExtrasFields, strList(fixture['mobile_extras_fields']));
+    expect(kCoreMobileExtrasFields, strList(fixture['mobile_extras_fields']));
   });
 
   test('全键向量一致：kCoreSectionAffected == fixture vectors', () {
     final vectors = <String, List<String>>{};
-    for (final v in (fixture['vectors'] as List)) {
+    for (final v in (fixture['vectors'] as List).cast<Map<String, dynamic>>()) {
       vectors[v['key'].toString()] = strList(v['sections']);
     }
     // 逐键比对（fixture 覆盖全量键）

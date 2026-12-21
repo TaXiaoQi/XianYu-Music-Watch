@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,11 +11,12 @@ import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/full_dialog.dart';
 import '../common/rotary_input.dart';
+import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 import 'cloud_browser_page.dart';
 import 'cloud_link_import_page.dart';
 import 'cloud_password_login_page.dart';
 import 'cloud_qrcode_login_page.dart';
-import '../common/theme_colors.dart';
 
 /// 网盘绑定页：支持网盘列表 + 已绑定账号管理（与移动端 cloud_bind_page
 /// 同构，手表小屏排布）。
@@ -36,6 +39,7 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
   final ScrollController _scroll = ScrollController();
   late final RotaryScroller _rotary;
   int _reloadSeq = 0;
+  late final CloudCredentialsStore _store;
 
   @override
   void initState() {
@@ -44,14 +48,15 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
       controller: _scroll,
       shouldHandle: () => mounted && ModalRoute.of(context)?.isCurrent == true,
     )..attach();
+    _store = ref.read(cloudCredentialsStoreProvider);
     // 凭据落盘即自动刷新：登录同步后台导入绑定后，页面无需重启即跟随
-    CloudCredentialsStore.instance.addListener(_reload);
-    _reload();
+    _store.addListener(_reload);
+    unawaited(_reload());
   }
 
   @override
   void dispose() {
-    CloudCredentialsStore.instance.removeListener(_reload);
+    _store.removeListener(_reload);
     _rotary.dispose();
     _scroll.dispose();
     super.dispose();
@@ -59,15 +64,17 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
 
   Future<void> _reload() async {
     final seq = ++_reloadSeq;
-    final entries = await Future.wait(cloudProviders.map((p) async {
-      try {
-        final list = await CloudCredentialsStore.instance.accountsFor(p.id);
-        return MapEntry(p.id, list);
-      } catch (_) {
-        // 单盘查询失败不影响其余
-        return MapEntry(p.id, const <CloudAccount>[]);
-      }
-    }));
+    final entries = await Future.wait(
+      cloudProviders.map((p) async {
+        try {
+          final list = await _store.accountsFor(p.id);
+          return MapEntry(p.id, list);
+        } catch (_) {
+          // 单盘查询失败不影响其余
+          return MapEntry(p.id, const <CloudAccount>[]);
+        }
+      }),
+    );
     if (!mounted || seq != _reloadSeq) return;
     setState(() {
       _accounts = {for (final e in entries) e.key: e.value};
@@ -76,19 +83,12 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
   }
 
   String _kindLabel(CloudLoginKind kind) => switch (kind) {
-        CloudLoginKind.webviewCookie ||
-        CloudLoginKind.webviewToken =>
-          tr('网页登录 · 请在手机端绑定'),
-        CloudLoginKind.httpPassword => tr('账号密码'),
-        CloudLoginKind.smsPassword => tr('手机号 + 验证码'),
-        CloudLoginKind.qrCode => tr('扫码登录'),
-      };
-
-  void _toast(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 1)),
-    );
-  }
+    CloudLoginKind.webviewCookie ||
+    CloudLoginKind.webviewToken => tr('网页登录 · 请在手机端绑定'),
+    CloudLoginKind.httpPassword => tr('账号密码'),
+    CloudLoginKind.smsPassword => tr('手机号 + 验证码'),
+    CloudLoginKind.qrCode => tr('扫码登录'),
+  };
 
   Future<void> _openLogin(CloudProvider p) async {
     final kind = p.loginKind;
@@ -97,23 +97,28 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
       await showFullConfirm(
         context,
         title: tr('去手机端绑定'),
-        message: tr(
-          '{name} 需在网页内登录，腕上端不支持。\n请在手机端绑定后，登录同一弦予账号即可同步过来。',
-          {'name': tr(p.displayName)},
-        ),
+        message: tr('{name} 需在网页内登录，腕上端不支持。\n请在手机端绑定后，登录同一弦予账号即可同步过来。', {
+          'name': tr(p.displayName),
+        }),
         okLabel: tr('知道了'),
         okOnly: true,
       );
       return;
     }
     final future = kind == CloudLoginKind.qrCode
-        ? Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => CloudQrcodeLoginPage(providerId: p.id)))
-        : Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => CloudPasswordLoginPage(providerId: p.id)));
+        ? Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CloudQrcodeLoginPage(providerId: p.id),
+            ),
+          )
+        : Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CloudPasswordLoginPage(providerId: p.id),
+            ),
+          );
     await future;
     if (!mounted) return;
-    _reload();
+    unawaited(_reload());
   }
 
   Future<void> _unbind(CloudAccount a) async {
@@ -125,25 +130,24 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
     );
     if (ok != true || !mounted) return;
     try {
-      await CloudCredentialsStore.instance
-          .removeAccount(a.provider, a.accountId);
+      await _store.removeAccount(a.provider, a.accountId);
     } catch (e) {
       if (!mounted) return;
-      _toast(tr('解绑失败：{e}', {'e': e}));
+      showWatchToast(context, tr('解绑失败：{e}', {'e': localizeError(e)}));
       return;
     }
     if (!mounted) return;
-    _toast(tr('已解绑'));
-    _reload();
+    showWatchToast(context, tr('已解绑'));
+    unawaited(_reload());
   }
 
   void _openBrowser(CloudAccount a) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => CloudBrowserPage(
-        providerId: a.provider,
-        accountId: a.accountId,
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            CloudBrowserPage(providerId: a.provider, accountId: a.accountId),
       ),
-    ));
+    );
   }
 
   @override
@@ -154,7 +158,10 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
         child: Column(
           children: [
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10 * s, vertical: 2 * s),
+              padding: EdgeInsets.symmetric(
+                horizontal: 10 * s,
+                vertical: 2 * s,
+              ),
               child: Row(
                 children: [
                   const BackButton(),
@@ -206,9 +213,11 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
       InkWell(
         borderRadius: BorderRadius.circular(6 * s),
         onTap: () {
-          Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => const CloudLinkImportPage(),
-          ));
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const CloudLinkImportPage(),
+            ),
+          );
         },
         child: Row(
           children: [
@@ -292,10 +301,7 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
                 ),
                 child: Text(
                   accounts.isEmpty ? tr('绑定') : tr('添加账号'),
-                  style: TextStyle(
-                    fontSize: 12 * s,
-                    color: kAccentSoft,
-                  ),
+                  style: TextStyle(fontSize: 12 * s, color: kAccentSoft),
                 ),
               ),
             ],
@@ -365,11 +371,7 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.all(6 * s),
             constraints: BoxConstraints(minWidth: 30 * s, minHeight: 30 * s),
-            icon: Icon(
-              Icons.link_off_rounded,
-              size: 17 * s,
-              color: const Color(0xFFFF6B81),
-            ),
+            icon: Icon(Icons.link_off_rounded, size: 17 * s, color: kDanger),
             tooltip: tr('解绑'),
           ),
         ],

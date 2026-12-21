@@ -6,9 +6,9 @@ import '../../favorites/favorites_provider.dart';
 import '../../i18n/i18n.dart';
 import '../../player/player_provider.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 import '../home/cloud_playlists_page.dart';
 import 'local_music_hub.dart';
-import '../common/theme_colors.dart';
 
 class FavoritesPage extends ConsumerWidget {
   const FavoritesPage({super.key});
@@ -80,15 +80,17 @@ class FavoritesPage extends ConsumerWidget {
     List<FavoriteEntry> favs,
     int index,
   ) async {
-    final items = favs.map((e) {
-      final item = cloudSongOfFavorite(e).toQueueItem();
-      // 本地歌曲的封面是文件路径，必须回填到 coverPath；
-      // 若错放进 coverUrl 会被播放页当网络图片加载而失败。
-      if (!e.path.startsWith('cloud://') && item.onlineSongJson == null) {
-        return item.copyWith(coverPath: e.coverPath, coverUrl: e.coverUrl);
-      }
-      return item;
-    }).toList(growable: false);
+    final items = favs
+        .map((e) {
+          final item = cloudSongOfFavorite(e).toQueueItem();
+          // 本地歌曲的封面是文件路径，必须回填到 coverPath；
+          // 若错放进 coverUrl 会被播放页当网络图片加载而失败。
+          if (!e.path.startsWith('cloud://') && item.onlineSongJson == null) {
+            return item.copyWith(coverPath: e.coverPath, coverUrl: e.coverUrl);
+          }
+          return item;
+        })
+        .toList(growable: false);
     if (items.isEmpty || index < 0 || index >= items.length) return;
     try {
       await ref
@@ -98,7 +100,7 @@ class FavoritesPage extends ConsumerWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('播放失败：{e}', {'e': e})),
+          content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
           duration: const Duration(seconds: 2),
         ),
       );

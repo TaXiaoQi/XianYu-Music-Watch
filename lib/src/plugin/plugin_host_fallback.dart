@@ -78,8 +78,8 @@ PluginSearchResult _hostFallbackItemToResult(
     interval: rawInterval.isNotEmpty
         ? rawInterval
         : durationMs > 0
-            ? _formatSeconds(durationMs ~/ 1000)
-            : '',
+        ? _formatSeconds(durationMs ~/ 1000)
+        : '',
     img: (m['coverUrl'] ?? raw?['artwork'])?.toString(),
     rawData: raw,
   );
@@ -115,13 +115,14 @@ Future<List<PluginSearchResult>> qqHostSearchFallback(
   int limit = 30,
 }) async {
   // 服务端配置可整体关闭该链路（配置化下发，无可执行代码）
-  if (fallbackMethodDisabled(kFallbackModulePluginFallback, 'hostSearchFallback')) {
+  if (fallbackMethodDisabled(
+    kFallbackModulePluginFallback,
+    'hostSearchFallback',
+  )) {
     return const [];
   }
   final items = await _qqHostSearchBuiltinItems(source, keyword, limit: limit);
-  return items
-      .map((m) => _hostFallbackItemToResult(m, source))
-      .toList();
+  return items.map((m) => _hostFallbackItemToResult(m, source)).toList();
 }
 
 Map<String, dynamic> qqRawAlbumToMusicFreeItem(Map<String, dynamic> album) {
@@ -177,10 +178,18 @@ Future<List<Map<String, dynamic>>> qqHostAlbumSearchFallback(
   int page = 1,
   int limit = 30,
 }) async {
-  if (fallbackMethodDisabled(kFallbackModulePluginFallback, 'hostAlbumSearchFallback')) {
+  if (fallbackMethodDisabled(
+    kFallbackModulePluginFallback,
+    'hostAlbumSearchFallback',
+  )) {
     return const [];
   }
-  return _qqHostAlbumSearchBuiltinItems(source, keyword, page: page, limit: limit);
+  return _qqHostAlbumSearchBuiltinItems(
+    source,
+    keyword,
+    page: page,
+    limit: limit,
+  );
 }
 
 Future<List<Map<String, dynamic>>> _qqHostAlbumSongsBuiltinItems(
@@ -214,13 +223,19 @@ Future<List<PluginSearchResult>> qqHostAlbumSongsFallback(
   int page = 1,
   int limit = 30,
 }) async {
-  if (fallbackMethodDisabled(kFallbackModulePluginFallback, 'hostAlbumSongsFallback')) {
+  if (fallbackMethodDisabled(
+    kFallbackModulePluginFallback,
+    'hostAlbumSongsFallback',
+  )) {
     return const [];
   }
-  final items = await _qqHostAlbumSongsBuiltinItems(source, albumMid, page: page, limit: limit);
-  return items
-      .map((m) => _hostFallbackItemToResult(m, source))
-      .toList();
+  final items = await _qqHostAlbumSongsBuiltinItems(
+    source,
+    albumMid,
+    page: page,
+    limit: limit,
+  );
+  return items.map((m) => _hostFallbackItemToResult(m, source)).toList();
 }
 
 Future<List<PluginSearchResult>> qqFillSongDurations(
@@ -231,7 +246,10 @@ Future<List<PluginSearchResult>> qqFillSongDurations(
   if (!isQqMusicPluginSource(source, platform)) return results;
   if (results.isEmpty) return results;
   // 服务端配置可关闭时长补全链路（关闭即维持原结果，不再拉取）
-  if (fallbackMethodDisabled(kFallbackModulePluginFallback, 'fillSongDurations')) {
+  if (fallbackMethodDisabled(
+    kFallbackModulePluginFallback,
+    'fillSongDurations',
+  )) {
     return results;
   }
   return _fillSongDurationsBuiltin(source, results);
@@ -241,18 +259,19 @@ Future<List<PluginSearchResult>> _fillSongDurationsBuiltin(
   PluginSource source,
   List<PluginSearchResult> results,
 ) async {
-  final missing = results
-      .where(
-        (r) =>
-            r.interval.trim().isEmpty &&
-            r.rawData != null &&
-            r.rawData!['id'] != null &&
-            r.rawData!['id'].toString().isNotEmpty,
-      )
-      .toList();
+  final missing = results.where((r) {
+    final raw = r.rawData;
+    if (r.interval.trim().isNotEmpty || raw == null) return false;
+    final id = raw['id'];
+    return id != null && id.toString().isNotEmpty;
+  }).toList();
   if (missing.isEmpty) return results;
   try {
-    final ids = missing.map((r) => r.rawData!['id'].toString()).toList();
+    final ids = <String>[];
+    for (final r in missing) {
+      final id = r.rawData?['id'];
+      if (id != null) ids.add(id.toString());
+    }
     final mapJson = await frb.txBatchTrackInterval(
       songIdsJson: jsonEncode(ids),
     );
@@ -260,10 +279,12 @@ Future<List<PluginSearchResult>> _fillSongDurationsBuiltin(
     if (map is! Map || map.isEmpty) return results;
     return results.map((r) {
       if (r.interval.trim().isNotEmpty) return r;
-      final id = r.rawData?['id'];
-      final secs = id == null ? null : map[id.toString()];
+      final raw = r.rawData;
+      final id = raw?['id'];
+      if (raw == null || id == null) return r;
+      final secs = map[id.toString()];
       if (secs is! num || secs <= 0) return r;
-      r.rawData!['duration'] = secs;
+      raw['duration'] = secs;
       return r.copyWith(interval: _formatSeconds(secs.toInt()));
     }).toList();
   } catch (_) {
@@ -455,7 +476,8 @@ Future<List<dynamic>> lxToplistBoardsFallback(List<String> sourceKeys) async {
     return const [];
   }
   final ordered =
-      fallbackModuleSourceOrder(kFallbackModuleLxToplist, sourceKeys) ?? sourceKeys;
+      fallbackModuleSourceOrder(kFallbackModuleLxToplist, sourceKeys) ??
+      sourceKeys;
   try {
     final json = await frb.lxToplistBoards(sources: ordered);
     final boards = jsonDecode(json);
@@ -465,7 +487,9 @@ Future<List<dynamic>> lxToplistBoardsFallback(List<String> sourceKeys) async {
     ];
   } catch (e, st) {
     AppLog.warn(
-        'plugin', '[lxToplistBoards] sources=$ordered EXCEPTION: $e\n$st');
+      'plugin',
+      '[lxToplistBoards] sources=$ordered EXCEPTION: $e\n$st',
+    );
     return const [];
   }
 }
@@ -492,8 +516,11 @@ Future<List<Map<String, dynamic>>> lxToplistBoardSongsFallback(
     final decoded = jsonDecode(json);
     result = decoded is Map ? decoded.cast<String, dynamic>() : null;
   } catch (e, st) {
-    AppLog.warn('plugin',
-        '[lxToplistBoardSongs] source=$sourceKey board=$boardId EXCEPTION: $e\n$st');
+    AppLog.warn(
+      'plugin',
+      '[lxToplistBoardSongs] source=$sourceKey board=$boardId '
+          'EXCEPTION: $e\n$st',
+    );
     result = null;
   }
   final list = result?['list'];

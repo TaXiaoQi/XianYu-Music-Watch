@@ -25,7 +25,7 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
 
     Map<String, dynamic> songJson;
     try {
-      songJson = jsonDecode(item.onlineSongJson!) as Map<String, dynamic>;
+      songJson = decodeJsonMap(item.onlineSongJson!);
     } catch (_) {
       return false;
     }
@@ -85,13 +85,15 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
     }
     // 上次该源重搜命中的插件置顶优先：同源后续歌曲直达命中插件；
     // 插件被移除/禁用（不在启用列表）时映射自动失效
-    final learnedId = sourceKey == null ? null : _reSearchPluginForSource[sourceKey];
+    final learnedId = sourceKey == null
+        ? null
+        : _reSearchPluginForSource[sourceKey];
     if (learnedId != null) {
       final li = enabled.indexWhere((s) => s.id == learnedId);
       if (li > 0) {
         enabled.insert(0, enabled.removeAt(li));
       } else if (li < 0) {
-        _reSearchPluginForSource.remove(sourceKey!);
+        _reSearchPluginForSource.remove(sourceKey);
       }
     }
 
@@ -133,7 +135,9 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
             _reSearchPluginForSource.remove(sk);
             _reSearchPluginForSource[sk] = s.id;
             if (_reSearchPluginForSource.length > 32) {
-              _reSearchPluginForSource.remove(_reSearchPluginForSource.keys.first);
+              _reSearchPluginForSource.remove(
+                _reSearchPluginForSource.keys.first,
+              );
             }
           }
           return true;
@@ -172,6 +176,7 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
         return s.toLowerCase().replaceAll(RegExp(r'[\s（）()【】\[\]·・\-_~～]'), '');
       }
     }
+
     final t = norm(title);
     if (t.isEmpty) return null;
     Set<String> artistSet(String raw) => raw

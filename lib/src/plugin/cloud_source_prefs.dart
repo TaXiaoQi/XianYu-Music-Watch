@@ -6,8 +6,9 @@ class CloudSourcePrefs {
   static const _disabledKey = 'plugin_cloud_sources_disabled';
 
   static Future<Set<String>> getDisabled() async {
-    final list =
-        (await SharedPreferences.getInstance()).getStringList(_disabledKey);
+    final list = (await SharedPreferences.getInstance()).getStringList(
+      _disabledKey,
+    );
     return list?.toSet() ?? <String>{};
   }
 

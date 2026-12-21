@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,9 +10,9 @@ import '../../link/link_provider.dart';
 import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 import '../controller/watch_controller_page.dart';
 import '../pair/pair_view.dart';
-import '../common/theme_colors.dart';
 
 class LinkEntryTile extends ConsumerWidget {
   const LinkEntryTile({
@@ -59,7 +60,7 @@ class LinkEntryTile extends ConsumerWidget {
       subtitleColor: subtitleColor,
       backgroundColor: backgroundColor,
       leading: SteppedLeadCircle(
-        color: const Color(0xFF4A90D9),
+        color: kBlue,
         child: Icon(
           connected ? Icons.watch_rounded : Icons.watch_off_rounded,
           size: 22 * s,
@@ -99,8 +100,8 @@ class LinkagePage extends ConsumerWidget {
         subtitle: !settings.watchLinkageEnabled
             ? tr('已关闭，不自动连接手机')
             : (isStandalone
-                ? tr('独立模式默认不自动连接，点击下方设备手动连接')
-                : tr('连接手机后可远程控制播放')),
+                  ? tr('独立模式默认不自动连接，点击下方设备手动连接')
+                  : tr('连接手机后可远程控制播放')),
         value: settings.watchLinkageEnabled,
         onChanged: (v) =>
             ref.read(settingsProvider.notifier).setWatchLinkageEnabled(v),
@@ -141,50 +142,51 @@ List<Widget> _linkRows(
       rows.add(_connectingRow(context, ref, link, s));
     case LinkPhase.disconnected:
       if (link.pairedAddress != null) {
-        rows.add(
-          SteppedTile(
-            leading: SteppedLeadCircle(
-              color: const Color(0xFF4A90D9),
-              child: Icon(
-                Icons.watch_off_rounded,
-                size: 22 * s,
-                color: Colors.white,
+        rows
+          ..add(
+            SteppedTile(
+              leading: SteppedLeadCircle(
+                color: kBlue,
+                child: Icon(
+                  Icons.watch_off_rounded,
+                  size: 22 * s,
+                  color: Colors.white,
+                ),
               ),
-            ),
-            title: tr('未连接 {name}', {'name': link.pairedName ?? ''}),
-            subtitle: tr('点此连接设备'),
-            trailing: Icon(
-              Icons.chevron_right_rounded,
-              size: 22 * s,
-              color: Colors.white.withValues(alpha: 0.38),
-            ),
-            onTap: () {
-              ref.read(linkControllerProvider.notifier).retry();
-            },
-          ),
-        );
-        rows.add(
-          SteppedTile(
-            leading: SteppedLeadCircle(
-              color: const Color(0xFF5FA97C),
-              child: Icon(
-                Icons.swap_horiz_rounded,
+              title: tr('未连接 {name}', {'name': link.pairedName ?? ''}),
+              subtitle: tr('点此连接设备'),
+              trailing: Icon(
+                Icons.chevron_right_rounded,
                 size: 22 * s,
-                color: Colors.white,
+                color: Colors.white.withValues(alpha: 0.38),
               ),
+              onTap: () {
+                unawaited(ref.read(linkControllerProvider.notifier).retry());
+              },
             ),
-            title: tr('更换设备'),
-            subtitle: tr('连接到另一台手机'),
-            trailing: Icon(
-              Icons.chevron_right_rounded,
-              size: 22 * s,
-              color: Colors.white.withValues(alpha: 0.38),
+          )
+          ..add(
+            SteppedTile(
+              leading: SteppedLeadCircle(
+                color: kGreen,
+                child: Icon(
+                  Icons.swap_horiz_rounded,
+                  size: 22 * s,
+                  color: Colors.white,
+                ),
+              ),
+              title: tr('更换设备'),
+              subtitle: tr('连接到另一台手机'),
+              trailing: Icon(
+                Icons.chevron_right_rounded,
+                size: 22 * s,
+                color: Colors.white.withValues(alpha: 0.38),
+              ),
+              onTap: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute<void>(builder: (_) => const PairView())),
             ),
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const PairView())),
-          ),
-        );
+          );
       } else {
         rows.add(
           SteppedTile(
@@ -216,7 +218,7 @@ List<Widget> _linkRows(
 Widget _toLinkModeRow(BuildContext context, WidgetRef ref, double s) {
   return SteppedTile(
     leading: SteppedLeadCircle(
-      color: const Color(0xFF3DB98A),
+      color: kTealGreen,
       child: Icon(Icons.watch_rounded, size: 22 * s, color: Colors.white),
     ),
     title: tr('切换到联动模式'),
@@ -247,13 +249,11 @@ Future<void> _switchToLinkMode(BuildContext context, WidgetRef ref) async {
 Widget _connectedRow(BuildContext context, LinkState link, double s) {
   return SteppedTile(
     leading: SteppedLeadCircle(
-      color: const Color(0xFF3DB98A),
+      color: kTealGreen,
       child: Icon(Icons.watch_rounded, size: 22 * s, color: Colors.white),
     ),
     title: tr('已连接 {name}', {'name': link.pairedName ?? ''}),
-    subtitle: link.viaCloud
-        ? tr('云中继 · 点击进入设备管理')
-        : tr('蓝牙连接 · 点击进入设备管理'),
+    subtitle: link.viaCloud ? tr('云中继 · 点击进入设备管理') : tr('蓝牙连接 · 点击进入设备管理'),
     trailing: Icon(
       Icons.chevron_right_rounded,
       size: 22 * s,
@@ -297,9 +297,9 @@ Widget _connectingRow(
               onPressed: () {
                 // 独立模式下手动取消连接：停用联动通道，避免回前台又自动重连
                 if (ref.read(appModeProvider) == appModeStandalone) {
-                  controller.deactivate();
+                  unawaited(controller.deactivate());
                 } else {
-                  controller.disconnectManually();
+                  unawaited(controller.disconnectManually());
                 }
               },
               style: TextButton.styleFrom(
@@ -324,11 +324,11 @@ class LinkDevicePage extends ConsumerWidget {
     final s = context.watchScale();
     final link = ref.watch(linkControllerProvider);
     final controller = ref.read(linkControllerProvider.notifier);
-    final accent = kAccent;
+    const accent = kAccent;
     final rows = <Widget>[
       SteppedTile(
         leading: SteppedLeadCircle(
-          color: const Color(0xFF3DB98A),
+          color: kTealGreen,
           child: Icon(Icons.watch_rounded, size: 22 * s, color: Colors.white),
         ),
         title: tr('已连接 {name}', {'name': link.pairedName ?? ''}),
@@ -336,7 +336,7 @@ class LinkDevicePage extends ConsumerWidget {
       ),
       SteppedTile(
         leading: SteppedLeadCircle(
-          color: const Color(0xFF4A90D9),
+          color: kBlue,
           child: Icon(
             Icons.play_circle_rounded,
             size: 22 * s,
@@ -382,7 +382,7 @@ class LinkDevicePage extends ConsumerWidget {
       ),
       SteppedTile(
         leading: SteppedLeadCircle(
-          color: const Color(0xFF5FA97C),
+          color: kGreen,
           child: Icon(
             Icons.swap_horiz_rounded,
             size: 22 * s,
@@ -483,4 +483,3 @@ Widget _switchRow({
     ),
   );
 }
-

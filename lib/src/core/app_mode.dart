@@ -64,11 +64,12 @@ class AppModeNotifier extends Notifier<String> {
       // 独立模式停用联动通道：断开当前链路并停止自动重连/回探（省电、避免误连）
       unawaited(ref.read(linkControllerProvider.notifier).deactivate());
       _watchRustForFallback();
-      ref.read(rustInitProvider);
-      ref.read(listenStatsProvider);
-      initWatchAudioService();
+      ref
+        ..read(rustInitProvider)
+        ..read(listenStatsProvider);
+      unawaited(initWatchAudioService());
     } else {
-      LinkKeepAlive.start();
+      unawaited(LinkKeepAlive.start());
       // 切入联动模式：按需绑定通道并按配对/开关自动连接
       unawaited(ref.read(linkControllerProvider.notifier).init());
       try {

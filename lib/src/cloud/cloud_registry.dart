@@ -14,17 +14,17 @@ import 'providers/uc_provider.dart';
 import 'providers/weiyun_provider.dart';
 
 final List<CloudProvider> cloudProviders = [
-  BaiduProvider(),
+  const BaiduProvider(),
   AliyunProvider(),
-  QuarkProvider(),
-  UcProvider(),
-  Ecloud189Provider(),
-  Mobile139Provider(),
-  ThunderProvider(),
-  Pan123Provider(),
-  PikpakProvider(),
-  LanzouProvider(),
-  WeiyunProvider(),
+  const QuarkProvider(),
+  const UcProvider(),
+  const Ecloud189Provider(),
+  const Mobile139Provider(),
+  const ThunderProvider(),
+  const Pan123Provider(),
+  const PikpakProvider(),
+  const LanzouProvider(),
+  const WeiyunProvider(),
 ];
 
 /// 按 id 查找；未注册返回 null。

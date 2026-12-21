@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -65,7 +66,7 @@ int _compareToken(_Token a, _Token b) {
   if (an != null && bn != null) return an.compareTo(bn);
   if (an != null) return 1;
   if (bn != null) return -1;
-  return a.str!.compareTo(b.str!);
+  return (a.str ?? '').compareTo(b.str ?? '');
 }
 
 /// TS parseVersionParts：剥 v 前缀、数字/字母边界插点、按 `[.\-_+]+`
@@ -85,7 +86,7 @@ List<_Token> _parseVersionParts(String v) {
       final n = s[i + 1];
       final boundary =
           (RegExp(r'\d').hasMatch(c) && RegExp(r'[a-zA-Z]').hasMatch(n)) ||
-              (RegExp(r'[a-zA-Z]').hasMatch(c) && RegExp(r'\d').hasMatch(n));
+          (RegExp(r'[a-zA-Z]').hasMatch(c) && RegExp(r'\d').hasMatch(n));
       if (boundary) spaced.write('.');
     }
   }
@@ -93,9 +94,11 @@ List<_Token> _parseVersionParts(String v) {
       .toString()
       .split(RegExp(r'[.\-_+]'))
       .where((p) => p.isNotEmpty)
-      .map((p) => RegExp(r'^\d+$').hasMatch(p)
-          ? _Token.num(int.tryParse(p) ?? 0)
-          : _Token.str(p.toLowerCase()))
+      .map(
+        (p) => RegExp(r'^\d+$').hasMatch(p)
+            ? _Token.num(int.tryParse(p) ?? 0)
+            : _Token.str(p.toLowerCase()),
+      )
       .toList();
 }
 
@@ -182,12 +185,13 @@ class PluginUpdateService {
       }
       // Baka V2 订阅清单（/bakav2?key=...）：包项可能无 url 只有平台参数，
       // 按 <订阅URL>&p=<平台> 拼出各平台包地址
-      final isBakav2Url = subUrl != null
-          && RegExp(r'/bakav2(\?|$)').hasMatch(subUrl.trim());
+      final isBakav2Url =
+          subUrl != null && RegExp(r'/bakav2(\?|$)').hasMatch(subUrl.trim());
       String? joinP(String p) {
         if (subUrl == null) return null;
         final base = subUrl.trim();
-        return '$base${base.contains('?') ? '&' : '?'}p=${Uri.encodeQueryComponent(p)}';
+        return '$base${base.contains('?') ? '&' : '?'}'
+            'p=${Uri.encodeQueryComponent(p)}';
       }
 
       final out = <({String url, String? version, String? name})>[];
@@ -287,7 +291,7 @@ class PluginUpdateService {
       return entry.items;
     } finally {
       if (identical(_subFetchInFlight[subUrl], inFlight)) {
-        _subFetchInFlight.remove(subUrl);
+        unawaited(_subFetchInFlight.remove(subUrl));
       }
     }
   }
@@ -356,13 +360,14 @@ class PluginUpdateService {
       source.sourceUrl,
       source.name,
     );
-    if (subPlugin != null && subPlugin.version != null) {
-      final hasUpdate = compareVersions(subPlugin.version!, source.version) > 0;
+    final subVersion = subPlugin?.version;
+    if (subPlugin != null && subVersion != null) {
+      final hasUpdate = compareVersions(subVersion, source.version) > 0;
       if (!hasUpdate) {
         return PluginUpdateCheckResult(
           hasUpdate: false,
           currentVersion: source.version,
-          newVersion: subPlugin.version!,
+          newVersion: subVersion,
           updateUrl: subPlugin.url,
         );
       }
@@ -371,7 +376,7 @@ class PluginUpdateService {
         return PluginUpdateCheckResult(
           hasUpdate: true,
           currentVersion: source.version,
-          newVersion: subPlugin.version!,
+          newVersion: subVersion,
           newScript: newScript,
           updateUrl: subPlugin.url,
         );
@@ -442,12 +447,13 @@ class PluginUpdateService {
     PluginSource source,
     PluginUpdateCheckResult checkResult,
   ) async {
-    if (checkResult.newScript == null) {
+    final newScript = checkResult.newScript;
+    if (newScript == null) {
       return (success: false, newSource: null, message: '无新脚本可更新');
     }
     try {
       final newSource = await manager.installFromScript(
-        checkResult.newScript!,
+        newScript,
         fileName: checkResult.updateUrl,
         sourceUrl: checkResult.updateUrl,
       );
@@ -457,8 +463,9 @@ class PluginUpdateService {
         // 列表位置兜底），移除旧插件后让新插件继承该位置。
         final oldSources = manager.sources;
         final oldIndex = oldSources.indexWhere((s) => s.id == source.id);
-        final oldOrder =
-            oldIndex >= 0 ? (oldSources[oldIndex].sortOrder ?? oldIndex) : null;
+        final oldOrder = oldIndex >= 0
+            ? (oldSources[oldIndex].sortOrder ?? oldIndex)
+            : null;
         await manager.remove(source.id);
         if (oldOrder != null) {
           await manager.inheritSortOrder(newSource.id, oldOrder);
@@ -548,9 +555,7 @@ class PluginUpdateService {
         idToSource[source.id] = source;
       }
       if (plugins.isEmpty) return {};
-      final data = await invoker('plugin_update_check', {
-        'plugins': plugins,
-      });
+      final data = await invoker('plugin_update_check', {'plugins': plugins});
       final raw = data['results'];
       if (raw is! List) return null;
       final out =

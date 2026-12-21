@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../player/media_url.dart';
 import '../rust/api.dart' as frb;
 import 'plugin_engine.dart';
@@ -18,8 +19,11 @@ class BakaPluginManager {
   static const int _mediaCacheMax = 128;
 
   /// 是否为 baka 插件（含旧装插件的运行时启发式识别）。
-  bool isBakaPlugin(PluginEngine engine, String pluginId,
-      {PluginSource? source}) {
+  bool isBakaPlugin(
+    PluginEngine engine,
+    String pluginId, {
+    PluginSource? source,
+  }) {
     // 一等 baka 格式优先（安装时按 author 写入，不依赖运行时 author 字符串）
     if (source?.format == PluginFormat.baka) return true;
     final cached = _cache[pluginId];
@@ -59,8 +63,9 @@ class BakaPluginManager {
       return;
     }
     _cache.remove(pluginId);
-    _mediaCache
-        .removeWhere((k, _) => k == pluginId || k.startsWith('$pluginId|'));
+    _mediaCache.removeWhere(
+      (k, _) => k == pluginId || k.startsWith('$pluginId|'),
+    );
   }
 
   List<String> getSupportedQualities(PluginEngine engine, String pluginId) {
@@ -110,7 +115,7 @@ class BakaPluginManager {
       _mediaCache[cacheKey] = res;
       return res;
     } finally {
-      _pending.remove(cacheKey);
+      unawaited(_pending.remove(cacheKey));
     }
   }
 
@@ -158,13 +163,14 @@ class BakaPluginManager {
     String requestedKey,
   ) async {
     try {
-      final response = await engine.call(
-        source.id,
-        'getMediaSource',
-        [musicItem, pluginQ],
+      final response = await engine.call(source.id, 'getMediaSource', [
+        musicItem,
+        pluginQ,
+      ]);
+      return PluginEngine.extractMfPlayableUrl(
+        response,
+        requestedKey: requestedKey,
       );
-      return PluginEngine.extractMfPlayableUrl(response,
-          requestedKey: requestedKey);
     } catch (e) {
       final msg = e is PluginEngineException ? e.message : e.toString();
       if (PluginEngine.isAuthFailureMessage(msg)) rethrow;

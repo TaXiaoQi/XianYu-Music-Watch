@@ -100,7 +100,9 @@ ShareLinkInfo? _parseUrlToProviderLocal(String raw) {
   }
 
   // 天翼：cloud.189.cn/t/xxx（web 分享）；web/share?code=xxx（web 分享页变体）
-  m = RegExp(r'cloud\.189\.cn/(?:t|web/share)/([A-Za-z0-9]+)|cloud\.189\.cn/web/share\?code=([A-Za-z0-9]+)').firstMatch(url);
+  m = RegExp(
+    r'cloud\.189\.cn/(?:t|web/share)/([A-Za-z0-9]+)|cloud\.189\.cn/web/share\?code=([A-Za-z0-9]+)',
+  ).firstMatch(url);
   if (m != null) {
     return ShareLinkInfo(
       providerId: 'ecloud189',

@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:collection';
 
@@ -24,10 +23,18 @@ int _rankOf(String q, List<String> ladder) {
   return i < 0 ? -1 : i;
 }
 
-bool isLosslessQuality(String q) => _rankOf(q, kQualityLadder) >= _losslessStart;
+bool isLosslessQuality(String q) =>
+    _rankOf(q, kQualityLadder) >= _losslessStart;
 
 const Set<String> _lossyHints = {
-  '.mp3', '.m4a', '.aac', '.ogg', '.wma', '.wmv', '.opus', '.webm',
+  '.mp3',
+  '.m4a',
+  '.aac',
+  '.ogg',
+  '.wma',
+  '.wmv',
+  '.opus',
+  '.webm',
 };
 
 bool isDegradedLossless(String quality, String url) {
@@ -84,8 +91,10 @@ class QualitySizeInfo {
 }
 
 class SongQualityProbe {
-  SongQualityProbe({required Future<ResolvedMediaUrl?> Function(String quality) resolveQuality, this.maxConcurrency = 3})
-      : _resolveQuality = resolveQuality;
+  SongQualityProbe({
+    required Future<ResolvedMediaUrl?> Function(String quality) resolveQuality,
+    this.maxConcurrency = 3,
+  }) : _resolveQuality = resolveQuality;
 
   Future<ResolvedMediaUrl?> Function(String quality) _resolveQuality;
   Future<ResolvedMediaUrl?> Function(String quality) get resolveQuality =>
@@ -113,7 +122,9 @@ class SongQualityProbe {
 
   void _touch() => _lastActivity = DateTime.now();
 
-  void attachResolver(Future<ResolvedMediaUrl?> Function(String quality) resolve) {
+  void attachResolver(
+    Future<ResolvedMediaUrl?> Function(String quality) resolve,
+  ) {
     _resolveQuality = resolve;
   }
 
@@ -131,8 +142,13 @@ class SongQualityProbe {
 
   bool get seeded => _seeded;
 
-  void seed(String quality, String url,
-      {Map<String, String>? headers, String? ekey, String? cek}) {
+  void seed(
+    String quality,
+    String url, {
+    Map<String, String>? headers,
+    String? ekey,
+    String? cek,
+  }) {
     if (_seeded || _done.isNotEmpty || _rateLimited || url.isEmpty) return;
     _seeded = true;
     _touch();
@@ -149,9 +165,7 @@ class SongQualityProbe {
   }
 
   void trustDeclared(List<String> declared) {
-    final listed = kQualityLadder.reversed
-        .where(declared.contains)
-        .toList();
+    final listed = kQualityLadder.reversed.where(declared.contains).toList();
     if (listed.isEmpty) return;
     _trustedDeclared = listed;
   }
@@ -161,8 +175,8 @@ class SongQualityProbe {
   Future<QualityProbeResult?> probe(String quality) {
     final existing = _perQuality[quality];
     if (existing != null) return existing;
-    if (_disposed) return Future.value(null);
-    if (failedRecently || _rateLimited) return Future.value(null);
+    if (_disposed) return Future.value();
+    if (failedRecently || _rateLimited) return Future.value();
     _touch();
 
     final future = _runInSlot(() async {
@@ -189,14 +203,16 @@ class SongQualityProbe {
       }
       if (_disposed) return null;
       final actual = resolveActualQuality(res.quality ?? quality, res.url);
-      _done.add(QualityProbeResult(
-        url: res.url,
-        quality: actual,
-        requested: quality,
-        headers: res.headers,
-        ekey: res.ekey,
-        cek: res.cek,
-      ));
+      _done.add(
+        QualityProbeResult(
+          url: res.url,
+          quality: actual,
+          requested: quality,
+          headers: res.headers,
+          ekey: res.ekey,
+          cek: res.cek,
+        ),
+      );
       _dedupeSameUrl();
       return QualityProbeResult(
         url: res.url,
@@ -265,10 +281,12 @@ class SongQualityProbe {
     while (_active < maxConcurrency && _queue.isNotEmpty) {
       _active++;
       final task = _queue.removeFirst();
-      task().whenComplete(() {
-        _active--;
-        _pump();
-      });
+      unawaited(
+        task().whenComplete(() {
+          _active--;
+          _pump();
+        }),
+      );
     }
   }
 
@@ -301,8 +319,7 @@ class SongQualityProbe {
       if (res != null && res.url.isNotEmpty) {
         // 蝰蛇音效流无法被标准解码器还原，跳过该档继续降级。
         if (isViperEncodedStream(res.url)) {
-          AppLog.debug('quality',
-              '跳过蝰蛇音效流 q=$q（VIPER 编码不可解）');
+          AppLog.debug('quality', '跳过蝰蛇音效流 q=$q（VIPER 编码不可解）');
           continue;
         }
         return res;
@@ -353,8 +370,14 @@ final class OnlineQualityProbeRegistry {
     return probe;
   }
 
-  void seed(String songKey, String quality, String url,
-      {Map<String, String>? headers, String? ekey, String? cek}) {
+  void seed(
+    String songKey,
+    String quality,
+    String url, {
+    Map<String, String>? headers,
+    String? ekey,
+    String? cek,
+  }) {
     final probe = _registry[songKey];
     if (probe == null) {
       _registry[songKey] = SongQualityProbe(
@@ -413,4 +436,4 @@ final class OnlineQualityProbeRegistry {
 }
 
 final OnlineQualityProbeRegistry onlineQualityProbeRegistry =
-    OnlineQualityProbeRegistry(maxConcurrency: 3);
+    OnlineQualityProbeRegistry();

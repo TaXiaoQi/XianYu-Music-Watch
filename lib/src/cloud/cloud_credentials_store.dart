@@ -14,8 +14,10 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart';
 import 'package:flutter/foundation.dart' hide Key;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../core/secure_store.dart';
 import 'cloud_folder_selection_store.dart';
 import 'cloud_types.dart';
@@ -49,6 +51,9 @@ const String _kFolderNamesSyncKey = '__fnames__';
 /// 为服务端 uid 或昵称哈希（u_ 前缀）。
 final RegExp _legacyIdRe = RegExp(r'^[0-9a-f]{12}$');
 
+/// 网盘绑定凭据本地仓库：AES-256-CBC 加密落盘，管理账号列表、跨设备
+/// 同步导出/导入（v2 双时钟 LWW）、目录选择与直链缓存清理，并通过
+/// [ChangeNotifier] 通知监听页面刷新。
 class CloudCredentialsStore extends ChangeNotifier {
   CloudCredentialsStore._();
 
@@ -82,8 +87,11 @@ class CloudCredentialsStore extends ChangeNotifier {
 
   /// 跨设备同步密钥：sha256(`cloud_creds.v1:<ciyuanxiId>`)，与插件用户
   /// 变量同步（PluginUserVarCrypto）同款账号派生方式，同账号三端可互解。
-  static Key _syncKey(String ciyuanxiId) => Key(Uint8List.fromList(
-      sha256.convert(utf8.encode('cloud_creds.v1:$ciyuanxiId')).bytes));
+  static Key _syncKey(String ciyuanxiId) => Key(
+    Uint8List.fromList(
+      sha256.convert(utf8.encode('cloud_creds.v1:$ciyuanxiId')).bytes,
+    ),
+  );
 
   Future<String> _sealWithKey(String plain, Key key) async {
     final iv = IV.fromSecureRandom(16);
@@ -115,14 +123,14 @@ class CloudCredentialsStore extends ChangeNotifier {
       _unsealWithKey(stored, await _aesKey());
 
   Future<Map<String, List<CloudAccount>>> _ensureLoaded() async {
-    if (_cache != null) return _cache!;
+    final cached = _cache;
+    if (cached != null) return cached;
     final map = <String, List<CloudAccount>>{};
     try {
       final stored = await SecureStore.read(_kCloudCredsKey);
       final plain = stored == null ? null : await _unseal(stored);
       if (plain != null) {
-        final raw = jsonDecode(plain) as Map<String, dynamic>;
-        raw.forEach((k, v) {
+        decodeJsonMap(plain).forEach((k, v) {
           if (v is List) {
             map[k] = v
                 .whereType<Map<String, dynamic>>()
@@ -158,7 +166,7 @@ class CloudCredentialsStore extends ChangeNotifier {
     try {
       final raw = await SecureStore.read(_kCloudSyncMetaKey);
       if (raw == null || raw.isEmpty) return;
-      final meta = jsonDecode(raw) as Map<String, dynamic>;
+      final meta = decodeJsonMap(raw);
       _changeAt = meta['changeAt'] is int ? meta['changeAt'] as int : null;
       _syncedAt = meta['syncedAt'] is int ? meta['syncedAt'] as int : null;
     } catch (e) {
@@ -169,11 +177,12 @@ class CloudCredentialsStore extends ChangeNotifier {
   Future<void> _writeMeta() async {
     try {
       await SecureStore.write(
-          _kCloudSyncMetaKey,
-          jsonEncode({
-            if (_changeAt != null) 'changeAt': _changeAt,
-            if (_syncedAt != null) 'syncedAt': _syncedAt,
-          }));
+        _kCloudSyncMetaKey,
+        jsonEncode({
+          if (_changeAt != null) 'changeAt': _changeAt,
+          if (_syncedAt != null) 'syncedAt': _syncedAt,
+        }),
+      );
     } catch (e) {
       AppLog.warn('cloud', '同步时钟写入失败: $e');
     }
@@ -184,8 +193,9 @@ class CloudCredentialsStore extends ChangeNotifier {
     if (map == null) return;
     _changeAt = DateTime.now().millisecondsSinceEpoch;
     try {
-      final json =
-          jsonEncode(map.map((k, v) => MapEntry(k, v.map((a) => a.toJson()).toList())));
+      final json = jsonEncode(
+        map.map((k, v) => MapEntry(k, v.map((a) => a.toJson()).toList())),
+      );
       await SecureStore.write(_kCloudCredsKey, await _seal(json));
     } catch (e) {
       AppLog.warn('cloud', '网盘凭据写入失败: $e');
@@ -246,6 +256,7 @@ class CloudCredentialsStore extends ChangeNotifier {
     await _writeMeta();
   }
 
+  /// 列出指定网盘服务商下已绑定的全部账号（未绑定时返回空列表）。
   Future<List<CloudAccount>> accountsFor(String providerId) async {
     final map = await _ensureLoaded();
     return map[providerId] ?? const [];
@@ -253,7 +264,9 @@ class CloudCredentialsStore extends ChangeNotifier {
 
   /// 按 accountId 取凭据；未绑定返回 null。
   Future<Map<String, String>?> credFor(
-      String providerId, String accountId) async {
+    String providerId,
+    String accountId,
+  ) async {
     final list = await accountsFor(providerId);
     for (final a in list) {
       if (a.accountId == accountId) return a.cred;
@@ -284,7 +297,10 @@ class CloudCredentialsStore extends ChangeNotifier {
     if (!_legacyIdRe.hasMatch(account.accountId)) {
       final before = list.length;
       list.removeWhere(
-          (a) => a.accountId != account.accountId && _legacyIdRe.hasMatch(a.accountId));
+        (a) =>
+            a.accountId != account.accountId &&
+            _legacyIdRe.hasMatch(a.accountId),
+      );
       if (list.length != before) {
         AppLog.debug('cloud', '清理遗留兜底账号 ${before - list.length} 条');
       }
@@ -293,10 +309,11 @@ class CloudCredentialsStore extends ChangeNotifier {
     await _persist();
   }
 
+  /// 移除指定网盘账号并持久化；若该盘已无账号则清理其映射键。
   Future<void> removeAccount(String providerId, String accountId) async {
     final map = await _ensureLoaded();
-    final list = [...?map[providerId]];
-    list.removeWhere((a) => a.accountId == accountId);
+    final list = [...?map[providerId]]
+      ..removeWhere((a) => a.accountId == accountId);
     if (list.isEmpty) {
       map.remove(providerId);
     } else {
@@ -307,7 +324,10 @@ class CloudCredentialsStore extends ChangeNotifier {
 
   /// 刷新已绑定账号的凭据（token 轮换类盘用，如阿里 refresh_token 单次有效）。
   Future<void> updateCred(
-      String providerId, String accountId, Map<String, String> cred) async {
+    String providerId,
+    String accountId,
+    Map<String, String> cred,
+  ) async {
     final map = await _ensureLoaded();
     final list = [...?map[providerId]];
     final idx = list.indexWhere((a) => a.accountId == accountId);
@@ -362,16 +382,19 @@ class CloudCredentialsStore extends ChangeNotifier {
   /// 返回 `(applied, changed)`：applied=是否应用了云端；changed=本地内容
   /// 是否实际变化。
   Future<({bool applied, bool changed})> importFromSync(
-      String sealed, String ciyuanxiId) async {
+    String sealed,
+    String ciyuanxiId,
+  ) async {
     final plain = _unsealWithKey(sealed, _syncKey(ciyuanxiId));
     if (plain == null) throw const CloudException('同步凭据解密失败');
-    final raw = jsonDecode(plain) as Map<String, dynamic>;
+    final raw = decodeJsonMap(plain);
     final tsRaw = raw.remove(_kTsSyncKey);
     final cloudTs = tsRaw is int ? tsRaw : null;
     await _ensureLoaded();
     // 本地较新：跳过下发，防止云端旧包覆盖本地新凭据（轮换类盘致命）
-    if (cloudTs != null && _changeAt != null && cloudTs < _changeAt!) {
-      AppLog.debug('cloud', '网盘同步：本地较新($_changeAt)，跳过云端下发');
+    final localChangeAt = _changeAt;
+    if (cloudTs != null && localChangeAt != null && cloudTs < localChangeAt) {
+      AppLog.debug('cloud', '网盘同步：本地较新($localChangeAt)，跳过云端下发');
       return (applied: false, changed: false);
     }
     // 解析目录选择保留键
@@ -409,12 +432,13 @@ class CloudCredentialsStore extends ChangeNotifier {
     });
     if (cloudTs != null) {
       // v2：整体替换，无变化不落盘
-      final accountsChanged = _accountsJson(_cache ?? const {}) !=
-          _accountsJson(incomingAccounts);
-      final foldersChanged =
-          await CloudFolderSelectionStore.instance.replaceAllPaths(sel);
-      final namesChanged =
-          await CloudFolderNameCache.instance.replaceAllNames(names);
+      final accountsChanged =
+          _accountsJson(_cache ?? const {}) != _accountsJson(incomingAccounts);
+      final foldersChanged = await CloudFolderSelectionStore.instance
+          .replaceAllPaths(sel);
+      final namesChanged = await CloudFolderNameCache.instance.replaceAllNames(
+        names,
+      );
       if (accountsChanged || foldersChanged || namesChanged) {
         _cache = incomingAccounts;
         await _persist(); // 会把 changeAt 推到 now，下面立刻对齐回云端时钟
@@ -423,12 +447,13 @@ class CloudCredentialsStore extends ChangeNotifier {
         await alignSynced(cloudTs);
       }
       AppLog.debug(
-          'cloud',
-          '网盘同步：已应用云端(v2) 变更='
-          '${accountsChanged || foldersChanged || namesChanged}');
+        'cloud',
+        '网盘同步：已应用云端(v2) 变更='
+            '${accountsChanged || foldersChanged || namesChanged}',
+      );
       return (
         applied: true,
-        changed: accountsChanged || foldersChanged || namesChanged
+        changed: accountsChanged || foldersChanged || namesChanged,
       );
     }
     // 旧格式（v1）：并集合并（旧行为）；有变化留给上传推 v2，无变化视为已对齐
@@ -441,7 +466,7 @@ class CloudCredentialsStore extends ChangeNotifier {
       final namesMerged = await CloudFolderNameCache.instance.mergeNames(names);
       changed = namesMerged || changed;
     }
-    final merged = _cache!;
+    final merged = _cache ?? <String, List<CloudAccount>>{};
     final before = _accountsJson(merged);
     raw.forEach((k, v) {
       if (v is! List) return;
@@ -473,7 +498,13 @@ class CloudCredentialsStore extends ChangeNotifier {
   /// 内容对比稳定序列化：provider 键排序 + 盘内条目序无关（同 Core
   /// stable_ledger_json 的「键序/条目序无关」对比语义）。
   String _accountsJson(Map<String, List<CloudAccount>> map) => jsonEncode(
-      Map.fromEntries(map.entries.toList()
-        ..sort((a, b) => a.key.compareTo(b.key))
-      ).map((k, v) => MapEntry(k, v.map((a) => a.toJson()).toList())));
+    Map.fromEntries(
+      map.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+    ).map((k, v) => MapEntry(k, v.map((a) => a.toJson()).toList())),
+  );
 }
+
+/// 网盘凭据仓库 provider：UI 通过注入读取，不直接依赖全局单例。
+final cloudCredentialsStoreProvider = Provider<CloudCredentialsStore>(
+  (ref) => CloudCredentialsStore.instance,
+);

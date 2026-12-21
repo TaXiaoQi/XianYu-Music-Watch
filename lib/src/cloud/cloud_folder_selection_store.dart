@@ -11,6 +11,7 @@
 import 'dart:convert';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../core/secure_store.dart';
 
 const String _kFolderSelKey = 'xianyu.cloud.folder_sel.v1';
@@ -32,13 +33,13 @@ class CloudFolderNameCache {
   Map<String, Map<String, String>>? _cache;
 
   Future<Map<String, Map<String, String>>> _ensureLoaded() async {
-    if (_cache != null) return _cache!;
+    final cached = _cache;
+    if (cached != null) return cached;
     final map = <String, Map<String, String>>{};
     try {
       final stored = await SecureStore.read(_kNamesKey);
       if (stored != null && stored.isNotEmpty) {
-        final raw = jsonDecode(stored) as Map<String, dynamic>;
-        raw.forEach((k, v) {
+        decodeJsonMap(stored).forEach((k, v) {
           if (v is Map) {
             map[k] = v.map((kk, vv) => MapEntry('$kk', '$vv'));
           }
@@ -94,7 +95,10 @@ class CloudFolderNameCache {
     }..removeWhere((k, v) => v.isEmpty);
     // 键序无关内容对比（jsonEncode 归一，避免引入 collection 依赖）
     String norm(Map<String, Map<String, String>> m) => jsonEncode(
-        Map.fromEntries(m.entries.toList()..sort((a, b) => a.key.compareTo(b.key))));
+      Map.fromEntries(
+        m.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+      ),
+    );
     if (norm(map) == norm(normalized)) return false;
     _cache = normalized;
     await _persist();
@@ -136,13 +140,13 @@ class CloudFolderSelectionStore {
   Map<String, List<String>>? _cache;
 
   Future<Map<String, List<String>>> _ensureLoaded() async {
-    if (_cache != null) return _cache!;
+    final cached = _cache;
+    if (cached != null) return cached;
     final map = <String, List<String>>{};
     try {
       final stored = await SecureStore.read(_kFolderSelKey);
       if (stored != null && stored.isNotEmpty) {
-        final raw = jsonDecode(stored) as Map<String, dynamic>;
-        raw.forEach((k, v) {
+        decodeJsonMap(stored).forEach((k, v) {
           if (v is List) {
             map[k] = v.whereType<String>().toList();
           }
@@ -198,8 +202,10 @@ class CloudFolderSelectionStore {
         if (e.key.isNotEmpty) e.key: e.value.toSet().toList(),
     }..removeWhere((k, v) => v.isEmpty);
     String norm(Map<String, List<String>> m) => jsonEncode(
-        Map.fromEntries(m.entries.toList()
-          ..sort((a, b) => a.key.compareTo(b.key))));
+      Map.fromEntries(
+        m.entries.toList()..sort((a, b) => a.key.compareTo(b.key)),
+      ),
+    );
     if (norm(map) == norm(normalized)) return false;
     _cache = normalized;
     await _persist();

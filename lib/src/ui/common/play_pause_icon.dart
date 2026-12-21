@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 /// 播放/暂停图标形变过渡：Material 内置 play_pause 形变路径，
@@ -25,14 +26,16 @@ class _PlayPauseMorphIconState extends State<PlayPauseMorphIcon>
     duration: const Duration(milliseconds: 300),
     value: widget.playing ? 1.0 : 0.0,
   );
-  late final CurvedAnimation _progress =
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
+  late final CurvedAnimation _progress = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+  );
 
   @override
   void didUpdateWidget(covariant PlayPauseMorphIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.playing != widget.playing) {
-      widget.playing ? _controller.forward() : _controller.reverse();
+      unawaited(widget.playing ? _controller.forward() : _controller.reverse());
     }
   }
 

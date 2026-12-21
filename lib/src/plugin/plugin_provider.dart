@@ -4,20 +4,20 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/auth_provider.dart';
 import '../core/app_http.dart' show appGet;
 import '../core/application_logger.dart';
 import '../core/db_path.dart';
 import '../core/rust_init.dart';
-import '../auth/auth_provider.dart';
+import '../i18n/i18n.dart';
 import '../rust/api.dart' as frb;
-import 'baka_plugin_manager.dart';
 import '../sync/plugin_update_tombstones.dart';
+import 'baka_plugin_manager.dart';
 import 'plugin_engine.dart';
 import 'plugin_models.dart';
 import 'plugin_store.dart';
 import 'plugin_subscriptions.dart';
 import 'plugin_user_vars.dart';
-import '../i18n/i18n.dart';
 
 const _bilibiliCookieKeys = {
   'SESSDATA',
@@ -47,16 +47,22 @@ class PluginInstallCancelled implements Exception {
 /// body 中途断流时 chunk 流会永久挂起（安装无响应卡死的根因，对齐移动端 bodyTimeout）
 const Duration _bodyTimeout = Duration(seconds: 60);
 
-Future<String?> fetchPluginScript(String url, {bool Function()? cancelled}) async {
+Future<String?> fetchPluginScript(
+  String url, {
+  bool Function()? cancelled,
+}) async {
   try {
     if (cancelled?.call() ?? false) return null;
     final uri = Uri.parse(url);
-    final resp = await appGet(uri, headers: const {
-      'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-              '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      'Accept': '*/*',
-    }).timeout(const Duration(seconds: 20));
+    final resp = await appGet(
+      uri,
+      headers: const {
+        'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': '*/*',
+      },
+    ).timeout(const Duration(seconds: 20));
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       await resp.drain<void>();
       return null;
@@ -215,8 +221,8 @@ class PluginManager extends StateNotifier<PluginListState> {
     final fallbackName = isLx
         ? (info['name'] ?? fileName ?? tr('未知插件'))
         : ((metadata['pluginName'] ?? metadata['platform']) ??
-            fileName ??
-            tr('未知插件'));
+              fileName ??
+              tr('未知插件'));
     final mAuthor = isLx
         ? (info['author'] ?? '')
         : (metadata['author']?.toString() ?? '');
@@ -236,15 +242,14 @@ class PluginManager extends StateNotifier<PluginListState> {
       format: isLx
           ? PluginFormat.lx
           : (isAnime
-              ? PluginFormat.anime
-              : (isBakaV2 ? PluginFormat.baka : PluginFormat.musicfree)),
+                ? PluginFormat.anime
+                : (isBakaV2 ? PluginFormat.baka : PluginFormat.musicfree)),
       version: mVersion,
       author: mAuthor,
       description: mDesc,
       filePath: path,
       sourceUrl: sourceUrl ?? '',
       importedAt: DateTime.now().millisecondsSinceEpoch,
-      enabled: true,
       sources: sources,
       sortOrder: state.sources.length,
     );
@@ -299,7 +304,10 @@ class PluginManager extends StateNotifier<PluginListState> {
     }
   }
 
-  List<Map<String, dynamic>>? _parsePluginList(String content, {String? sourceUrl}) {
+  List<Map<String, dynamic>>? _parsePluginList(
+    String content, {
+    String? sourceUrl,
+  }) {
     final trimmed = content.trim();
     if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
     try {
@@ -311,7 +319,13 @@ class PluginManager extends StateNotifier<PluginListState> {
         var v = json['plugins'] ?? json['plugin'];
         if (v is! List) {
           // Baka V2 订阅清单（/bakav2?key=...）的宽容形状
-          for (final key in const ['packages', 'items', 'providers', 'platforms', 'data']) {
+          for (final key in const [
+            'packages',
+            'items',
+            'providers',
+            'platforms',
+            'data',
+          ]) {
             if (json[key] is List) {
               v = json[key];
               break;
@@ -325,23 +339,30 @@ class PluginManager extends StateNotifier<PluginListState> {
       if (list == null || list.isEmpty) return null;
       // Baka V2 包项可能无 url 只有平台参数（p/platform/...）：
       // 按 <订阅URL>&p=<平台> 拼出各平台包地址
-      final isBakav2Url = sourceUrl != null
-          && RegExp(r'/bakav2(\?|$)').hasMatch(sourceUrl.trim());
+      final isBakav2Url =
+          sourceUrl != null &&
+          RegExp(r'/bakav2(\?|$)').hasMatch(sourceUrl.trim());
       final items = list
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())
           .map((e) {
-        if ((e['url'] ?? '').toString().isNotEmpty) return e;
-        if (!isBakav2Url) return e;
-        final p = (e['p'] ?? e['platform'] ?? e['platformKey'] ?? e['package'] ?? '')
-            .toString()
-            .trim();
-        if (p.isEmpty) return e;
-        final base = sourceUrl.trim();
-        final url =
-            '$base${base.contains('?') ? '&' : '?'}p=${Uri.encodeQueryComponent(p)}';
-        return <String, dynamic>{...e, 'url': url};
-      })
+            if ((e['url'] ?? '').toString().isNotEmpty) return e;
+            if (!isBakav2Url) return e;
+            final p =
+                (e['p'] ??
+                        e['platform'] ??
+                        e['platformKey'] ??
+                        e['package'] ??
+                        '')
+                    .toString()
+                    .trim();
+            if (p.isEmpty) return e;
+            final base = sourceUrl.trim();
+            final url =
+                '$base${base.contains('?') ? '&' : '?'}'
+                'p=${Uri.encodeQueryComponent(p)}';
+            return <String, dynamic>{...e, 'url': url};
+          })
           .where((e) => (e['url'] ?? '').toString().isNotEmpty)
           .toList();
       if (items.isEmpty) return null;
@@ -493,7 +514,7 @@ class PluginManager extends StateNotifier<PluginListState> {
       final remapped = current
           .map(
             (s) => idToIndex.containsKey(s.id)
-                ? s.copyWith(sortOrder: idToIndex[s.id]!)
+                ? s.copyWith(sortOrder: idToIndex[s.id])
                 : s,
           )
           .toList();
@@ -510,9 +531,11 @@ class PluginManager extends StateNotifier<PluginListState> {
       final current = state.sources.where((s) => s.id == id).toList();
       if (current.isEmpty || current.first.sortOrder == sortOrder) return;
       final engine = await _getEngine();
-      final list = sortPluginSources(state.sources
-          .map((s) => s.id == id ? s.copyWith(sortOrder: sortOrder) : s)
-          .toList());
+      final list = sortPluginSources(
+        state.sources
+            .map((s) => s.id == id ? s.copyWith(sortOrder: sortOrder) : s)
+            .toList(),
+      );
       await engine.store.saveSources(list);
       state = PluginListState(sources: list);
     });
@@ -539,8 +562,9 @@ class PluginManager extends StateNotifier<PluginListState> {
     if (newSource.id == oldId) return;
     // 更新换 id 后保持原插件在列表中的排序位置，避免更新即沉底
     final oldIndex = state.sources.indexWhere((s) => s.id == oldId);
-    final oldOrder =
-        oldIndex >= 0 ? (state.sources[oldIndex].sortOrder ?? oldIndex) : null;
+    final oldOrder = oldIndex >= 0
+        ? (state.sources[oldIndex].sortOrder ?? oldIndex)
+        : null;
     await engine.destroy(oldId);
     await engine.store.deleteScript(oldId);
     final list = state.sources.where((s) => s.id != oldId).toList();

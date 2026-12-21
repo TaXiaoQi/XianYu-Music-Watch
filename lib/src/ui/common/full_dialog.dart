@@ -3,14 +3,16 @@ import 'package:flutter/material.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import 'press_scale.dart';
-import '../common/theme_colors.dart';
+import 'theme_colors.dart';
 
 Future<T?> showFullDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
 }) {
-  return Navigator.of(context, rootNavigator: true)
-      .push(_FullDialogRoute<T>(builder: builder));
+  return Navigator.of(
+    context,
+    rootNavigator: true,
+  ).push(_FullDialogRoute<T>(builder: builder));
 }
 
 class _FullDialogRoute<T> extends PageRoute<T> {
@@ -37,13 +39,14 @@ class _FullDialogRoute<T> extends PageRoute<T> {
   Duration get transitionDuration => const Duration(milliseconds: 220);
 
   @override
-  Widget buildPage(context, animation, secondaryAnimation) =>
-      builder(context);
+  Widget buildPage(context, animation, secondaryAnimation) => builder(context);
 
   @override
   Widget buildTransitions(context, animation, secondaryAnimation, child) {
-    final curved =
-        CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+    );
     return FadeTransition(
       opacity: curved,
       child: ScaleTransition(
@@ -71,7 +74,7 @@ class FullDialogScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watchScale();
     return Scaffold(
-      backgroundColor: const Color(0xFF101014),
+      backgroundColor: kBackgroundDeep,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -138,8 +141,9 @@ class FullDialogButton extends StatelessWidget {
           backgroundColor: primary
               ? kAccent
               : Colors.white.withValues(alpha: 0.10),
-          foregroundColor:
-              primary ? Colors.white : Colors.white.withValues(alpha: 0.75),
+          foregroundColor: primary
+              ? Colors.white
+              : Colors.white.withValues(alpha: 0.75),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(21 * s),
           ),
@@ -248,9 +252,7 @@ class _OptionButton extends StatelessWidget {
                 : Colors.white.withValues(alpha: 0.07),
             borderRadius: BorderRadius.circular(24 * s),
             border: Border.all(
-              color: selected
-                  ? kAccent
-                  : Colors.white.withValues(alpha: 0.08),
+              color: selected ? kAccent : Colors.white.withValues(alpha: 0.08),
               width: selected ? 1.6 : 1,
             ),
           ),
@@ -269,8 +271,7 @@ class _OptionButton extends StatelessWidget {
                 ),
               ),
               if (selected)
-                Icon(Icons.check_rounded,
-                    size: 18 * s, color: kAccent),
+                Icon(Icons.check_rounded, size: 18 * s, color: kAccent),
             ],
           ),
         ),

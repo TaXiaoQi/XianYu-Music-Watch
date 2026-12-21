@@ -14,9 +14,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('watchBackupFileName 命名格式', () {
-    expect(RegExp(r'^xianyu-backup-\d{4}-\d{2}-\d{2}\.json$').hasMatch(
-      watchBackupFileName(),
-    ), isTrue);
+    expect(
+      RegExp(
+        r'^xianyu-backup-\d{4}-\d{2}-\d{2}\.json$',
+      ).hasMatch(watchBackupFileName()),
+      isTrue,
+    );
   });
 
   test('CloudSong.fromJson 兼容移动端备份字段', () {
@@ -49,16 +52,16 @@ void main() {
   });
 
   test('CloudPlaylist toJson→fromJson 往返', () {
-    final p = CloudPlaylist(
+    const p = CloudPlaylist(
       cloudId: 'c1',
       name: '我的歌单',
       songs: [
-        const CloudSong(path: '/a.flac', title: 'A', artist: '甲'),
-        const CloudSong(path: 'plugin://x/1', title: 'B', pluginId: 'kg'),
+        CloudSong(path: '/a.flac', title: 'A', artist: '甲'),
+        CloudSong(path: 'plugin://x/1', title: 'B', pluginId: 'kg'),
       ],
       sourcePluginId: 'kw',
       sourceUrl: 'https://example.com/pl',
-      sourceRaw: const {'k': 'v'},
+      sourceRaw: {'k': 'v'},
     );
     final p2 = CloudPlaylist.fromJson(
       jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>,
@@ -133,10 +136,9 @@ void main() {
     test('data 非 Map 抛结构无效', () {
       final svc = container.read(watchBackupProvider);
       expect(
-        () => svc.importJson(jsonEncode({
-          'schema': 'xianyu-music.app-backup',
-          'data': [],
-        })),
+        () => svc.importJson(
+          jsonEncode({'schema': 'xianyu-music.app-backup', 'data': []}),
+        ),
         throwsFormatException,
       );
     });
@@ -195,18 +197,20 @@ void main() {
 
     test('损坏的收藏条目被跳过不致失败', () async {
       final svc = container.read(watchBackupProvider);
-      final r = await svc.importJson(jsonEncode({
-        'schema': 'xianyu-music.app-backup',
-        'version': 2,
-        'platform': 'watch',
-        'data': {
-          'favorites': [
-            'not-a-map',
-            {'path': ''},
-          ],
-          'playlists': [],
-        },
-      }));
+      final r = await svc.importJson(
+        jsonEncode({
+          'schema': 'xianyu-music.app-backup',
+          'version': 2,
+          'platform': 'watch',
+          'data': {
+            'favorites': [
+              'not-a-map',
+              {'path': ''},
+            ],
+            'playlists': [],
+          },
+        }),
+      );
       expect(r['favorites'], 0);
     });
   });

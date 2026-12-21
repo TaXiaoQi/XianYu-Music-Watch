@@ -6,6 +6,7 @@ import '../plugin/plugin_catalog.dart';
 import '../plugin/plugin_models.dart';
 import '../plugin/plugin_provider.dart';
 import '../ui/common/full_dialog.dart';
+import '../ui/common/watch_toast.dart';
 import 'playlist_store.dart';
 
 /// 从源端（插件歌单）更新歌单：
@@ -25,7 +26,7 @@ Future<CloudPlaylist?> updatePlaylistFromSource(
       .where((s) => s.id == pluginId && s.enabled)
       .firstOrNull;
   if (source == null) {
-    _toast(context, tr('音源插件未安装或未启用，无法更新'));
+    showWatchToast(context, tr('音源插件未安装或未启用，无法更新'));
     return null;
   }
 
@@ -33,23 +34,22 @@ Future<CloudPlaylist?> updatePlaylistFromSource(
   try {
     sourceSongs = await _fetchSourceSongs(ref, source, playlist);
   } catch (e) {
-    if (context.mounted) _toast(context, tr('获取源歌单失败：{e}', {'e': e}));
+    if (context.mounted) showWatchToast(context, tr('获取源歌单失败：{e}', {'e': e}));
     return null;
   }
   if (sourceSongs.isEmpty) {
-    if (context.mounted) _toast(context, tr('源端歌单为空或获取失败'));
+    if (context.mounted) showWatchToast(context, tr('源端歌单为空或获取失败'));
     return null;
   }
 
   final sourceKeys = sourceSongs.map((s) => s.path).toSet();
   final localKeys = playlist.songs.map((s) => s.path).toSet();
-  final addCount =
-      sourceSongs.where((s) => !localKeys.contains(s.path)).length;
+  final addCount = sourceSongs.where((s) => !localKeys.contains(s.path)).length;
   final removeCount = playlist.songs
       .where((s) => !s.addedInApp && !sourceKeys.contains(s.path))
       .length;
   if (addCount == 0 && removeCount == 0) {
-    if (context.mounted) _toast(context, tr('已是最新，与源端一致'));
+    if (context.mounted) showWatchToast(context, tr('已是最新，与源端一致'));
     return null;
   }
 
@@ -67,7 +67,7 @@ Future<CloudPlaylist?> updatePlaylistFromSource(
     fullSync: fullSync,
   );
   if (context.mounted) {
-    _toast(
+    showWatchToast(
       context,
       fullSync
           ? tr('已完全同步：新增 {n} 首，移除 {m} 首', {'n': addCount, 'm': removeCount})
@@ -96,8 +96,11 @@ Future<List<CloudSong>> _fetchSourceSongs(
     var maxPageSize = 0;
     final total = (raw['trackCount'] as num?)?.toInt() ?? 0;
     while (page <= 50) {
-      final result =
-          await catalog.getMusicSheetInfoWithEnd(source, raw, page: page);
+      final result = await catalog.getMusicSheetInfoWithEnd(
+        source,
+        raw,
+        page: page,
+      );
       if (result.songs.isEmpty) break;
       final fresh = result.songs.where((r) {
         final key = '${r.songmid}|${r.name}|${r.singer}';
@@ -120,26 +123,28 @@ Future<List<CloudSong>> _fetchSourceSongs(
     // 插件对酷狗/汽水/网易云/QQ/酷我歌单解析失败：宿主兜底
     if (results.isEmpty && url != null && url.isNotEmpty) {
       final hostTracks = await catalog.importHostSheetRaw(source, url);
-      results.addAll(hostTracks
-          .map((e) => mfItemToSearchResult(e, source))
-          .where((r) => r.name.isNotEmpty));
+      results.addAll(
+        hostTracks
+            .map((e) => mfItemToSearchResult(e, source))
+            .where((r) => r.name.isNotEmpty),
+      );
     }
   }
   return results.map((r) => _cloudSongOf(source, r)).toList();
 }
 
 CloudSong _cloudSongOf(PluginSource source, PluginSearchResult r) => CloudSong(
-      path: 'plugin://${source.id}/${r.songmid}',
-      title: r.name,
-      artist: r.singer,
-      album: r.albumName,
-      durationSec: parseIntervalMs(r.interval) ~/ 1000,
-      coverUrl: r.img,
-      pluginId: source.id,
-      source: r.source,
-      format: source.format.value,
-      musicInfo: r.toJson(),
-    );
+  path: 'plugin://${source.id}/${r.songmid}',
+  title: r.name,
+  artist: r.singer,
+  album: r.albumName,
+  durationSec: parseIntervalMs(r.interval) ~/ 1000,
+  coverUrl: r.img,
+  pluginId: source.id,
+  source: r.source,
+  format: source.format.value,
+  musicInfo: r.toJson(),
+);
 
 /// 与移动端 applySourceSync 相同的合并逻辑，落到本地云端歌单快照
 Future<CloudPlaylist> _applySourceSync(
@@ -148,8 +153,9 @@ Future<CloudPlaylist> _applySourceSync(
   required bool fullSync,
 }) async {
   final localKeys = playlist.songs.map((s) => s.path).toSet();
-  final additions =
-      sourceSongs.where((s) => !localKeys.contains(s.path)).toList();
+  final additions = sourceSongs
+      .where((s) => !localKeys.contains(s.path))
+      .toList();
   var nextSongs = [...playlist.songs, ...additions];
   if (fullSync) {
     final sourceKeys = sourceSongs.map((s) => s.path).toSet();
@@ -185,11 +191,5 @@ Future<String?> _showSyncModeDialog(
       ('add', tr('仅添加 {n} 首新歌', {'n': addCount})),
       ('full', tr('完全同步（移除 {m} 首）', {'m': removeCount})),
     ],
-  );
-}
-
-void _toast(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
   );
 }

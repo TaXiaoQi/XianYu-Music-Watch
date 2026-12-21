@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -48,7 +49,8 @@ class _RootBackScopeState extends State<RootBackScope> {
   void _handleBack() {
     final c = widget.pageCtrl;
     if (c != null && c.hasClients) {
-      final busy = c.position.isScrollingNotifier.value ||
+      final busy =
+          c.position.isScrollingNotifier.value ||
           DateTime.now().difference(_lastPageChange) <
               const Duration(milliseconds: 600);
       if (busy) return;
@@ -63,9 +65,11 @@ class _RootBackScopeState extends State<RootBackScope> {
         return;
       }
     }
-    const MethodChannel('xianyu/system_nav')
-        .invokeMethod('moveTaskToBack')
-        .catchError((_) {});
+    unawaited(
+      const MethodChannel(
+        'xianyu/system_nav',
+      ).invokeMethod<void>('moveTaskToBack').catchError((_) {}),
+    );
   }
 
   @override

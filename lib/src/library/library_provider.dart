@@ -1,9 +1,10 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/application_logger.dart';
 import '../core/db_path.dart';
+import '../core/json_parse.dart';
 import '../core/settings.dart';
 import '../player/player_provider.dart';
 import '../rust/api.dart';
@@ -164,7 +165,7 @@ class LibraryState {
 
 class LibraryNotifier extends StateNotifier<LibraryState> {
   LibraryNotifier(this._ref) : super(const LibraryState()) {
-    load();
+    unawaited(load());
   }
 
   final Ref _ref;
@@ -190,20 +191,20 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       final artistsJson = results[2];
       final albumsJson = results[3];
       final treeJson = results[4];
-      final folders = (jsonDecode(foldersJson) as List)
+      final folders = decodeJsonList(foldersJson)
           .map((e) => (e as Map<String, dynamic>)['path'] as String? ?? '')
           .where((p) => p.isNotEmpty)
           .toList();
       state = LibraryState(
         songs: _parseSongs(songsJson),
         folders: folders,
-        artists: (jsonDecode(artistsJson) as List)
-            .map((e) => ArtistInfo.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        albums: (jsonDecode(albumsJson) as List)
-            .map((e) => AlbumInfo.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        folderRoot: (jsonDecode(treeJson) as List)
+        artists: decodeJsonList(
+          artistsJson,
+        ).map((e) => ArtistInfo.fromJson(e as Map<String, dynamic>)).toList(),
+        albums: decodeJsonList(
+          albumsJson,
+        ).map((e) => AlbumInfo.fromJson(e as Map<String, dynamic>)).toList(),
+        folderRoot: decodeJsonList(treeJson)
             .map((e) => FolderNodeData.fromJson(e as Map<String, dynamic>))
             .toList(),
         loading: false,
@@ -214,9 +215,9 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     }
   }
 
-  List<Song> _parseSongs(String json) => (jsonDecode(json) as List)
-      .map((e) => Song.fromJson(e as Map<String, dynamic>))
-      .toList();
+  List<Song> _parseSongs(String json) => decodeJsonList(
+    json,
+  ).map((e) => Song.fromJson(e as Map<String, dynamic>)).toList();
 
   Future<void> _reloadSongsFromDb() async {
     try {
@@ -227,7 +228,9 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         loading: false,
         clearError: true,
       );
-    } catch (_) {}
+    } catch (e) {
+      AppLog.warn('library', '刷新本地曲库缓存失败: $e');
+    }
   }
 
   static const _formatExtensions = <String, List<String>>{
@@ -269,7 +272,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     ];
 
     final foldersJson = await getLibraryFolders(dbPath: dbPath);
-    final folders = (jsonDecode(foldersJson) as List)
+    final folders = decodeJsonList(foldersJson)
         .map((e) => (e as Map<String, dynamic>)['path'] as String? ?? '')
         .where((p) => p.isNotEmpty)
         .toList();
@@ -285,7 +288,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
           minimumFileSizeBytes: minFileSizeBytes > 0 ? minFileSizeBytes : null,
           allowedFormats: allowed,
         );
-        total += (jsonDecode(songsJson) as List).length;
+        total += decodeJsonList(songsJson).length;
       } catch (e) {
         errors.add('$folder: $e');
         AppLog.warn('library', '扫描目录失败 $folder: $e');
@@ -305,7 +308,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       dbPath: dbPath,
       artistName: name,
     );
-    final paths = (jsonDecode(pathsJson) as List).cast<String>();
+    final paths = decodeJsonList(pathsJson).cast<String>();
     final songsJson = await getLibrarySongsByPaths(
       dbPath: dbPath,
       paths: paths,
@@ -323,7 +326,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       dbPath: dbPath,
       albumKey: key,
     );
-    final paths = (jsonDecode(pathsJson) as List).cast<String>();
+    final paths = decodeJsonList(pathsJson).cast<String>();
     final songsJson = await getLibrarySongsByPaths(
       dbPath: dbPath,
       paths: paths,
@@ -336,10 +339,9 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     final pathsJson = await getLibrarySongPathsForFolderView(
       dbPath: dbPath,
       folderPath: path,
-      query: null,
       sortMode: 'title',
     );
-    final paths = (jsonDecode(pathsJson) as List).cast<String>();
+    final paths = decodeJsonList(pathsJson).cast<String>();
     final songsJson = await getLibrarySongsByPaths(
       dbPath: dbPath,
       paths: paths,
@@ -377,5 +379,5 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 }
 
 final libraryProvider = StateNotifierProvider<LibraryNotifier, LibraryState>(
-  (ref) => LibraryNotifier(ref),
+  LibraryNotifier.new,
 );

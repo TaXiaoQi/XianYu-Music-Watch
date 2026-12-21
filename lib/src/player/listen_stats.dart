@@ -21,6 +21,8 @@ import 'player_provider.dart';
 /// 2. 显示只读云端——登录后一律显示服务端现算快照，与排行榜同源。
 ///    未登录（无账本）才退回本地会话累计。
 
+/// 听歌时长视图状态：本地会话累计（未登录）或云端账本快照 + 待入账余额
+/// （已登录/已同步），并给出总时长/今日/本周的展示值。
 class ListenStatsState {
   /// 本地会话累计：仅未登录时用于显示；登录后以云端账本为准
   final double localTotal;
@@ -55,6 +57,7 @@ class ListenStatsState {
       synced ? serverDaily + pendingDaily : localDaily.round();
   int get displayWeekly => synced ? serverWeekly : 0;
 
+  /// 返回替换部分字段后的新状态。
   ListenStatsState copyWith({
     double? localTotal,
     double? localDaily,
@@ -91,6 +94,7 @@ class ListenTimeSampler {
   DateTime? _lastAt;
   bool _hasBaseline = false;
 
+  /// 清空采样基线；下次 [sample] 仅建立基线而不计时。
   void reset() {
     _lastEpoch = -1;
     _lastPath = null;
@@ -108,10 +112,12 @@ class ListenTimeSampler {
     required double effectiveRate,
     required DateTime at,
   }) {
-    final rate =
-        (effectiveRate.isFinite && effectiveRate > 0) ? effectiveRate : 1.0;
+    final rate = (effectiveRate.isFinite && effectiveRate > 0)
+        ? effectiveRate
+        : 1.0;
     final prevAt = _lastAt;
-    final sameSession = _hasBaseline &&
+    final sameSession =
+        _hasBaseline &&
         playing &&
         epoch == _lastEpoch &&
         path == _lastPath &&
@@ -139,14 +145,19 @@ class ListenTimeSampler {
   }
 }
 
+/// 听歌时长控制器：跟随播放器状态流采样计时，按 60 秒聚合幂等事件入队
+/// 上报，登录后仅以服务端账本为展示口径；切后台/销毁时冲刷结余与队列。
 class ListenStatsNotifier extends StateNotifier<ListenStatsState>
     with WidgetsBindingObserver {
   ListenStatsNotifier(this._ref) : super(const ListenStatsState()) {
     WidgetsBinding.instance.addObserver(this);
     // 直接跟随播放器状态流（just_audio 位置流 / DSP 轮询约 200~250ms 一次），
     // 位置每推进一小步就累计一次，精度远高于原来 15s 轮询的估算
-    _ref.listen<PlaybackState>(playerProvider, (_, next) => _onPlayerState(next));
-    _restore();
+    _ref.listen<PlaybackState>(
+      playerProvider,
+      (_, next) => _onPlayerState(next),
+    );
+    unawaited(_restore());
     _tickTimer = Timer.periodic(_tickInterval, (_) => _tick());
   }
 
@@ -176,6 +187,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
   bool _busy = false;
   bool _persistDirty = false;
   Timer? _persistTimer;
+  Timer? _flushTimer;
 
   Future<void> refresh() => _flush(force: true);
 
@@ -202,8 +214,12 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
   /// 当前实际有效倍速（与播放器下发口径一致：设置倍速 × 音效变速，0.5~2.0）
   double _effectiveRate(PlaybackState st) {
     final fxRate =
-        _ref.read(soundEffectProvider).settings.playbackRate.clamp(50.0, 200.0) /
-            100.0;
+        _ref
+            .read(soundEffectProvider)
+            .settings
+            .playbackRate
+            .clamp(50.0, 200.0) /
+        100.0;
     final speed = st.speed > 0 ? st.speed : 1.0;
     return (speed * fxRate).clamp(0.5, 2.0).toDouble();
   }
@@ -234,11 +250,21 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
     }
   }
 
+  /// 把不足 60s 阈值的已听时长结余立即入队（切后台/销毁时调用），
+  /// 避免短时收听因进程退出未达聚合阈值而永远漏记到云端账本
+  void _flushEventAccum() {
+    if (_eventAccum < 1) return;
+    final secs = _eventAccum.floor();
+    _eventAccum -= secs;
+    _enqueue(secs);
+  }
+
   void _enqueue(int secs) {
     if (secs <= 0 || secs > _maxEventSecs) return;
     final r = Random();
     _queue.add({
-      'id': '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+      'id':
+          '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
           '${r.nextInt(0x7fffffff).toRadixString(36)}',
       'secs': secs,
       'ended_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
@@ -246,7 +272,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
     if (_queue.length > _maxQueue) {
       _queue.removeRange(0, _queue.length - _maxQueue);
     }
-    _persistQueue();
+    unawaited(_persistQueue());
     _refreshPending();
     _scheduleFlush();
   }
@@ -283,8 +309,11 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
   }
 
   void _scheduleFlush() {
-    // 入队后 5 秒内上报（_busy 并发闸防抖；弱网失败原样保留队列）
-    Timer(const Duration(seconds: 5), () {
+    // 入队后 5 秒内上报（_busy 并发闸防抖；弱网失败原样保留队列）。
+    // 定时器必须持有引用：连续入队只保留一个待触发任务，销毁时可取消。
+    if (_flushTimer?.isActive ?? false) return;
+    _flushTimer = Timer(const Duration(seconds: 5), () {
+      _flushTimer = null;
       unawaited(_flush());
     });
   }
@@ -296,19 +325,19 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
     _busy = true;
     try {
       final batch = _queue.take(_maxBatch).toList();
-      final data = await _ref.read(authProvider.notifier).requestAction(
-        'report_listen_events',
-        {
-          'ciyuanxi_id': _ref.read(authProvider).user?.ciyuanxiId ??
-              _ref.read(authProvider).user?.id ??
-              '',
-          'batch_id': DateTime.now().microsecondsSinceEpoch.toRadixString(36),
-          'events': batch,
-        },
-      );
+      final data = await _ref
+          .read(authProvider.notifier)
+          .requestAction('report_listen_events', {
+            'ciyuanxi_id':
+                _ref.read(authProvider).user?.ciyuanxiId ??
+                _ref.read(authProvider).user?.id ??
+                '',
+            'batch_id': DateTime.now().microsecondsSinceEpoch.toRadixString(36),
+            'events': batch,
+          });
       if (data['reset_at'] != null) {
         _queue.clear();
-        _persistQueue();
+        unawaited(_persistQueue());
         state = const ListenStatsState();
         _sampler.reset();
         _eventAccum = 0;
@@ -321,7 +350,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
       } else {
         _queue.removeRange(0, batch.length);
       }
-      _persistQueue();
+      unawaited(_persistQueue());
       _lastEchoAt = DateTime.now().millisecondsSinceEpoch;
       _refreshPending(); // 回执快照已含刚入账的秒数，余额重算后归零
       state = state.copyWith(
@@ -348,17 +377,17 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
     _lastPullAt = nowMs;
     _busy = true;
     try {
-      final data = await _ref.read(authProvider.notifier).requestAction(
-        'get_listen_stats_summary',
-        {
-          'ciyuanxi_id': _ref.read(authProvider).user?.ciyuanxiId ??
-              _ref.read(authProvider).user?.id ??
-              '',
-        },
-      );
+      final data = await _ref
+          .read(authProvider.notifier)
+          .requestAction('get_listen_stats_summary', {
+            'ciyuanxi_id':
+                _ref.read(authProvider).user?.ciyuanxiId ??
+                _ref.read(authProvider).user?.id ??
+                '',
+          });
       if (data['reset_at'] != null) {
         _queue.clear();
-        _persistQueue();
+        unawaited(_persistQueue());
         state = const ListenStatsState();
         _sampler.reset();
         _eventAccum = 0;
@@ -399,7 +428,8 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
       }
       final queueRaw = prefs.getString(_queueKey);
       if (queueRaw != null && queueRaw.isNotEmpty) {
-        final list = jsonDecode(queueRaw) as List? ?? const [];
+        final decodedQueue = jsonDecode(queueRaw);
+        final list = decodedQueue is List ? decodedQueue : const <dynamic>[];
         _queue = [
           for (final e in list)
             if (e is Map &&
@@ -452,7 +482,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
     if (_persistTimer?.isActive ?? false) return;
     _persistTimer = Timer(const Duration(seconds: 5), () {
       _persistTimer = null;
-      _persistNow();
+      unawaited(_persistNow());
     });
   }
 
@@ -468,6 +498,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       // 切后台/锁屏立即落盘（含未上报事件队列），进程被杀也不丢最近进度
+      _flushEventAccum();
       _persistTimer?.cancel();
       _persistTimer = null;
       _persistDirty = false;
@@ -512,6 +543,8 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
     WidgetsBinding.instance.removeObserver(this);
     _tickTimer?.cancel();
     _persistTimer?.cancel();
+    _flushTimer?.cancel();
+    _flushTimer = null;
     final dirty = _persistDirty;
     _persistDirty = false;
     if (dirty) {
@@ -524,9 +557,10 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
 
 final listenStatsProvider =
     StateNotifierProvider<ListenStatsNotifier, ListenStatsState>(
-      (ref) => ListenStatsNotifier(ref),
+      ListenStatsNotifier.new,
     );
 
+/// 将秒数格式化为本地化的「秒/分钟/小时」文案。
 String formatListenDuration(int secs) {
   if (secs < 60) return tr('{n} 秒', {'n': secs});
   final h = secs ~/ 3600;

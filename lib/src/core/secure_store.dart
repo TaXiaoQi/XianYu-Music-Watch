@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:encrypt/encrypt.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'application_logger.dart';
 
 class SecureStore {
   SecureStore._();
@@ -58,7 +59,9 @@ class SecureStore {
   static Future<void> delete(String key, {String? legacyPrefsKey}) async {
     try {
       await _storage.delete(key: key);
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug('secure', '安全存储删除失败（继续清理回退副本）: $e');
+    }
     // 安全存储缺失时 write 会回退写 SharedPreferences 同名键，删除必须同步
     // 清掉回退副本，否则敏感数据残留（logout 清理网盘凭据依赖此行为）
     try {
@@ -67,7 +70,9 @@ class SecureStore {
       if (legacyPrefsKey != null && legacyPrefsKey != key) {
         await prefs.remove(legacyPrefsKey);
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug('secure', '清理回退凭据副本失败: $e');
+    }
   }
 }
 
@@ -100,8 +105,10 @@ Future<String?> unsealToken(String stored) async {
   try {
     final key = await _loadTokenAesKey();
     final encrypter = Encrypter(AES(key, mode: AESMode.cbc));
-    return encrypter
-        .decrypt(Encrypted.fromBase64(parts[1]), iv: IV.fromBase64(parts[0]));
+    return encrypter.decrypt(
+      Encrypted.fromBase64(parts[1]),
+      iv: IV.fromBase64(parts[0]),
+    );
   } catch (_) {
     return null;
   }

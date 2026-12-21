@@ -5,17 +5,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app.dart';
+import '../auth/auth_provider.dart';
 import '../core/application_logger.dart';
 import '../core/watch_fit.dart';
-import '../auth/auth_provider.dart';
 import '../i18n/i18n.dart';
 import '../ui/common/full_dialog.dart';
+import 'plugin_engine.dart';
 import 'plugin_models.dart';
 import 'plugin_provider.dart';
 import 'plugin_updates.dart';
 
 /// LX 插件自报更新事件流（源自引擎 load/call 结果）。
-final lxUpdateAlertEventsProvider = StreamProvider<LxUpdateAlertPayload>((ref) async* {
+final lxUpdateAlertEventsProvider = StreamProvider<LxUpdateAlertPayload>((
+  ref,
+) async* {
   final engine = await ref.watch(pluginEngineProvider.future);
   yield* engine.lxUpdateAlertStream;
 });
@@ -38,15 +41,19 @@ class LxUpdateAlertQueue extends StateNotifier<List<LxUpdateAlertPayload>> {
 }
 
 final lxUpdateAlertQueueProvider =
-    StateNotifierProvider<LxUpdateAlertQueue, List<LxUpdateAlertPayload>>((ref) {
-  final queue = LxUpdateAlertQueue();
-  ref.listen<AsyncValue<LxUpdateAlertPayload>>(
-      lxUpdateAlertEventsProvider, (prev, next) {
-    final payload = next.valueOrNull;
-    if (payload != null) queue.enqueue(payload);
-  });
-  return queue;
-});
+    StateNotifierProvider<LxUpdateAlertQueue, List<LxUpdateAlertPayload>>((
+      ref,
+    ) {
+      final queue = LxUpdateAlertQueue();
+      ref.listen<AsyncValue<LxUpdateAlertPayload>>(
+        lxUpdateAlertEventsProvider,
+        (prev, next) {
+          final payload = next.valueOrNull;
+          if (payload != null) queue.enqueue(payload);
+        },
+      );
+      return queue;
+    });
 
 /// LX 插件自报更新提示宿主：挂在 MaterialApp builder 顶层 Stack，
 /// 队列非空时逐条弹出确认弹窗。
@@ -62,11 +69,13 @@ class _LxUpdateAlertHostState extends ConsumerState<LxUpdateAlertHost> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<List<LxUpdateAlertPayload>>(
-        lxUpdateAlertQueueProvider, (prev, next) {
+    ref.listen<List<LxUpdateAlertPayload>>(lxUpdateAlertQueueProvider, (
+      prev,
+      next,
+    ) {
       if (!_showing && next.isNotEmpty) {
         _showing = true;
-        _showNext();
+        unawaited(_showNext());
       }
     });
     return const SizedBox.shrink();
@@ -100,7 +109,7 @@ class _LxUpdateAlertHostState extends ConsumerState<LxUpdateAlertHost> {
     }
     // 队列还有下一条则继续展示
     if (ref.read(lxUpdateAlertQueueProvider).isNotEmpty) {
-      _showNext();
+      unawaited(_showNext());
     } else {
       _showing = false;
     }
@@ -172,7 +181,9 @@ class _LxUpdateAlertDialogState extends ConsumerState<_LxUpdateAlertDialog> {
           );
           toastRoot(outcome.message);
           AppLog.info(
-              'plugin', '[lxUpdateAlert] ${source.name} 更新完成: ${outcome.success}');
+            'plugin',
+            '[lxUpdateAlert] ${source.name} 更新完成: ${outcome.success}',
+          );
         }
       } else if (url != null) {
         // 非脚本链接：交给浏览器打开（LX 官方行为）
@@ -207,53 +218,53 @@ class _LxUpdateAlertDialogState extends ConsumerState<_LxUpdateAlertDialog> {
     return PopScope(
       canPop: !_updating,
       child: FullDialogScaffold(
-      title: tr('「{name}」有新版本', {'name': name}),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (version.isNotEmpty)
-            Padding(
-              padding: EdgeInsets.only(bottom: 8 * s),
-              child: Text(
-                tr('当前版本 v{ver}', {'ver': version}),
-                style: TextStyle(
-                  fontSize: 11 * s,
-                  color: Colors.white.withValues(alpha: 0.45),
+        title: tr('「{name}」有新版本', {'name': name}),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (version.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.only(bottom: 8 * s),
+                child: Text(
+                  tr('当前版本 v{ver}', {'ver': version}),
+                  style: TextStyle(
+                    fontSize: 11 * s,
+                    color: Colors.white.withValues(alpha: 0.45),
+                  ),
                 ),
               ),
-            ),
-          Text(
-            widget.alert.log,
-            style: TextStyle(
-              fontSize: 12.5 * s,
-              height: 1.6,
-              color: Colors.white.withValues(alpha: 0.72),
-            ),
-          ),
-          if (_updating)
-            Padding(
-              padding: EdgeInsets.only(top: 12 * s),
-              child: SizedBox(
-                width: 16 * s,
-                height: 16 * s,
-                child: const CircularProgressIndicator(strokeWidth: 2),
+            Text(
+              widget.alert.log,
+              style: TextStyle(
+                fontSize: 12.5 * s,
+                height: 1.6,
+                color: Colors.white.withValues(alpha: 0.72),
               ),
             ),
-        ],
-      ),
-      actions: [
-        FullDialogButton(
-          label: tr('稍后'),
-          onPressed: _updating ? null : () => Navigator.pop(context),
+            if (_updating)
+              Padding(
+                padding: EdgeInsets.only(top: 12 * s),
+                child: SizedBox(
+                  width: 16 * s,
+                  height: 16 * s,
+                  child: const CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+          ],
         ),
-        if (hasUrl)
+        actions: [
           FullDialogButton(
-            label: tr('立即更新'),
-            primary: true,
-            onPressed: _updating ? null : () => _applyUpdate(widget.alert),
+            label: tr('稍后'),
+            onPressed: _updating ? null : () => Navigator.pop(context),
           ),
-      ],
+          if (hasUrl)
+            FullDialogButton(
+              label: tr('立即更新'),
+              primary: true,
+              onPressed: _updating ? null : () => _applyUpdate(widget.alert),
+            ),
+        ],
       ),
     );
   }

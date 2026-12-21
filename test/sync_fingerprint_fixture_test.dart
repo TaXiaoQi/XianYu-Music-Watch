@@ -21,10 +21,14 @@ final fixture = loadFixture('sync_fingerprint.json');
 void main() {
   group('Watch pluginHasHttpSource 与 Core fixture 一致', () {
     test('http 源判定向量逐条一致（大小写不敏感、不 trim）', () {
-      for (final v in fixture['http_source_vectors'] as List) {
+      final vectors = (fixture['http_source_vectors'] as List)
+          .cast<Map<String, dynamic>>();
+      for (final v in vectors) {
         expect(
           pluginHasHttpSourceForTest(
-              v['sourceUrl'] as String, v['filePath'] as String),
+            v['sourceUrl'] as String,
+            v['filePath'] as String,
+          ),
           v['expected'] as bool,
           reason: 'sourceUrl=${v['sourceUrl']} filePath=${v['filePath']}',
         );

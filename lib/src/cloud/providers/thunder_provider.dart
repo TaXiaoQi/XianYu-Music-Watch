@@ -44,25 +44,26 @@ class ThunderProvider extends CloudProvider {
 
   @override
   List<CloudLoginField> get loginFields => const [
-        CloudLoginField(key: 'username', label: '手机号 / 邮箱'),
-        CloudLoginField(key: 'password', label: '密码', obscure: true),
-      ];
+    CloudLoginField(key: 'username', label: '手机号 / 邮箱'),
+    CloudLoginField(key: 'password', label: '密码', obscure: true),
+  ];
 
   /// 基础请求头（五件套；UA 用浏览器串，与 Rust 端 BROWSER_UA 同源）。
   Map<String, String> _baseHeaders(String deviceId) => {
-        'User-Agent': CloudProvider.desktopWebviewUa,
-        'Accept': 'application/json;charset=UTF-8',
-        'x-device-id': deviceId,
-        'x-client-id': _clientId,
-        'x-client-version': _clientVersion,
-      };
+    'User-Agent': CloudProvider.desktopWebviewUa,
+    'Accept': 'application/json;charset=UTF-8',
+    'x-device-id': deviceId,
+    'x-client-id': _clientId,
+    'x-client-version': _clientVersion,
+  };
 
   // 服务端错误透传：登录失败时 HTTP 非 2xx + {error, error_code,
   // error_description}。gRPC details 形态（error_description 是
   // client_id:... meta:{...} 串）按关键值映射人话，其余截断透传。
   static String _serverErrMsg(CloudHttpResponse r) {
     final code = (r.json['error_code'] ?? '').toString();
-    final desc = (r.json['error_description'] ?? r.json['error'] ?? '').toString();
+    final desc = (r.json['error_description'] ?? r.json['error'] ?? '')
+        .toString();
     if (desc.contains('result:"review"')) {
       return '触发迅雷安全验证，请稍后再试（可尝试切换网络）';
     }
@@ -136,8 +137,9 @@ class ThunderProvider extends CloudProvider {
       if (accessToken.isEmpty) {
         HttpLoginGate.instance.recordFailure(id);
         throw CloudException(
-            (resp.json['error_description'] ?? resp.json['error'] ?? '账号或密码错误')
-                .toString());
+          (resp.json['error_description'] ?? resp.json['error'] ?? '账号或密码错误')
+              .toString(),
+        );
       }
       final userId = (resp.json['sub'] ?? resp.json['user_id'] ?? '')
           .toString();
@@ -173,8 +175,7 @@ class ThunderProvider extends CloudProvider {
     Map<String, String> cred,
     String path, {
     String? cursor,
-  }) =>
-      rustListDir(id, cred, path, cursor: cursor);
+  }) => rustListDir(id, cred, path, cursor: cursor);
 
   @override
   Future<CloudShareParse> parseShareLink(String url, String? pwd) =>
@@ -184,11 +185,11 @@ class ThunderProvider extends CloudProvider {
   Future<List<CloudFile>> transferShareFiles(
     Map<String, String> cred,
     CloudShareParse share,
-  ) =>
-      rustTransferShare(id, cred, share);
+  ) => rustTransferShare(id, cred, share);
 
   @override
   Future<CloudDirectLink> getDirectLink(
-          Map<String, String> cred, CloudFile file) =>
-      rustDirectLink(id, cred, file);
+    Map<String, String> cred,
+    CloudFile file,
+  ) => rustDirectLink(id, cred, file);
 }

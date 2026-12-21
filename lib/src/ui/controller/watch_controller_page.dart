@@ -3,15 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/watch_fit.dart';
 import '../../link/link_provider.dart';
 import '../../lyrics/lyric_model.dart';
 import '../../lyrics/lyrics_repository.dart';
-import '../../core/watch_fit.dart';
 import '../common/root_back_scope.dart';
-import '../player/play_page_body.dart';
 import '../player/cover_backdrop.dart';
 import '../player/lyrics_view.dart';
 import '../player/page_dots.dart';
+import '../player/play_page_body.dart';
 import '../player/player_source.dart';
 
 class WatchControllerPage extends ConsumerStatefulWidget {
@@ -75,24 +75,28 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
     if (cached != null && cached.payload == payload) return cached.lines;
     if (_parsingKey != key) {
       _parsingKey = key;
-      Future(() => parsePayload(payload)).then((lines) {
-        if (_parsingKey == key) _parsingKey = null;
-        if (!mounted) return;
-        _parsedLyrics[id] = (payload: payload, lines: lines);
-        if (_parsedLyrics.length > 8) {
-          _parsedLyrics.remove(_parsedLyrics.keys.first);
-        }
-        setState(() {});
-      }).catchError((_) {
-        if (_parsingKey == key) _parsingKey = null;
-        if (!mounted) return;
-        // 解析失败缓存空结果：联动机每次状态刷新（进度 tick）不再重复解析
-        _parsedLyrics[id] = (payload: payload, lines: const []);
-        if (_parsedLyrics.length > 8) {
-          _parsedLyrics.remove(_parsedLyrics.keys.first);
-        }
-        setState(() {});
-      });
+      unawaited(
+        Future(() => parsePayload(payload))
+            .then((lines) {
+              if (_parsingKey == key) _parsingKey = null;
+              if (!mounted) return;
+              _parsedLyrics[id] = (payload: payload, lines: lines);
+              if (_parsedLyrics.length > 8) {
+                _parsedLyrics.remove(_parsedLyrics.keys.first);
+              }
+              setState(() {});
+            })
+            .catchError((_) {
+              if (_parsingKey == key) _parsingKey = null;
+              if (!mounted) return;
+              // 解析失败缓存空结果：联动机每次状态刷新（进度 tick）不再重复解析
+              _parsedLyrics[id] = (payload: payload, lines: const []);
+              if (_parsedLyrics.length > 8) {
+                _parsedLyrics.remove(_parsedLyrics.keys.first);
+              }
+              setState(() {});
+            }),
+      );
     }
     return const [];
   }
@@ -120,8 +124,7 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
             controller: _pageCtrl,
             onPageChanged: (i) => setState(() => _page = i),
             children: [
-              if (_hasFront)
-                widget.frontBuilder!(isCurrent: () => _page == 0),
+              if (_hasFront) widget.frontBuilder!(isCurrent: () => _page == 0),
               PlayPageBody(
                 sourceBuilder: () => LinkPlayerSource(
                   link,
@@ -147,10 +150,7 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
             right: 0,
             bottom: 10 * context.watchScale(),
             child: Center(
-              child: PageDots(
-                count: (_hasFront ? 3 : 2),
-                current: _page,
-              ),
+              child: PageDots(count: (_hasFront ? 3 : 2), current: _page),
             ),
           ),
         ],

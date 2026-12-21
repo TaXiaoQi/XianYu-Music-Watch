@@ -9,9 +9,9 @@ import '../../i18n/i18n.dart';
 import '../account/account_view.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 import '../local/local_music_hub.dart';
 import '../online/plugin_manage_page.dart';
-import '../common/theme_colors.dart';
 
 class DailyRecommendPage extends ConsumerWidget {
   const DailyRecommendPage({super.key});
@@ -57,7 +57,7 @@ class DailyRecommendPage extends ConsumerWidget {
           error: (e, _) => stateBody(
             _EmptyView(
               icon: Icons.cloud_off_rounded,
-              text: '$e',
+              text: localizeError(e),
               actionLabel: tr('重试'),
               onAction: () => ref.invalidate(dailyRecommendProvider),
             ),
@@ -146,7 +146,7 @@ class _RecommendList extends ConsumerWidget {
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text(tr('播放失败：{e}', {'e': e})),
+                  content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
                   duration: const Duration(seconds: 2),
                 ),
               );
@@ -167,7 +167,7 @@ class _SongIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watchScale();
-    return Container(
+    return ColoredBox(
       color: Colors.white.withValues(alpha: 0.08),
       child: Icon(
         Icons.music_note_rounded,

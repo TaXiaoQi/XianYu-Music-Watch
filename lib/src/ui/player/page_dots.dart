@@ -4,11 +4,7 @@ import '../../core/watch_fit.dart';
 import 'play_page_body.dart' show kPlayerAccent;
 
 class PageDots extends StatelessWidget {
-  const PageDots({
-    super.key,
-    required this.count,
-    required this.current,
-  });
+  const PageDots({super.key, required this.count, required this.current});
 
   final int count;
   final int current;

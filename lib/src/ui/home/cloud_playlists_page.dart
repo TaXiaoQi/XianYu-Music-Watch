@@ -11,8 +11,8 @@ import '../../sync/playlist_source_update.dart';
 import '../../sync/playlist_store.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
-import '../local/local_music_hub.dart';
 import '../common/theme_colors.dart';
+import '../local/local_music_hub.dart';
 
 class CloudPlaylistsPage extends ConsumerStatefulWidget {
   const CloudPlaylistsPage({super.key});
@@ -51,7 +51,7 @@ class _CloudPlaylistsPageState extends ConsumerState<CloudPlaylistsPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('播放失败：{e}', {'e': e})),
+          content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -72,85 +72,101 @@ class _CloudPlaylistsPageState extends ConsumerState<CloudPlaylistsPage> {
           builder: (context, snap) {
             Widget? body;
             if (snap.connectionState != ConnectionState.done) {
-              body = Column(children: [
-                headerRow,
-                Expanded(
-                  child: Center(
-                    child: SizedBox(
-                      width: 22 * s,
-                      height: 22 * s,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2 * s,
-                          color: kAccent),
-                    ),
-                  ),
-                ),
-              ]);
-            } else if (snap.hasError) {
-              body = Column(children: [
-                headerRow,
-                Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.all(16 * s),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.error_outline_rounded,
-                              size: 30 * s,
-                              color: Colors.white.withValues(alpha: 0.4)),
-                          SizedBox(height: 8 * s),
-                          Text(
-                            tr('云歌单数据损坏，无法读取，请尝试从备份恢复'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11 * s,
-                              height: 1.5,
-                              color: Colors.white.withValues(alpha: 0.55),
-                            ),
-                          ),
-                          SizedBox(height: 10 * s),
-                          FilledButton(
-                            onPressed: () => setState(() => _future = _load()),
-                            child: Text(tr('重试')),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ]);
-            } else {
-              final playlists = snap.data ?? const <CloudPlaylist>[];
-              if (playlists.isEmpty) {
-                body = Column(children: [
+              body = Column(
+                children: [
                   headerRow,
                   Expanded(
                     child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.queue_music_rounded,
-                              size: 34 * s,
-                              color: Colors.white.withValues(alpha: 0.3)),
-                          SizedBox(height: 8 * s),
-                          Text(tr('暂无云端歌单'),
-                              style: TextStyle(
-                                  fontSize: 12 * s,
-                                  color:
-                                      Colors.white.withValues(alpha: 0.5))),
-                          SizedBox(height: 4 * s),
-                          Text(tr('登录并同步后，手机/桌面端的歌单会显示在这里'),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                  fontSize: 10 * s,
-                                  color: Colors.white
-                                      .withValues(alpha: 0.35))),
-                        ],
+                      child: SizedBox(
+                        width: 22 * s,
+                        height: 22 * s,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2 * s,
+                          color: kAccent,
+                        ),
                       ),
                     ),
                   ),
-                ]);
+                ],
+              );
+            } else if (snap.hasError) {
+              body = Column(
+                children: [
+                  headerRow,
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.all(16 * s),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 30 * s,
+                              color: Colors.white.withValues(alpha: 0.4),
+                            ),
+                            SizedBox(height: 8 * s),
+                            Text(
+                              tr('云歌单数据损坏，无法读取，请尝试从备份恢复'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 11 * s,
+                                height: 1.5,
+                                color: Colors.white.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            SizedBox(height: 10 * s),
+                            FilledButton(
+                              onPressed: () =>
+                                  setState(() => _future = _load()),
+                              child: Text(tr('重试')),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            } else {
+              final playlists = snap.data ?? const <CloudPlaylist>[];
+              if (playlists.isEmpty) {
+                body = Column(
+                  children: [
+                    headerRow,
+                    Expanded(
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.queue_music_rounded,
+                              size: 34 * s,
+                              color: Colors.white.withValues(alpha: 0.3),
+                            ),
+                            SizedBox(height: 8 * s),
+                            Text(
+                              tr('暂无云端歌单'),
+                              style: TextStyle(
+                                fontSize: 12 * s,
+                                color: Colors.white.withValues(alpha: 0.5),
+                              ),
+                            ),
+                            SizedBox(height: 4 * s),
+                            Text(
+                              tr('登录并同步后，手机/桌面端的歌单会显示在这里'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 10 * s,
+                                color: Colors.white.withValues(alpha: 0.35),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
               } else {
                 body = SteppedListView(
                   header: headerRow,
@@ -160,18 +176,22 @@ class _CloudPlaylistsPageState extends ConsumerState<CloudPlaylistsPage> {
                     return SteppedTile(
                       leading: SteppedLeadCircle(
                         color: kAccent.withValues(alpha: 0.18),
-                        child: Icon(Icons.queue_music_rounded,
-                            size: 22 * s, color: kAccent),
+                        child: Icon(
+                          Icons.queue_music_rounded,
+                          size: 22 * s,
+                          color: kAccent,
+                        ),
                       ),
                       title: pl.name,
                       subtitle: tr('{n} 首', {'n': pl.songs.length}),
                       onTap: () async {
                         await Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                              builder: (_) => _CloudPlaylistDetailPage(
-                                    playlist: pl,
-                                    onPlay: _play,
-                                  )),
+                            builder: (_) => _CloudPlaylistDetailPage(
+                              playlist: pl,
+                              onPlay: _play,
+                            ),
+                          ),
                         );
                         if (mounted) {
                           setState(() => _future = _load());
@@ -216,7 +236,7 @@ class _CloudPlaylistDetailPageState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(tr('更新失败：{e}', {'e': e})),
+            content: Text(tr('更新失败：{e}', {'e': localizeError(e)})),
             duration: const Duration(seconds: 2),
           ),
         );
@@ -252,7 +272,10 @@ class _CloudPlaylistDetailPageState
     final fresh = added.where((s) => !existing.contains(s.path)).toList();
     if (fresh.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(tr('所选歌曲已在歌单中')), duration: const Duration(seconds: 2)),
+        SnackBar(
+          content: Text(tr('所选歌曲已在歌单中')),
+          duration: const Duration(seconds: 2),
+        ),
       );
       return;
     }
@@ -263,7 +286,7 @@ class _CloudPlaylistDetailPageState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('保存失败：{e}', {'e': e})),
+          content: Text(tr('保存失败：{e}', {'e': localizeError(e)})),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -291,31 +314,33 @@ class _CloudPlaylistDetailPageState
             showBack: true,
             trailing: _playlist.hasSource
                 ? (_updating
-                    ? Padding(
-                        padding: EdgeInsets.all(14 * s),
-                        child: SizedBox(
-                          width: 20 * s,
-                          height: 20 * s,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2 * s,
-                            color: kAccent,
+                      ? Padding(
+                          padding: EdgeInsets.all(14 * s),
+                          child: SizedBox(
+                            width: 20 * s,
+                            height: 20 * s,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2 * s,
+                              color: kAccent,
+                            ),
                           ),
-                        ),
-                      )
-                    : PressableScale(
-                        pressScale: 0.88,
-                        child: IconButton(
-                          padding: EdgeInsets.zero,
-                          constraints: BoxConstraints(
-                            minWidth: 44 * s,
-                            minHeight: 44 * s,
-                          ),
-                          icon: Icon(Icons.sync_rounded,
+                        )
+                      : PressableScale(
+                          pressScale: 0.88,
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: BoxConstraints(
+                              minWidth: 44 * s,
+                              minHeight: 44 * s,
+                            ),
+                            icon: Icon(
+                              Icons.sync_rounded,
                               size: 20 * s,
-                              color: Colors.white.withValues(alpha: 0.85)),
-                          onPressed: _updateFromSource,
-                        ),
-                      ))
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ),
+                            onPressed: _updateFromSource,
+                          ),
+                        ))
                 : null,
           ),
           itemCount: _playlist.songs.length + 1,
@@ -324,8 +349,7 @@ class _CloudPlaylistDetailPageState
               return SteppedTile(
                 leading: SteppedLeadCircle(
                   color: kAccent.withValues(alpha: 0.18),
-                  child: Icon(Icons.add_rounded,
-                      size: 22 * s, color: kAccent),
+                  child: Icon(Icons.add_rounded, size: 22 * s, color: kAccent),
                 ),
                 title: tr('添加歌曲'),
                 subtitle: tr('从收藏中选歌到该歌单'),
@@ -408,7 +432,9 @@ class _AddSongsPageState extends ConsumerState<_AddSongsPage> {
 
   List<FavoriteEntry> _candidates(List<FavoriteEntry> entries) {
     return entries
-        .where((e) => e.path.isNotEmpty && !widget.existingPaths.contains(e.path))
+        .where(
+          (e) => e.path.isNotEmpty && !widget.existingPaths.contains(e.path),
+        )
         .toList();
   }
 
@@ -478,9 +504,7 @@ class _AddSongsPageState extends ConsumerState<_AddSongsPage> {
                 child: Icon(
                   sel ? Icons.check_rounded : Icons.music_note_rounded,
                   size: 22 * s,
-                  color: sel
-                      ? kAccent
-                      : Colors.white.withValues(alpha: 0.5),
+                  color: sel ? kAccent : Colors.white.withValues(alpha: 0.5),
                 ),
               ),
               title: f.title,

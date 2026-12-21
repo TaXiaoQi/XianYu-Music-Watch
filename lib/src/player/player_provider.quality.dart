@@ -11,8 +11,8 @@ extension PlayerNotifierQuality on PlayerNotifier {
   /// 优先返回实际生效档（探测解析结论），未就绪时回退请求档。
   String? effectiveOnlineQuality(String? onlineSongJson) =>
       (onlineSongJson == null || onlineSongJson.isEmpty)
-          ? null
-          : (state.currentQuality ?? _preferredOnlineQuality);
+      ? null
+      : (state.currentQuality ?? _preferredOnlineQuality);
 
   /// 播放中切换在线音质：预解析目标档直链（旧源继续出声），设会话覆盖后
   /// 同曲续播重播；失败回滚覆盖。与移动端 switchQuality 同构。
@@ -47,21 +47,20 @@ extension PlayerNotifierQuality on PlayerNotifier {
     final json = item?.onlineSongJson ?? item?.onlineInfoJson;
     if (item == null || json == null || json.isEmpty) return const {};
     try {
-      final songJson = jsonDecode(json) as Map<String, dynamic>;
+      final songJson = decodeJsonMap(json);
       final key = _songProbeKey(songJson, item);
       final probe = onlineQualityProbeRegistry.peek(key);
       if (probe == null) return const {};
 
       final shown = state.availableQualities;
       if (shown.isNotEmpty) {
-        final have = {
-          for (final r in probe.resolved) r.requested ?? r.quality
-        };
+        final have = {for (final r in probe.resolved) r.requested ?? r.quality};
         final missing = shown.where((q) => !have.contains(q)).toList();
         if (missing.isNotEmpty) {
-          await Future.wait(missing.map(probe.probe))
-              .timeout(const Duration(seconds: 20),
-                  onTimeout: () => <QualityProbeResult?>[]);
+          await Future.wait(missing.map(probe.probe)).timeout(
+            const Duration(seconds: 20),
+            onTimeout: () => <QualityProbeResult?>[],
+          );
         }
       }
 
@@ -72,8 +71,7 @@ extension PlayerNotifierQuality on PlayerNotifier {
       final keys = <String>[
         ...shown,
         for (final r in entries)
-          if (r.requested != null && !shown.contains(r.requested!))
-            r.requested!,
+          if (r.requested != null && !shown.contains(r.requested)) r.requested!,
       ];
       for (final q in keys) {
         final entry = _entryForShown(entries, q);
@@ -86,7 +84,7 @@ extension PlayerNotifierQuality on PlayerNotifier {
           // 真实体积探测关闭时跳过 Range 请求，仅元数据自报值兜底
           final realSizes =
               _ref.read(settingsProvider).valueOrNull?.showRealQualitySizes ??
-                  false;
+              false;
           if (!realSizes) {
             final meta = metaSizes[q];
             if (meta != null) {
@@ -136,15 +134,20 @@ extension PlayerNotifierQuality on PlayerNotifier {
     // 歌全播放第一首的解析结果。ID 缺失时回退 musicInfo 内容哈希
     //（逐曲唯一），杜绝按歌名碰撞（与 Mobile 端同修）
     final info = songJson['musicInfo'];
-    final mid = songJson['songmid'] ??
+    final mid =
+        songJson['songmid'] ??
         songJson['id'] ??
         (info is Map<String, dynamic>
             ? (info['songmid'] ?? info['id'] ?? info['hash'])
             : null);
-    final key = mid ??
-        (info is Map<String, dynamic> && info.isNotEmpty
-            ? 'mi:${sha256.convert(utf8.encode(jsonEncode(info))).toString().substring(0, 16)}'
-            : item.title);
+    final String fallbackKey;
+    if (info is Map<String, dynamic> && info.isNotEmpty) {
+      final digest = sha256.convert(utf8.encode(jsonEncode(info))).toString();
+      fallbackKey = 'mi:${digest.substring(0, 16)}';
+    } else {
+      fallbackKey = item.title;
+    }
+    final key = mid ?? fallbackKey;
     if (pid != null) {
       return 'plugin:$pid:$key';
     }
@@ -197,14 +200,15 @@ extension PlayerNotifierQuality on PlayerNotifier {
   }
 
   Future<ResolvedMediaUrl?> Function(String) _buildResolveCallback(
-      Map<String, dynamic> songJson, QueueItem item) {
+    Map<String, dynamic> songJson,
+    QueueItem item,
+  ) {
     final hasPlugin = songJson.containsKey('pluginId');
     return (String q) async {
       if (hasPlugin) {
         final u = await _resolvePluginUrl(songJson, q);
         if (u != null && PlayerNotifier._isPlayableUrl(u.url)) return u;
-        final musicInfo =
-            songJson['musicInfo'] as Map<String, dynamic>? ?? {};
+        final musicInfo = songJson['musicInfo'] as Map<String, dynamic>? ?? {};
         final fallbackInfo = <String, dynamic>{
           if ((songJson['source'] as String?)?.isNotEmpty ?? false)
             'source': songJson['source'],
@@ -244,7 +248,7 @@ extension PlayerNotifierQuality on PlayerNotifier {
     if (json == null || json.isEmpty) return;
     String key;
     try {
-      final songJson = jsonDecode(json) as Map<String, dynamic>;
+      final songJson = decodeJsonMap(json);
       key = _songProbeKey(songJson, item);
     } catch (_) {
       return;
@@ -252,17 +256,22 @@ extension PlayerNotifierQuality on PlayerNotifier {
     if (!_prewarmKeys.add(key)) return;
     if (_prewarmKeys.length > 16) _prewarmKeys.remove(_prewarmKeys.first);
     try {
-      final songJson = jsonDecode(json) as Map<String, dynamic>;
+      final songJson = decodeJsonMap(json);
       final probe = onlineQualityProbeRegistry.ensure(
-          key, _buildResolveCallback(songJson, item));
+        key,
+        _buildResolveCallback(songJson, item),
+      );
       final declared = await _declaredQualities(songJson);
       final targets = declared.isNotEmpty
           ? kQualityLadder.reversed.where(declared.contains).toList()
           : kQualityLadder.reversed
-              .where((q) => isLosslessQuality(q) || q == '320k' || q == '128k')
-              .toList();
-      await Future.wait(targets.map(probe.probe).toList())
-          .timeout(const Duration(seconds: 30));
+                .where(
+                  (q) => isLosslessQuality(q) || q == '320k' || q == '128k',
+                )
+                .toList();
+      await Future.wait(
+        targets.map(probe.probe).toList(),
+      ).timeout(const Duration(seconds: 30));
       await qualitySizes();
     } catch (_) {
       _prewarmKeys.remove(key);
@@ -276,10 +285,12 @@ extension PlayerNotifierQuality on PlayerNotifier {
     final json = item.onlineSongJson;
     if (json == null || json.isEmpty) return;
     try {
-      final songJson = jsonDecode(json) as Map<String, dynamic>;
+      final songJson = decodeJsonMap(json);
       final key = _songProbeKey(songJson, item);
       final probe = onlineQualityProbeRegistry.ensure(
-          key, _buildResolveCallback(songJson, item));
+        key,
+        _buildResolveCallback(songJson, item),
+      );
       await probe
           .probe(quality)
           .timeout(const Duration(seconds: 20), onTimeout: () => null);
@@ -296,10 +307,12 @@ extension PlayerNotifierQuality on PlayerNotifier {
     final json = item?.onlineSongJson ?? item?.onlineInfoJson;
     if (json == null || json.isEmpty) return const [];
     try {
-      final songJson = jsonDecode(json) as Map<String, dynamic>;
+      final songJson = decodeJsonMap(json);
       final key = _songProbeKey(songJson, item!);
-      final probe = onlineQualityProbeRegistry
-          .ensure(key, _buildResolveCallback(songJson, item));
+      final probe = onlineQualityProbeRegistry.ensure(
+        key,
+        _buildResolveCallback(songJson, item),
+      );
       _activeProbeKey = key;
       state = state.copyWith(qualityMenuProbing: true);
 
@@ -321,8 +334,7 @@ extension PlayerNotifierQuality on PlayerNotifier {
 
       final opts = <String>{...probe.availableQualities};
       if (state.currentQuality != null) opts.add(state.currentQuality!);
-      final ordered =
-          kQualityLadder.reversed.where(opts.contains).toList();
+      final ordered = kQualityLadder.reversed.where(opts.contains).toList();
       if (ordered.isEmpty) probe.markFailed();
       state = state.copyWith(
         availableQualities: ordered,
@@ -359,29 +371,34 @@ extension PlayerNotifierQuality on PlayerNotifier {
               .putIfAbsent(PluginEngine.qualityKeyToMfQuality(q), () => [])
               .add(q);
         }
-        await Future.wait(groups.values.map((grp) async {
-          final rep = grp.reduce((a, b) =>
-              kQualityLadder.indexOf(a) > kQualityLadder.indexOf(b) ? a : b);
-          try {
-            final res =
-                await probe.probe(rep).timeout(const Duration(seconds: 15));
-            if (res != null && res.url.isNotEmpty) {
-              probe.trustDeclared(grp);
+        await Future.wait(
+          groups.values.map((grp) async {
+            final rep = grp.reduce(
+              (a, b) =>
+                  kQualityLadder.indexOf(a) > kQualityLadder.indexOf(b) ? a : b,
+            );
+            try {
+              final res = await probe
+                  .probe(rep)
+                  .timeout(const Duration(seconds: 15));
+              if (res != null && res.url.isNotEmpty) {
+                probe.trustDeclared(grp);
+              }
+            } catch (e) {
+              AppLog.debug('quality', '[quality] 探测 $rep 失败: $e');
             }
-          } catch (e) {
-            AppLog.debug('quality', '[quality] 探测 $rep 失败: $e');
-          }
-        }));
+          }),
+        );
       } else {
-        await Future.wait(targets.map(probe.probe).toList())
-            .timeout(const Duration(seconds: 30));
+        await Future.wait(
+          targets.map(probe.probe).toList(),
+        ).timeout(const Duration(seconds: 30));
       }
 
       final opts = <String>{...probe.availableQualities};
       if (state.currentQuality != null) opts.add(state.currentQuality!);
       if (opts.isEmpty) opts.addAll(base);
-      final ordered =
-          kQualityLadder.reversed.where(opts.contains).toList();
+      final ordered = kQualityLadder.reversed.where(opts.contains).toList();
       if (ordered.isEmpty) probe.markFailed();
       state = state.copyWith(
         availableQualities: ordered,
@@ -397,7 +414,7 @@ extension PlayerNotifierQuality on PlayerNotifier {
     final json = item?.onlineSongJson ?? item?.onlineInfoJson;
     if (item == null || json == null || json.isEmpty) return false;
     try {
-      final songJson = jsonDecode(json) as Map<String, dynamic>;
+      final songJson = decodeJsonMap(json);
       final pid = songJson['pluginId'] as String?;
       return pid != null && pid.isNotEmpty;
     } catch (_) {
@@ -418,7 +435,7 @@ extension PlayerNotifierQuality on PlayerNotifier {
     if (item == null || json == null || json.isEmpty) return false;
     final String? pluginId;
     try {
-      final songJson = jsonDecode(json) as Map<String, dynamic>;
+      final songJson = decodeJsonMap(json);
       pluginId = songJson['pluginId'] as String?;
     } catch (_) {
       return false;
@@ -429,22 +446,30 @@ extension PlayerNotifierQuality on PlayerNotifier {
       return false;
     }
 
-    final top = targets.reduce((a, b) =>
-        kQualityLadder.indexOf(a) > kQualityLadder.indexOf(b) ? a : b);
+    final top = targets.reduce(
+      (a, b) => kQualityLadder.indexOf(a) > kQualityLadder.indexOf(b) ? a : b,
+    );
     final res = await probe.probe(top).timeout(const Duration(seconds: 10));
     if (res == null || res.url.isEmpty) return false;
     if (res.quality != top) {
-      AppLog.info('quality', '[quality] Baka 最高档 $top 实际返回 ${res.quality}，回退逐档实测');
+      AppLog.info(
+        'quality',
+        '[quality] Baka 最高档 $top 实际返回 ${res.quality}，回退逐档实测',
+      );
       return false;
     }
     probe.trustDeclared(base);
-    AppLog.info('quality',
-        '[quality] Baka 信任模式命中，声明档全量可用 ${probe.availableQualities}');
+    AppLog.info(
+      'quality',
+      '[quality] Baka 信任模式命中，声明档全量可用 ${probe.availableQualities}',
+    );
     return true;
   }
 
   QualityProbeResult? _entryForShown(
-      List<QualityProbeResult> entries, String q) {
+    List<QualityProbeResult> entries,
+    String q,
+  ) {
     for (final r in entries) {
       if (r.requested == q) return r;
     }

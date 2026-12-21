@@ -25,11 +25,11 @@ class GuardMeta {
   GuardMeta(this.id, this.name, this.format, this.version);
 
   factory GuardMeta.fromJson(Map<String, dynamic> j) => GuardMeta(
-        j['id'] as String,
-        j['name'] as String,
-        j['format'] as String,
-        j['version'] as String,
-      );
+    j['id'] as String,
+    j['name'] as String,
+    j['format'] as String,
+    j['version'] as String,
+  );
 }
 
 // —— 同名替换护栏判定本地镜像（与 Core update_guard.rs / Mobile
@@ -43,6 +43,7 @@ int _compareVersionsFallback(String a, String b) {
         .map((p) => int.tryParse(p) ?? 0)
         .toList();
   }
+
   final pa = parse(a);
   final pb = parse(b);
   final n = pa.length > pb.length ? pa.length : pb.length;
@@ -73,15 +74,23 @@ String guardDecision(GuardMeta? old, GuardMeta neu, bool skipVersionCheck) {
 void main() {
   group('Watch 同名替换护栏判定与 Core fixture 一致（plugin_update_guard.json）', () {
     test('护栏分支向量逐条一致', () {
-      for (final v in fixture['vectors'] as List) {
+      final vectors = (fixture['vectors'] as List).cast<Map<String, dynamic>>();
+      for (final v in vectors) {
         final old = v['old'] == null
             ? null
-            : GuardMeta.fromJson(Map<String, dynamic>.from(v['old'] as Map<String, dynamic>));
-        final neu =
-            GuardMeta.fromJson(Map<String, dynamic>.from(v['new'] as Map<String, dynamic>));
-        expect(guardDecision(old, neu, v['skip_version_check'] as bool),
-            v['expected'] as String,
-            reason: '${old?.id ?? 'null'} → ${neu.id} skip=${v['skip_version_check']}');
+            : GuardMeta.fromJson(
+                Map<String, dynamic>.from(v['old'] as Map<String, dynamic>),
+              );
+        final neu = GuardMeta.fromJson(
+          Map<String, dynamic>.from(v['new'] as Map<String, dynamic>),
+        );
+        expect(
+          guardDecision(old, neu, v['skip_version_check'] as bool),
+          v['expected'] as String,
+          reason:
+              '${old?.id ?? 'null'} → ${neu.id} '
+              'skip=${v['skip_version_check']}',
+        );
       }
     });
   });

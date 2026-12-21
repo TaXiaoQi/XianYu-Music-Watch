@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/application_logger.dart';
+import '../../core/json_parse.dart';
 import '../../rust/api.dart' as frb;
 import 'types.dart';
 
@@ -35,8 +36,9 @@ void _reportFallbackEvent(String eventType, String detail) {
   if (reporter == null) return;
   final now = DateTime.now();
   if (_recentEventReports.length > _maxRecentEventReports) {
-    _recentEventReports
-        .removeWhere((_, t) => now.difference(t) >= _eventReportDedup);
+    _recentEventReports.removeWhere(
+      (_, t) => now.difference(t) >= _eventReportDedup,
+    );
   }
   final dedupKey = '$eventType::$detail';
   final last = _recentEventReports[dedupKey];
@@ -95,7 +97,9 @@ Future<void> _clearCachedConfig() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_storageKey);
-  } catch (_) {}
+  } catch (e) {
+    AppLog.warn('plugin', '清理旧版模块缓存失败: $e');
+  }
 }
 
 Future<({bool valid, bool keyUnknown})> _verifySignature(
@@ -109,8 +113,11 @@ Future<({bool valid, bool keyUnknown})> _verifySignature(
       signature: signature,
       keyId: (keyId == null || keyId.isEmpty) ? null : keyId,
     );
-    final j = jsonDecode(result) as Map<String, dynamic>;
-    return (valid: j['valid'] as bool? ?? false, keyUnknown: j['keyUnknown'] as bool? ?? false);
+    final j = decodeJsonMap(result);
+    return (
+      valid: j['valid'] as bool? ?? false,
+      keyUnknown: j['keyUnknown'] as bool? ?? false,
+    );
   } catch (e) {
     AppLog.warn('plugin', '[FallbackConfig] 验签命令不可用，按未通过处理: $e');
     return (valid: false, keyUnknown: false);
@@ -128,10 +135,10 @@ Future<int> sanitizeFallbackConfigCache() async {
   } catch (_) {
     decoded = null;
   }
-  final signature =
-      decoded is Map ? (decoded['signature'] ?? '').toString() : '';
-  final configJson =
-      decoded is Map ? (decoded['config'] ?? '').toString() : '';
+  final signature = decoded is Map
+      ? (decoded['signature'] ?? '').toString()
+      : '';
+  final configJson = decoded is Map ? (decoded['config'] ?? '').toString() : '';
   final keyId = decoded is Map ? decoded['keyId']?.toString() : null;
   if (configJson.isEmpty || signature.isEmpty) {
     await _clearCachedConfig();
@@ -177,11 +184,14 @@ Future<void> applyServerFallbackConfig(
   }
   if (verify.keyUnknown) {
     AppLog.warn(
-        'plugin',
-        '[FallbackConfig] 配置签名有效但 keyId=${keyId ?? ''} 不在客户端已知槽位，'
-        '已采纳并上报（疑似新公钥上线/密钥降级）');
+      'plugin',
+      '[FallbackConfig] 配置签名有效但 keyId=${keyId ?? ''} 不在客户端已知槽位，'
+          '已采纳并上报（疑似新公钥上线/密钥降级）',
+    );
     _reportFallbackEvent(
-        'FallbackConfigKeyUnknown', 'keyId=${keyId ?? ''} 不在已知槽位');
+      'FallbackConfigKeyUnknown',
+      'keyId=${keyId ?? ''} 不在已知槽位',
+    );
   }
   final parsed = parseFallbackConfigJson(configJson);
   if (parsed == null || isFallbackConfigExpired(parsed)) {
@@ -194,7 +204,9 @@ Future<void> applyServerFallbackConfig(
   await _writeCachedConfig(_wrapCache(configJson, signature, keyId));
   _config = parsed;
   AppLog.info(
-      'plugin', '[FallbackConfig] 应用配置 v${parsed.version}，模块数=${parsed.modules.length}');
+    'plugin',
+    '[FallbackConfig] 应用配置 v${parsed.version}，模块数=${parsed.modules.length}',
+  );
 }
 
 String _wrapCache(String configJson, String signature, String? keyId) =>

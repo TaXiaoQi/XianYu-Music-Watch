@@ -12,6 +12,7 @@ import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 
 /// 账密登录页（httpPassword / smsPassword 范式，与移动端
 /// cloud_password_login_page 同构）。
@@ -58,22 +59,17 @@ class _CloudPasswordLoginPageState
   }
 
   Map<String, String> get _fields => {
-        for (final e in _ctrls.entries) e.key: e.value.text.trim(),
-      };
-
-  void _toast(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 1)),
-    );
-  }
+    for (final e in _ctrls.entries) e.key: e.value.text.trim(),
+  };
 
   Future<void> _submit() async {
     if (_submitting) return;
     final fields = _fields;
     // 仅校验必填字段：optional 字段（多通道互备）折叠/留空时由 provider
     // 自行选择通道（如 139 密码留空走短信）。
-    final missing = _provider.loginFields
-        .any((f) => !f.optional && (fields[f.key] ?? '').isEmpty);
+    final missing = _provider.loginFields.any(
+      (f) => !f.optional && (fields[f.key] ?? '').isEmpty,
+    );
     if (missing) {
       setState(() => _error = tr('请填写完整'));
       return;
@@ -84,9 +80,9 @@ class _CloudPasswordLoginPageState
     });
     try {
       final account = await _provider.loginWithFields(fields);
-      await CloudCredentialsStore.instance.saveAccount(account);
+      await ref.read(cloudCredentialsStoreProvider).saveAccount(account);
       if (!mounted) return;
-      _toast(tr('绑定成功'));
+      showWatchToast(context, tr('绑定成功'));
       Navigator.of(context).pop();
     } on CloudSmsRequiredException catch (e) {
       // 要求短信校验：弹窗收码续登；发码由弹窗内按钮手动触发。
@@ -98,7 +94,9 @@ class _CloudPasswordLoginPageState
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error = e is CloudException ? tr(e.message) : tr('登录失败，请重试');
+        _error = e is CloudException
+            ? localizeMessage(e.message)
+            : tr('登录失败，请重试');
       });
     }
   }
@@ -108,11 +106,8 @@ class _CloudPasswordLoginPageState
   Future<void> _promptSmsCode(String username, String? hint) async {
     final code = await showDialog<String>(
       context: context,
-      builder: (_) => _SmsCodeDialog(
-        provider: _provider,
-        username: username,
-        hint: hint,
-      ),
+      builder: (_) =>
+          _SmsCodeDialog(provider: _provider, username: username, hint: hint),
     );
     if (code == null || code.isEmpty || !mounted) return;
     setState(() {
@@ -121,16 +116,18 @@ class _CloudPasswordLoginPageState
     });
     try {
       final account = await _provider.submitSmsCode(username, code);
-      await CloudCredentialsStore.instance.saveAccount(account);
+      await ref.read(cloudCredentialsStoreProvider).saveAccount(account);
       if (!mounted) return;
-      _toast(tr('绑定成功'));
+      showWatchToast(context, tr('绑定成功'));
       Navigator.of(context).pop();
     } catch (e) {
       AppLog.warn('cloud', '${_provider.id} 验证码校验失败: $e');
       if (!mounted) return;
       setState(() {
         _submitting = false;
-        _error = e is CloudException ? tr(e.message) : tr('登录失败，请重试');
+        _error = e is CloudException
+            ? localizeMessage(e.message)
+            : tr('登录失败，请重试');
       });
     }
   }
@@ -156,17 +153,21 @@ class _CloudPasswordLoginPageState
     for (final f in _provider.loginFields) {
       // optional 字段折叠态：整行切换入口（点击展开输入框）。
       if (f.optional && f.switchLabel != null && !_expanded.contains(f.key)) {
-        rows.add(_switchPill(s, f.switchLabel!, () {
-          setState(() => _expanded.add(f.key));
-        }));
+        rows.add(
+          _switchPill(s, f.switchLabel!, () {
+            setState(() => _expanded.add(f.key));
+          }),
+        );
         continue;
       }
       rows.add(_fieldPill(s, f));
       if (f.collapseLabel != null) {
-        rows.add(_switchPill(s, f.collapseLabel!, () {
-          _ctrls[f.key]?.clear();
-          setState(() => _expanded.remove(f.key));
-        }));
+        rows.add(
+          _switchPill(s, f.collapseLabel!, () {
+            _ctrls[f.key]?.clear();
+            setState(() => _expanded.remove(f.key));
+          }),
+        );
       }
     }
 
@@ -177,7 +178,7 @@ class _CloudPasswordLoginPageState
           child: Text(
             _error!,
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11 * s, color: const Color(0xFFFF6B81)),
+            style: TextStyle(fontSize: 11 * s, color: kDanger),
           ),
         ),
       );
@@ -258,8 +259,8 @@ class _CloudPasswordLoginPageState
                   keyboardType: f.isPhone
                       ? TextInputType.phone
                       : (f.obscure
-                          ? TextInputType.visiblePassword
-                          : TextInputType.text),
+                            ? TextInputType.visiblePassword
+                            : TextInputType.text),
                   style: TextStyle(fontSize: 13.5 * s),
                   decoration: InputDecoration(
                     hintText: tr(f.label),
@@ -341,8 +342,9 @@ class _SmsCodeDialogState extends State<_SmsCodeDialog> {
       if (!mounted) return;
       setState(() {
         _resendBusy = false;
-        _resendError =
-            e is CloudException ? tr(e.message) : tr('发送失败，请稍后再试');
+        _resendError = e is CloudException
+            ? localizeMessage(e.message)
+            : tr('发送失败，请稍后再试');
       });
     }
   }
@@ -352,7 +354,7 @@ class _SmsCodeDialogState extends State<_SmsCodeDialog> {
     final s = context.watchScale();
     final hint = widget.hint;
     return AlertDialog(
-      backgroundColor: const Color(0xFF232326),
+      backgroundColor: kSurfaceElevated,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16 * s),
       ),
@@ -368,8 +370,9 @@ class _SmsCodeDialogState extends State<_SmsCodeDialog> {
             Text(
               hint != null && hint.isNotEmpty
                   ? hint
-                  : tr('检测到新设备登录，验证码已发送至 {username}',
-                      {'username': widget.username}),
+                  : tr('检测到新设备登录，验证码已发送至 {username}', {
+                      'username': widget.username,
+                    }),
               style: TextStyle(
                 fontSize: 11.5 * s,
                 height: 1.4,
@@ -397,10 +400,7 @@ class _SmsCodeDialogState extends State<_SmsCodeDialog> {
               SizedBox(height: 6 * s),
               Text(
                 _resendError!,
-                style: TextStyle(
-                  fontSize: 11 * s,
-                  color: const Color(0xFFFF6B81),
-                ),
+                style: TextStyle(fontSize: 11 * s, color: kDanger),
               ),
             ],
           ],
@@ -413,8 +413,8 @@ class _SmsCodeDialogState extends State<_SmsCodeDialog> {
             _resendBusy
                 ? tr('发送中…')
                 : _resendIn > 0
-                    ? '${tr('发送验证码')}($_resendIn s)'
-                    : tr('发送验证码'),
+                ? '${tr('发送验证码')}($_resendIn s)'
+                : tr('发送验证码'),
             style: TextStyle(
               fontSize: 12 * s,
               color: _resendBusy || _resendIn > 0

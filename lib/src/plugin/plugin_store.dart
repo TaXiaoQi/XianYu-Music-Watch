@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import 'plugin_models.dart';
 
 class PluginStore {
@@ -21,7 +22,7 @@ class PluginStore {
     final raw = prefs.getString(_sourcesKey);
     if (raw == null || raw.isEmpty) return const [];
     try {
-      final list = jsonDecode(raw) as List;
+      final list = decodeJsonList(raw);
       return list
           .map((e) => PluginSource.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -34,7 +35,9 @@ class PluginStore {
   Future<void> saveSources(List<PluginSource> sources) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _sourcesKey, jsonEncode(sources.map((e) => e.toJson()).toList()));
+      _sourcesKey,
+      jsonEncode(sources.map((e) => e.toJson()).toList()),
+    );
   }
 
   Future<String> saveScript(String pluginId, String script) async {

@@ -1,8 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/application_logger.dart';
+import '../core/json_parse.dart';
+
+/// 本地收藏条目：既描述本地文件歌曲，也可携带在线歌曲 JSON/音质/来源，
+/// 用于收藏页离线展示与后续重新解析播放。
 class FavoriteEntry {
   final String path;
   final String title;
@@ -32,6 +38,7 @@ class FavoriteEntry {
     required this.addedAt,
   });
 
+  /// 序列化为可持久化/备份的 JSON 对象。
   Map<String, dynamic> toJson() => {
     'path': path,
     'title': title,
@@ -47,6 +54,7 @@ class FavoriteEntry {
     'addedAt': addedAt,
   };
 
+  /// 从持久化 JSON 还原；缺失字段使用空串/0 兜底，兼容旧版本数据。
   factory FavoriteEntry.fromJson(Map<String, dynamic> j) => FavoriteEntry(
     path: j['path'] as String? ?? '',
     title: j['title'] as String? ?? '',
@@ -63,9 +71,10 @@ class FavoriteEntry {
   );
 }
 
+/// 收藏状态快照，同时维护路径索引以支持播放页 O(1) 红心判断。
 class FavoritesState {
   FavoritesState({this.entries = const []})
-      : _paths = {for (final e in entries) e.path};
+    : _paths = {for (final e in entries) e.path};
 
   final List<FavoriteEntry> entries;
   final Set<String> _paths;
@@ -74,9 +83,10 @@ class FavoritesState {
   bool contains(String path) => _paths.contains(path);
 }
 
+/// 收藏管理器：负责本地加载、串行持久化、数量上限裁剪与云同步触发。
 class FavoritesManager extends StateNotifier<FavoritesState> {
   FavoritesManager() : super(FavoritesState()) {
-    _load();
+    unawaited(_load());
   }
 
   static const _key = 'xianyu_watch_favorites_v1';
@@ -89,13 +99,14 @@ class FavoritesManager extends StateNotifier<FavoritesState> {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_key);
       if (raw == null || raw.isEmpty) return;
-      final list = jsonDecode(raw) as List;
-      final entries = list
-          .whereType<Map>()
-          .map((e) => FavoriteEntry.fromJson(e.cast<String, dynamic>()))
-          .where((e) => e.path.isNotEmpty)
-          .toList();
-      entries.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+      final list = decodeJsonList(raw);
+      final entries =
+          list
+              .whereType<Map>()
+              .map((e) => FavoriteEntry.fromJson(e.cast<String, dynamic>()))
+              .where((e) => e.path.isNotEmpty)
+              .toList()
+            ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
       if (state.entries.isEmpty) {
         state = FavoritesState(entries: entries);
       } else {
@@ -111,7 +122,9 @@ class FavoritesManager extends StateNotifier<FavoritesState> {
         state = FavoritesState(entries: merged);
         await _persist();
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLog.warn('favorites', '加载本地收藏失败: $e');
+    }
   }
 
   Future<bool> toggle(FavoriteEntry entry) async {
@@ -155,11 +168,10 @@ class FavoritesManager extends StateNotifier<FavoritesState> {
 
   Future<void> _persist() {
     final snapshot = state.entries;
-    _persistQueue = _persistQueue
+    return _persistQueue = _persistQueue
         .catchError((_) {})
         .then((_) => _write(snapshot))
         .catchError((_) {});
-    return _persistQueue;
   }
 
   Future<void> _write(List<FavoriteEntry> entries) async {

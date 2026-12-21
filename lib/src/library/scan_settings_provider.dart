@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/db_path.dart';
+import '../core/json_parse.dart';
 import '../rust/api.dart';
 
 class ScanFolder {
@@ -11,9 +10,9 @@ class ScanFolder {
   const ScanFolder({required this.path, required this.songCount});
 
   factory ScanFolder.fromJson(Map<String, dynamic> j) => ScanFolder(
-        path: (j['path'] as String?) ?? '',
-        songCount: (j['song_count'] as num?)?.toInt() ?? 0,
-      );
+    path: (j['path'] as String?) ?? '',
+    songCount: (j['song_count'] as num?)?.toInt() ?? 0,
+  );
 }
 
 class ScanFoldersNotifier extends AsyncNotifier<List<ScanFolder>> {
@@ -23,9 +22,9 @@ class ScanFoldersNotifier extends AsyncNotifier<List<ScanFolder>> {
   Future<List<ScanFolder>> _load() async {
     final dbPath = await ref.read(dbPathProvider.future);
     final jsonStr = await getLibraryFolders(dbPath: dbPath);
-    final list = (jsonDecode(jsonStr) as List)
-        .map((e) => ScanFolder.fromJson(e as Map<String, dynamic>))
-        .toList();
+    final list = decodeJsonList(
+      jsonStr,
+    ).map((e) => ScanFolder.fromJson(e as Map<String, dynamic>)).toList();
     return list;
   }
 
@@ -48,5 +47,5 @@ class ScanFoldersNotifier extends AsyncNotifier<List<ScanFolder>> {
 
 final scanFoldersProvider =
     AsyncNotifierProvider<ScanFoldersNotifier, List<ScanFolder>>(
-  ScanFoldersNotifier.new,
-);
+      ScanFoldersNotifier.new,
+    );

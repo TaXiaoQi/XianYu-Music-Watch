@@ -35,9 +35,9 @@ class LanzouProvider extends CloudProvider {
 
   @override
   List<CloudLoginField> get loginFields => const [
-        CloudLoginField(key: 'username', label: '用户名'),
-        CloudLoginField(key: 'password', label: '密码', obscure: true),
-      ];
+    CloudLoginField(key: 'username', label: '用户名'),
+    CloudLoginField(key: 'password', label: '密码', obscure: true),
+  ];
 
   // ── 登录 ──────────────────────────────────────────────
 
@@ -53,12 +53,7 @@ class LanzouProvider extends CloudProvider {
     try {
       final resp = await cloudPostForm(
         'https://up.woozooo.com/mlogin.php',
-        {
-          'task': '3',
-          'uid': username,
-          'pwd': password,
-          'authcode': '',
-        },
+        {'task': '3', 'uid': username, 'pwd': password, 'authcode': ''},
         headers: {'User-Agent': _ua, 'Referer': 'https://up.woozooo.com/'},
       );
       if (!resp.isOk || !resp.body.contains('登录成功')) {
@@ -96,8 +91,7 @@ class LanzouProvider extends CloudProvider {
     Map<String, String> cred,
     String path, {
     String? cursor,
-  }) =>
-      rustListDir(id, cred, path, cursor: cursor);
+  }) => rustListDir(id, cred, path, cursor: cursor);
 
   @override
   Future<CloudShareParse> parseShareLink(String url, String? pwd) =>
@@ -108,18 +102,17 @@ class LanzouProvider extends CloudProvider {
     Map<String, String>? cred,
     CloudShareParse share,
     CloudFile file,
-  ) =>
-      rustShareDirectLink(id, cred, share, file);
+  ) => rustShareDirectLink(id, cred, share, file);
 
   @override
   Future<List<CloudFile>> transferShareFiles(
     Map<String, String> cred,
     CloudShareParse share,
-  ) =>
-      rustTransferShare(id, cred, share);
+  ) => rustTransferShare(id, cred, share);
 
   @override
   Future<CloudDirectLink> getDirectLink(
-          Map<String, String> cred, CloudFile file) =>
-      rustDirectLink(id, cred, file);
+    Map<String, String> cred,
+    CloudFile file,
+  ) => rustDirectLink(id, cred, file);
 }

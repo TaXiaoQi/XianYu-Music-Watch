@@ -12,14 +12,12 @@ Future<void> initWatchAudioService() {
   if (_started) return Future.value();
   _started = true;
   return asrv.AudioService.init(
-    builder: () => WatchAudioHandler(),
+    builder: WatchAudioHandler.new,
     config: asrv.AudioServiceConfig(
       androidNotificationChannelId: 'com.xianyumusic.watch.channel.audio',
       androidNotificationChannelName: tr('弦予音乐播放控制'),
-      androidNotificationOngoing: false,
       androidStopForegroundOnPause: false,
       androidNotificationIcon: 'drawable/ic_notification',
-      androidNotificationClickStartsActivity: true,
     ),
   ).then(
     (h) {

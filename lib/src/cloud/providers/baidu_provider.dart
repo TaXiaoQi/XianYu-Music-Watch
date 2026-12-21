@@ -7,6 +7,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../../core/json_parse.dart';
 import '../cloud_credentials_store.dart';
 import '../cloud_http.dart';
 import '../cloud_provider.dart';
@@ -22,9 +23,9 @@ class BaiduProvider extends CloudProvider {
       '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
   Map<String, String> get _webHeaders => {
-        'User-Agent': _ua,
-        'Referer': 'https://pan.baidu.com/',
-      };
+    'User-Agent': _ua,
+    'Referer': 'https://pan.baidu.com/',
+  };
 
   @override
   String get id => 'baidu';
@@ -80,15 +81,12 @@ class BaiduProvider extends CloudProvider {
   Future<CloudAccount?> pollQrLogin(CloudQrLoginSession session) async {
     final Map<String, dynamic> info;
     try {
-      info = jsonDecode(session.state) as Map<String, dynamic>;
+      info = decodeJsonMap(session.state);
     } catch (_) {
       throw const CloudException('二维码已失效，请刷新');
     }
     final ck = (info['ck'] ?? '').toString();
-    final headers = {
-      ..._webHeaders,
-      if (ck.isNotEmpty) 'Cookie': ck,
-    };
+    final headers = {..._webHeaders, if (ck.isNotEmpty) 'Cookie': ck};
     final tt = DateTime.now().millisecondsSinceEpoch;
     final resp = await cloudGet(
       'https://passport.baidu.com/channel/unicast'
@@ -104,9 +102,8 @@ class BaiduProvider extends CloudProvider {
     if (errno != 0) throw const CloudException('二维码已失效，请刷新');
     // channel_v 为 JSON 字符串；status=0 表示已在手机端确认。
     final cvRaw = j['channel_v'];
-    final cv = cvRaw is String
-        ? jsonDecode(cvRaw) as Map<String, dynamic>?
-        : cvRaw as Map<String, dynamic>?;
+    final Object? cvDecoded = cvRaw is String ? jsonDecode(cvRaw) : cvRaw;
+    final cv = cvDecoded is Map ? cvDecoded.cast<String, dynamic>() : null;
     if (cv == null || (cv['status'] as num?)?.toInt() != 0) return null;
     final v = (cv['v'] ?? '').toString();
     final u = (cv['u'] ?? '').toString();
@@ -150,8 +147,7 @@ class BaiduProvider extends CloudProvider {
     Map<String, String> cred,
     String path, {
     String? cursor,
-  }) =>
-      rustListDir(id, cred, path, cursor: cursor);
+  }) => rustListDir(id, cred, path, cursor: cursor);
 
   @override
   Future<CloudShareParse> parseShareLink(String url, String? pwd) async {
@@ -164,13 +160,13 @@ class BaiduProvider extends CloudProvider {
   Future<List<CloudFile>> transferShareFiles(
     Map<String, String> cred,
     CloudShareParse share,
-  ) =>
-      rustTransferShare(id, cred, share);
+  ) => rustTransferShare(id, cred, share);
 
   @override
   Future<CloudDirectLink> getDirectLink(
-          Map<String, String> cred, CloudFile file) =>
-      rustDirectLink(id, cred, file);
+    Map<String, String> cred,
+    CloudFile file,
+  ) => rustDirectLink(id, cred, file);
 
   /// 分享列表/转存需要登录态；未绑定直接报。
   Future<Map<String, String>> _soleCredOrThrow() async {

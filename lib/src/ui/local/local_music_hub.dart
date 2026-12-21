@@ -1,31 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../favorites/favorites_provider.dart';
 import '../../core/settings.dart';
+import '../../core/watch_fit.dart';
+import '../../favorites/favorites_provider.dart';
 import '../../i18n/i18n.dart';
 import '../../lyrics/lyric_model.dart';
 import '../../lyrics/lyrics_repository.dart';
 import '../../player/player_provider.dart';
-import '../common/stepped_list.dart';
+import '../../plugin/plugin_provider.dart';
+import '../account/account_view.dart';
 import '../common/root_back_scope.dart';
+import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 import '../home/cloud_playlists_page.dart';
-import '../../core/watch_fit.dart';
-import '../player/play_page_body.dart';
+import '../home/daily_recommend_page.dart';
+import '../link/link_page.dart';
+import '../online/search_page.dart';
+import '../online/toplist_page.dart';
 import '../player/cover_backdrop.dart';
 import '../player/lyrics_view.dart';
 import '../player/page_dots.dart';
+import '../player/play_page_body.dart';
 import '../player/player_source.dart';
-import '../account/account_view.dart';
-import '../home/daily_recommend_page.dart';
-import '../../plugin/plugin_provider.dart';
-import '../online/search_page.dart';
-import '../online/toplist_page.dart';
-import '../link/link_page.dart';
 import '../settings/settings_view.dart';
-import 'local_library_view.dart';
 import 'favorites_page.dart';
-import '../common/theme_colors.dart';
+import 'local_library_view.dart';
 
 final localHubPageProvider = StateProvider<int>((ref) => 1);
 
@@ -35,11 +35,11 @@ const int kHubPlayPageIndex = 1;
 /// 从任意入口起播后回到根路由的播放页：清空压在根页之上的页面栈，
 /// 并把根 PageView 切到播放页（含从搜索/榜单/本地库/网盘/歌单进入的场景）。
 void openHubPlayer(BuildContext context) {
-  ProviderScope.containerOf(context, listen: false)
-      .read(localHubPageProvider.notifier)
-      .state = kHubPlayPageIndex;
-  Navigator.of(context, rootNavigator: true)
-      .popUntil((route) => route.isFirst);
+  ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(localHubPageProvider.notifier).state = kHubPlayPageIndex;
+  Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
 }
 
 /// 条件入口：每日推荐/音源榜单需启用插件，其余常驻。
@@ -52,15 +52,15 @@ bool _hubEntryEnabled(String id, bool hasPlugins) =>
 /// Riverpod 保留的是上一首的旧值，页面据此判定「不匹配 → 暂不显示」。
 final _localLyricsProvider =
     FutureProvider.autoDispose<({String? path, List<LyricLine> lines})>((
-  ref,
-) async {
-  // 只依赖当前曲目（按引用比较），不能 watch 整个 playerProvider：
-  // 播放进度每个 tick 都会产出新 PlaybackState，会导致歌词被反复重取。
-  final cur = ref.watch(playerProvider.select((s) => s.current));
-  if (cur == null) return (path: null, lines: const <LyricLine>[]);
-  final lines = await ref.watch(lyricsRepositoryProvider).fetchLyrics(cur);
-  return (path: cur.path, lines: lines);
-});
+      ref,
+    ) async {
+      // 只依赖当前曲目（按引用比较），不能 watch 整个 playerProvider：
+      // 播放进度每个 tick 都会产出新 PlaybackState，会导致歌词被反复重取。
+      final cur = ref.watch(playerProvider.select((s) => s.current));
+      if (cur == null) return (path: null, lines: const <LyricLine>[]);
+      final lines = await ref.watch(lyricsRepositoryProvider).fetchLyrics(cur);
+      return (path: cur.path, lines: lines);
+    });
 
 class LocalMusicHub extends ConsumerStatefulWidget {
   const LocalMusicHub({super.key});
@@ -123,10 +123,10 @@ class _LocalMusicHubState extends ConsumerState<LocalMusicHub> {
                 setState(() => _page = i);
                 ref.read(localHubPageProvider.notifier).state = i;
               },
-              children: [
-                const _SourcePickerPage(),
-                const _LocalPlayPage(),
-                const _LocalLyricsPage(),
+              children: const [
+                _SourcePickerPage(),
+                _LocalPlayPage(),
+                _LocalLyricsPage(),
               ],
             ),
             Positioned(
@@ -162,7 +162,7 @@ class _SourcePickerPageState extends ConsumerState<_SourcePickerPage> {
     );
     final entries = <String, (Color, IconData, String, VoidCallback)>{
       'account': (
-        const Color(0xFFE8A33D),
+        kAmber,
         Icons.account_circle_rounded,
         tr('账号'),
         () => Navigator.of(
@@ -170,7 +170,7 @@ class _SourcePickerPageState extends ConsumerState<_SourcePickerPage> {
         ).push(MaterialPageRoute<void>(builder: (_) => const AccountView())),
       ),
       'daily': (
-        const Color(0xFFE8694D),
+        kCoral,
         Icons.recommend_rounded,
         tr('每日推荐'),
         () => Navigator.of(context).push(
@@ -178,7 +178,7 @@ class _SourcePickerPageState extends ConsumerState<_SourcePickerPage> {
         ),
       ),
       'toplist': (
-        const Color(0xFF4A90D9),
+        kBlue,
         Icons.leaderboard_rounded,
         tr('音源榜单'),
         () => Navigator.of(
@@ -189,12 +189,12 @@ class _SourcePickerPageState extends ConsumerState<_SourcePickerPage> {
         kAccent,
         Icons.favorite_rounded,
         tr('收藏'),
-        () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const FavoritesPage()),
-        ),
+        () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const FavoritesPage())),
       ),
       'playlists': (
-        const Color(0xFFD94A8C),
+        kMagenta,
         Icons.queue_music_rounded,
         tr('歌单'),
         () => Navigator.of(context).push(
@@ -210,7 +210,7 @@ class _SourcePickerPageState extends ConsumerState<_SourcePickerPage> {
         ),
       ),
       'search': (
-        const Color(0xFF4A90D9),
+        kBlue,
         Icons.travel_explore_rounded,
         tr('搜索'),
         () => Navigator.of(context).push(
@@ -218,7 +218,7 @@ class _SourcePickerPageState extends ConsumerState<_SourcePickerPage> {
         ),
       ),
       'settings': (
-        const Color(0xFF5FA97C),
+        kGreen,
         Icons.settings_rounded,
         tr('设置'),
         () => Navigator.of(
@@ -229,11 +229,10 @@ class _SourcePickerPageState extends ConsumerState<_SourcePickerPage> {
     // 按用户自定义顺序渲染（prefs 'hubEntryOrder'，缺省为磁盘默认顺序）
     final specs = <(Color, IconData, String, VoidCallback)>[
       for (final id in order)
-        if (entries[id] case final e? when _hubEntryEnabled(id, hasPlugins))
-          e,
+        if (entries[id] case final e? when _hubEntryEnabled(id, hasPlugins)) e,
     ];
     // 功能条统一配色：深灰实底胶囊 + 白字 + 彩色圆标（kSteppedTileBg）
-    const tileFg = Color(0xFFFFFFFF);
+    const tileFg = kPureWhite;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
@@ -306,7 +305,8 @@ class _LocalLyricsPage extends ConsumerWidget {
     // 旧曲目的歌词缓存值（切歌加载中）与当前曲目不一致时不展示，避免串歌词
     final matched = curPath != null && data != null && data.path == curPath;
     final lines = matched ? data.lines : const <LyricLine>[];
-    final loading = curPath != null &&
+    final loading =
+        curPath != null &&
         (!matched || (lines.isEmpty && lyricsAsync.isLoading));
     return LyricsView(
       lines: lines,

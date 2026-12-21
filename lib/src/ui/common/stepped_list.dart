@@ -3,14 +3,18 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+
 import '../../core/haptics.dart';
 import '../../core/watch_fit.dart';
 import 'press_scale.dart';
 import 'rotary_input.dart';
+import 'theme_colors.dart';
+
+part 'stepped_list_painters.dart';
+part 'stepped_list_slot.dart';
+part 'stepped_list_widgets.dart';
 
 /// 功能条统一胶囊底色：近黑的深灰，贴近 WearOS 系统设置暗色菜单（对齐系统风格）
-const Color kSteppedTileBg = Color(0xFF1E1E22);
-
 class PageTitleHeader extends StatelessWidget {
   const PageTitleHeader(
     this.title, {
@@ -198,12 +202,8 @@ class _SteppedListViewState extends State<SteppedListView> {
   /// 间距绑定相邻条尺寸。从分数锚点行向两侧外推，吸附后焦点行严格
   /// 居中；仅用于绘制位移/缩放/亮度，滚动/构建/吸附仍在定距槽坐标系，
   /// 列表两端不存在参考布局漂移，行不会因裁剪消失。
-  ({
-    int lo,
-    List<double> centers,
-    List<double> scales,
-    List<double> heights,
-  })? _paintCache;
+  ({int lo, List<double> centers, List<double> scales, List<double> heights})?
+  _paintCache;
   double _paintCacheOffset = double.negativeInfinity;
   int _paintCacheCount = -1;
   double _paintCacheScale = -1;
@@ -249,6 +249,7 @@ class _SteppedListViewState extends State<SteppedListView> {
     final round = _round;
     final spacing = _rowSpacing;
     final rowExtent = widget.rowExtent;
+    final cached = _paintCache;
     if (_paintCacheOffset == offset &&
         _paintCacheCount == n &&
         _paintCacheScale == s &&
@@ -257,8 +258,8 @@ class _SteppedListViewState extends State<SteppedListView> {
         _paintCacheRound == round &&
         _paintCacheSpacing == spacing &&
         identical(_paintCacheRowExtent, rowExtent) &&
-        _paintCache != null) {
-      return _paintCache!;
+        cached != null) {
+      return cached;
     }
     var lo = 0;
     var centers = const <double>[];
@@ -316,7 +317,8 @@ class _SteppedListViewState extends State<SteppedListView> {
       scales = sc2;
       heights = hh;
     }
-    _paintCache = (lo: lo, centers: centers, scales: scales, heights: heights);
+    final cache = (lo: lo, centers: centers, scales: scales, heights: heights);
+    _paintCache = cache;
     _paintCacheOffset = offset;
     _paintCacheCount = n;
     _paintCacheScale = s;
@@ -325,7 +327,7 @@ class _SteppedListViewState extends State<SteppedListView> {
     _paintCacheRound = round;
     _paintCacheSpacing = spacing;
     _paintCacheRowExtent = rowExtent;
-    return _paintCache!;
+    return cache;
   }
 
   /// 每次构建重算槽位表（O(n)，只在 build 时执行一次；滚动帧不再遍历全表）
@@ -394,7 +396,7 @@ class _SteppedListViewState extends State<SteppedListView> {
     if (row == _hapticRow) return;
     _lastCrownTickAt = now;
     _hapticRow = row;
-    Haptics.tick();
+    unawaited(Haptics.tick());
   }
 
   @override
@@ -476,11 +478,14 @@ class _SteppedListViewState extends State<SteppedListView> {
                       builder: (context, child) {
                         // 表头跟随首行压排位置：贴在首行上方滚动
                         var dy = 0.0;
-                        if (round && widget.itemCount > 0 && _scroll.hasClients) {
+                        if (round &&
+                            widget.itemCount > 0 &&
+                            _scroll.hasClients) {
                           final lay = _paintLayout(_scroll.offset);
                           final k = -lay.lo; // 首行在窗口内时的下标
                           if (k >= 0 && k < lay.centers.length) {
-                            final headerTopLive = lay.centers[k] -
+                            final headerTopLive =
+                                lay.centers[k] -
                                 lay.heights[k] / 2 -
                                 4 * s -
                                 headerBand;
@@ -520,11 +525,8 @@ class _SteppedListViewState extends State<SteppedListView> {
                           final slotCenter =
                               _slotTops[row] + slotH / 2 - offset;
                           dy = painted - slotCenter;
-                          final kx =
-                              ((scale - _farScale) / (1.0 - _farScale)).clamp(
-                                0.0,
-                                1.0,
-                              );
+                          final kx = ((scale - _farScale) / (1.0 - _farScale))
+                              .clamp(0.0, 1.0);
                           alpha = 0.45 + 0.55 * kx;
                         } else {
                           // 窗口外（构建缓存区边缘）：按最远行观感兜底
@@ -587,391 +589,5 @@ class _SteppedListViewState extends State<SteppedListView> {
     return _snapFor(
       row,
     ).clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
-  }
-}
-
-class _SnapPhysics extends ClampingScrollPhysics {
-  const _SnapPhysics({required this.snap, super.parent});
-
-  final double Function(double pixels) snap;
-
-  @override
-  _SnapPhysics applyTo(ScrollPhysics? ancestor) =>
-      _SnapPhysics(snap: snap, parent: buildParent(ancestor));
-
-  @override
-  SpringDescription get spring => SpringDescription.withDampingRatio(
-    mass: 0.5,
-    stiffness: 600.0,
-    ratio: 1.0,
-  );
-
-  @override
-  Simulation? createBallisticSimulation(
-    ScrollMetrics position,
-    double velocity,
-  ) {
-    final double projected = velocity.abs() > toleranceFor(position).velocity
-        ? position.pixels + velocity * 0.12
-        : position.pixels;
-    final double target = snap(
-      projected,
-    ).clamp(position.minScrollExtent, position.maxScrollExtent).toDouble();
-    if ((target - position.pixels).abs() < 0.5) return null;
-    return ScrollSpringSimulation(spring, position.pixels, target, velocity);
-  }
-}
-
-class _ScrollThumbPainter extends CustomPainter {
-  _ScrollThumbPainter({
-    required this.controller,
-    required this.strokeWidth,
-    required this.round,
-  }) : super(repaint: controller);
-
-  final ScrollController controller;
-  final double strokeWidth;
-
-  final bool round;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (controller.positions.isEmpty) return;
-    final pos = controller.position;
-    if (!pos.hasContentDimensions || pos.maxScrollExtent <= 0) return;
-    final total = pos.maxScrollExtent + pos.viewportDimension;
-    if (!round) {
-      final track = size.height * 0.42;
-      final bar = (track * pos.viewportDimension / total)
-          .clamp(track * 0.18, track)
-          .toDouble();
-      final y =
-          (pos.pixels / pos.maxScrollExtent).clamp(0.0, 1.0) * (track - bar);
-      final rect = Rect.fromLTWH(
-        size.width - strokeWidth * 1.8,
-        (size.height - track) / 2 + y,
-        strokeWidth,
-        bar,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(strokeWidth / 2)),
-        Paint()..color = Colors.white.withValues(alpha: 0.72),
-      );
-      return;
-    }
-    // 短总行程 + 长亮弧 + 短步距 = 系统设置右侧紧凑指示条观感
-    const span = 55 * math.pi / 180;
-    final content = math.max(
-      pos.maxScrollExtent + pos.viewportDimension,
-      pos.viewportDimension,
-    );
-    final thumbFrac = (pos.viewportDimension / content).clamp(0.18, 1.0);
-    final off = (pos.pixels / math.max(pos.maxScrollExtent, 1.0)).clamp(
-      0.0,
-      1.0,
-    );
-    final thumb = span * thumbFrac;
-    final start = -span / 2 + off * (span - thumb);
-    final rect = Rect.fromCircle(
-      center: size.center(Offset.zero),
-      radius: size.shortestSide / 2 - strokeWidth / 2 - 1.0,
-    );
-    canvas.drawArc(
-      rect,
-      -span / 2,
-      span,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.round
-        ..color = Colors.white.withValues(alpha: 0.08),
-    );
-    canvas.drawArc(
-      rect,
-      start,
-      thumb,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.round
-        ..color = Colors.white.withValues(alpha: 0.72),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_ScrollThumbPainter oldDelegate) =>
-      oldDelegate.strokeWidth != strokeWidth || oldDelegate.round != round;
-}
-
-/// 圆屏/方屏通用圆形返回钮（设置子页与联动页共用，替代各处复制的 _backChip）
-class BackChip extends StatelessWidget {
-  const BackChip({super.key, this.scale});
-
-  /// 不传则按 [WatchFitContext.watchScale] 取当前缩放
-  final double? scale;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = scale ?? context.watchScale();
-    return PressableScale(
-      pressScale: 0.88,
-      child: Material(
-        color: Colors.white.withValues(alpha: 0.08),
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: Builder(
-          builder: (context) => InkWell(
-            onTap: () => Navigator.of(context).maybePop(),
-            child: Padding(
-              padding: EdgeInsets.all(9 * s),
-              child: Icon(Icons.arrow_back_rounded,
-                  size: 18 * s, color: Colors.white.withValues(alpha: 0.85)),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class SteppedPill extends StatelessWidget {
-  const SteppedPill({super.key, this.onTap, this.child, this.color});
-
-  final VoidCallback? onTap;
-  final Widget? child;
-
-  /// 胶囊底色，null 回落统一深灰实底（对齐系统设置暗色风格）
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = BorderRadius.circular(999);
-    // 胶囊底色必须画在行子树内（DecoratedBox），随整行的 Opacity/Transform
-    // 一起淡出缩放。Ink 的装饰挂在祖先 Material 上绘制，绕过行的 Opacity
-    // saveLayer —— 远行会变成「全浓度纯条 + 内容已淡出」的裂图。
-    final box = DecoratedBox(
-      decoration: BoxDecoration(
-        color: color ?? kSteppedTileBg,
-        borderRadius: shape,
-      ),
-      child: child,
-    );
-    if (onTap == null) return box;
-    return PressableScale(
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(onTap: onTap, borderRadius: shape, child: box),
-      ),
-    );
-  }
-}
-
-class SteppedTile extends StatelessWidget {
-  const SteppedTile({
-    super.key,
-    this.leading,
-    required this.title,
-    this.subtitle,
-    this.trailing,
-    this.onTap,
-    this.titleColor,
-    this.subtitleColor,
-    this.backgroundColor,
-  });
-
-  final Widget? leading;
-  final String title;
-  final String? subtitle;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-  final Color? titleColor;
-  final Color? subtitleColor;
-
-  /// 胶囊底色，null 回落统一深灰实底 + 白字（系统设置暗色风）
-  final Color? backgroundColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.watchScale();
-    // leading 与 trailing 同时存在时预留量相加，否则 trailing 会压住文字
-    final textReserve =
-        (leading != null ? 48.0 * s : 0.0) +
-        (trailing != null ? 28.0 * s : 0.0);
-    return SteppedPill(
-      onTap: onTap,
-      color: backgroundColor,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 3 * s, vertical: 2 * s),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            // 每侧预留最多 0.42 宽，杜绝 padding 吞掉整个文字区
-            final reserve = math.min(
-              textReserve,
-              math.max(0.0, c.maxWidth * 0.42),
-            );
-            return Stack(
-              children: [
-                Positioned.fill(
-                  child: Center(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: reserve),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 17 * s,
-                              height: 1.25,
-                              fontWeight: FontWeight.w600,
-                              color: titleColor ?? Colors.white,
-                            ),
-                          ),
-                          if (subtitle != null) ...[
-                            SizedBox(height: 2 * s),
-                            Text(
-                              subtitle!,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12 * s,
-                                height: 1.2,
-                                color:
-                                    subtitleColor ??
-                                    Colors.white.withValues(alpha: 0.5),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                if (leading != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: EdgeInsets.only(left: 4 * s),
-                          child: leading!,
-                        ),
-                        SizedBox(width: 12 * s),
-                      ],
-                    ),
-                  ),
-                if (trailing != null)
-                  Align(alignment: Alignment.centerRight, child: trailing!),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class SteppedLeadCircle extends StatelessWidget {
-  const SteppedLeadCircle({
-    super.key,
-    this.color = const Color(0xFFFFFFFF),
-    this.child,
-  });
-
-  final Color color;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.watchScale();
-    return Container(
-      width: 40 * s,
-      height: 40 * s,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: child,
-    );
-  }
-}
-
-/// 阶梯列表槽位盒：布局高度取压缩槽高（决定列表总高/裁剪），
-/// 命中测试不按槽自身尺寸拦截，而是跟随平移/缩放后的视觉子树 ——
-/// 否则 Center/OverflowBox 等中间盒会按槽尺寸 `size.contains` 拦截，
-/// 导致点在平移后的视觉胶囊上命中无效。
-class _SlotBox extends SingleChildRenderObjectWidget {
-  const _SlotBox({
-    required this.slotHeight,
-    required this.childHeight,
-    super.child,
-  });
-
-  final double slotHeight;
-  final double childHeight;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderSlotBox(slotHeight: slotHeight, childHeight: childHeight);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderSlotBox renderObject) {
-    renderObject
-      ..slotHeight = slotHeight
-      ..childHeight = childHeight;
-  }
-}
-
-class _RenderSlotBox extends RenderProxyBox {
-  _RenderSlotBox({required double slotHeight, required double childHeight})
-    : _slotHeight = slotHeight,
-      _childHeight = childHeight;
-
-  double _slotHeight;
-  double _childHeight;
-
-  double get slotHeight => _slotHeight;
-  set slotHeight(double value) {
-    if (_slotHeight == value) return;
-    _slotHeight = value;
-    markNeedsLayout();
-  }
-
-  double get childHeight => _childHeight;
-  set childHeight(double value) {
-    if (_childHeight == value) return;
-    _childHeight = value;
-    markNeedsLayout();
-  }
-
-  @override
-  void performLayout() {
-    final child = this.child;
-    size = constraints.constrain(Size(constraints.maxWidth, _slotHeight));
-    if (child != null) {
-      // 子树按视觉高度布局，允许溢出槽高（Transform.translate 已对位）
-      child.layout(
-        BoxConstraints(
-          minWidth: 0,
-          maxWidth: constraints.maxWidth,
-          minHeight: 0,
-        ),
-        parentUsesSize: true,
-      );
-    }
-  }
-
-  @override
-  bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    // 跳过槽自身尺寸拦截：坐标原样传子树（translate/scale 内部会逆变换）
-    return hitTestChildren(result, position: position);
   }
 }

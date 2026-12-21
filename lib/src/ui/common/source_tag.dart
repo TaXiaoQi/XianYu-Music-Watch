@@ -1,5 +1,4 @@
-import 'dart:convert';
-
+import '../../core/json_parse.dart';
 import '../../i18n/i18n.dart';
 import '../../plugin/plugin_models.dart';
 import '../../plugin/plugin_subscriptions.dart';
@@ -7,9 +6,7 @@ import '../../plugin/plugin_subscriptions.dart';
 /// 付费订阅来源品牌：仅识别别名表中的已知付费品牌（linglan→聆澜）；
 /// 插件名/作者内置品牌词（聆澜/ikun）辅助识别；仅带 key= 无来源名时回落「付费」。
 /// source= 的未知值不再视为品牌——公开订阅也会用 source= 传自定义标识。
-const Map<String, String> _kSubSourceBrandAlias = {
-  'linglan': '聆澜',
-};
+const Map<String, String> _kSubSourceBrandAlias = {'linglan': '聆澜'};
 
 String? _brandFromUrl(String? url) {
   if (url == null || url.isEmpty) return null;
@@ -38,7 +35,7 @@ String _normSourceValue(String v) =>
 String? pluginIdFromOnlineSongJson(String? onlineSongJson) {
   if (onlineSongJson == null || onlineSongJson.isEmpty) return null;
   try {
-    final json = jsonDecode(onlineSongJson) as Map<String, dynamic>;
+    final json = decodeJsonMap(onlineSongJson);
     return json['pluginId'] as String?;
   } catch (_) {
     return null;
@@ -100,4 +97,3 @@ String? _brandFromIdentity(String name, String author) {
   if (tag.label == paid || tag.label == '付费') return tag;
   return (label: '$paid${tag.label}', highlight: tag.highlight);
 }
-
