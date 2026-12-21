@@ -38,8 +38,8 @@ const Map<String, String> enDictWatch = {
   '与开发者和玩友交流': 'Chat with the developer and community',
   '请在手机端打开：{label}': 'Open on your phone: {label}',
   '{label}：{e}': '{label}: {e}',
-  '© 2026 弦予音乐 · 源码可见协议 XSAL-1.0':
-      '© 2026 XianYu Music · XSAL-1.0 (source-visible license)',
+  '© 2026 弦予音乐 · 源码可见协议 XSAL-1.1':
+      '© 2026 XianYu Music · XSAL-1.1 (source-visible license)',
 
   // ---- 设置主页 / 语言 ----
   '设置': 'Settings',

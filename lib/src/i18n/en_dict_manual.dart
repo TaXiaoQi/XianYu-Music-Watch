@@ -1335,8 +1335,8 @@ const Map<String, String> enDictManual = {
   '{y}年{m}月{d}日': '{y}/{m}/{d}',
   '「{name}」\n当前版本：v{cur}\n新版本：v{new}\n\n是否立即更新？':
       '"{name}"\nCurrent: v{cur}\nNew: v{new}\n\nUpdate now?',
-  '© 2026 弦予音乐 · 源码可见协议 XSAL-1.0':
-      '© 2026 XianYu Music · Source-Available License XSAL-1.0',
+  '© 2026 弦予音乐 · 源码可见协议 XSAL-1.1':
+      '© 2026 XianYu Music · Source-Available License XSAL-1.1',
   '· {platform}（{n} 首）': '· {platform} ({n} songs)',
   '· {plugin} → {platform}（{n} 首）': '· {plugin} → {platform} ({n} songs)',
   '6-20 位数字/字母': '6-20 alphanumeric characters',
