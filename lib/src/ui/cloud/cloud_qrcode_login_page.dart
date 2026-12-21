@@ -40,7 +40,7 @@ class _CloudQrcodeLoginPageState extends ConsumerState<CloudQrcodeLoginPage> {
   @override
   void initState() {
     super.initState();
-    _provider = cloudProviderById(widget.providerId)!;
+    _provider = requireCloudProvider(widget.providerId);
     unawaited(_create());
   }
 

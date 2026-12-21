@@ -7,6 +7,7 @@
 
 import 'cloud_types.dart';
 
+/// 网盘直链内存缓存（按 cloud:// path 缓存并带 TTL）。
 class DirectLinkCache {
   DirectLinkCache._();
 

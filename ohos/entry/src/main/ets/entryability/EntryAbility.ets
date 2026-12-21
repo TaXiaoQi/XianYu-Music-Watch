@@ -1,9 +1,10 @@
 
-import { common, Want, wantAgent } from '@kit.AbilityKit';
+import { wantAgent } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { display, window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { vibrator } from '@kit.SensorServiceKit';
 import { FlutterAbility, FlutterEngine, MethodChannel, EventChannel, EventSink, Any } from '@ohos/flutter_ohos';
 import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant';
 import { dispatchBackToFlutter } from './BackDispatcher';
@@ -26,6 +27,7 @@ export default class EntryAbility extends FlutterAbility {
   private keepAliveChannel: MethodChannel | null = null;
   private screenShapeChannel: MethodChannel | null = null;
   private keepScreenChannel: MethodChannel | null = null;
+  private hapticsChannel: MethodChannel | null = null;
   private mediaChannel: MethodChannel | null = null;
   private keepAliveStarted = false;
   private appMainWindow: window.Window | null = null;
@@ -57,23 +59,9 @@ export default class EntryAbility extends FlutterAbility {
     this.systemNavChannel.setMethodCallHandler({
       onMethodCall: (call, result) => {
         if (call.method === 'moveTaskToBack') {
-          hilog.info(0x0100, 'xianyu', 'MOVE_TASK_TO_BACK CALLED (from Dart)')
           this.context.moveAbilityToBackground()
             .then(() => result.success(null))
             .catch(() => result.error('move_failed', 'moveAbilityToBackground failed', null))
-        } else if (call.method === 'restartApp') {
-          const appContext = this.context.getApplicationContext() as common.ApplicationContext
-          try {
-            const want: Want = {
-              bundleName: 'com.xianyumusic.watch.next',
-              abilityName: 'EntryAbility'
-            }
-            appContext.restartApp(want)
-            result.success(null)
-          } catch (err) {
-            result.error('restart_failed', `restartApp failed: ${(err as Error).message}`,
-              null)
-          }
         } else {
           result.notImplemented()
         }
@@ -106,6 +94,10 @@ export default class EntryAbility extends FlutterAbility {
           this.startKeepAlive()
             .then(() => result.success(true))
             .catch((err: Error) => result.error('keepalive_failed', String(err), null))
+        } else if (call.method === 'stop') {
+          this.stopKeepAlive()
+            .then(() => result.success(null))
+            .catch((err: Error) => result.error('keepalive_stop_failed', String(err), null))
         } else {
           result.notImplemented()
         }
@@ -137,6 +129,32 @@ export default class EntryAbility extends FlutterAbility {
           this.appMainWindow.setWindowKeepScreenOn(enable)
             .then(() => result.success(null))
             .catch((err: Error) => result.error('keep_screen_failed', String(err), null))
+        } else {
+          result.notImplemented()
+        }
+      }
+    });
+
+    // 触觉反馈通道：原生轻触振动，失败返回 false 由 Dart 回退系统反馈。
+    this.hapticsChannel = new MethodChannel(
+      flutterEngine.dartExecutor.getBinaryMessenger(), 'xianyu/haptics');
+    this.hapticsChannel.setMethodCallHandler({
+      onMethodCall: (call, result) => {
+        if (call.method === 'tick') {
+          try {
+            vibrator.startVibration({
+              type: 'time',
+              duration: 10
+            }, {
+              id: 0,
+              usage: 'touch'
+            })
+              .then(() => result.success(true))
+              .catch(() => result.success(false))
+          } catch (err) {
+            hilog.warn(0x0100, 'xianyu', `haptic tick failed: ${String(err)}`)
+            result.success(false)
+          }
         } else {
           result.notImplemented()
         }
@@ -195,6 +213,21 @@ export default class EntryAbility extends FlutterAbility {
     } catch (err) {
       // 常驻失败仅记录，不影响 UI（消除 may-throw 警告，也避免未处理 rejection）
       hilog.error(0x0100, 'xianyu', `startKeepAlive failed: ${String(err)}`)
+    }
+  }
+
+  private async stopKeepAlive(): Promise<void> {
+    if (!this.keepAliveStarted) {
+      return
+    }
+    try {
+      if (canIUse('SystemCapability.ResourceSchedule.BackgroundTaskManager.LongTimeRunning')) {
+        await backgroundTaskManager.stopBackgroundRunning(this.context)
+      }
+    } catch (err) {
+      hilog.error(0x0100, 'xianyu', `stopKeepAlive failed: ${String(err)}`)
+    } finally {
+      this.keepAliveStarted = false
     }
   }
 

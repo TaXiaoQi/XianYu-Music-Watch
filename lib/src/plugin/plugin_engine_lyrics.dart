@@ -87,7 +87,8 @@ extension PluginEngineLyrics on PluginEngine {
           .map((id) => lxPlugins.where((p) => p.id == id).firstOrNull)
           .whereType<PluginSource>()
           .toList();
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug('plugin', '读取 LX 插件列表失败，回退已加载列表: $e');
       final preferred = lxPlugins
           .where((p) => p.sources.contains(source))
           .toList();

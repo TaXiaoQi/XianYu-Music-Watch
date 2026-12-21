@@ -8,6 +8,7 @@ import 'plugin_models.dart';
 /// 不挂在 mf 引擎（PluginEngine）上，二者仅在 plugin_dispatch.dart 交汇。
 final bakaManager = BakaPluginManager();
 
+/// Baka 系插件管理器（自持识别/取链/音质/缓存能力）。
 class BakaPluginManager {
   BakaPluginManager();
 

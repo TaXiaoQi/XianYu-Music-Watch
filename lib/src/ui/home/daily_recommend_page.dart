@@ -13,6 +13,7 @@ import '../common/theme_colors.dart';
 import '../local/local_music_hub.dart';
 import '../online/plugin_manage_page.dart';
 
+/// 每日推荐页。
 class DailyRecommendPage extends ConsumerWidget {
   const DailyRecommendPage({super.key});
 

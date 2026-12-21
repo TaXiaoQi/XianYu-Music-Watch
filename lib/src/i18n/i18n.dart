@@ -2,7 +2,8 @@ import 'dart:async' show Future, unawaited;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
-import 'package:flutter/widgets.dart' show BuildContext, InheritedNotifier;
+import 'package:flutter/widgets.dart'
+    show BuildContext, InheritedNotifier, WidgetsBinding;
 
 import '../rust/api.dart' as frb;
 import 'en_dict_gen.dart';
@@ -12,6 +13,35 @@ import 's2t_table.dart';
 import 'tw_dict.dart';
 
 enum I18nMode { zhCn, zhTw, en }
+
+/// 将设置中的 `language` 值（system/zhCN/zhTW/en）解析为运行模式。
+I18nMode i18nModeForLanguage(String lang) => switch (lang) {
+  'zhCN' => I18nMode.zhCn,
+  'zhTW' => I18nMode.zhTw,
+  'en' => I18nMode.en,
+  _ => i18nModeForSystemLocale(),
+};
+
+/// 跟随系统语言：zh-Hant / zh-TW / zh-HK / zh-MO 走繁体，其余中文走简体。
+I18nMode i18nModeForSystemLocale() {
+  final locales = WidgetsBinding.instance.platformDispatcher.locales;
+  if (locales.isEmpty) return I18nMode.zhCn;
+  final first = locales.first;
+  switch (first.languageCode) {
+    case 'en':
+      return I18nMode.en;
+    case 'zh':
+      final cc = first.countryCode;
+      if (first.scriptCode == 'Hant' ||
+          cc == 'TW' ||
+          cc == 'HK' ||
+          cc == 'MO') {
+        return I18nMode.zhTw;
+      }
+      return I18nMode.zhCn;
+  }
+  return I18nMode.zhCn;
+}
 
 /// 语言模式变更通知作用域：挂在 MaterialApp.builder 中包住全部路由。
 /// 依赖它的组件在切换语言时原地重建，无需重建 MaterialApp/Navigator

@@ -2,7 +2,7 @@ part of 'player_provider.dart';
 
 extension PlayerNotifierAudioChain on PlayerNotifier {
   bool _isDspEligible(QueueItem item) =>
-      (item.onlineSongJson == null || item.onlineSongJson!.isEmpty) &&
+      (item.onlineSongJson?.isNotEmpty != true) &&
       !item.path.startsWith('content://') &&
       !item.path.startsWith('cloud://');
 

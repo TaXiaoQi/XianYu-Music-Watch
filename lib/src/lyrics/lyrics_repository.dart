@@ -25,6 +25,7 @@ void _cacheLyrics(String key, List<LyricLine> lines) {
   }
 }
 
+/// 歌词仓库：按来源获取/解析/缓存歌词。
 class LyricsRepository {
   LyricsRepository(this._ref);
 
@@ -153,7 +154,7 @@ class LyricsRepository {
     final pluginId = parsed['pluginId'] as String?;
     if (pluginId == null || pluginId.isEmpty) return '';
     final sourceKey = parsed['source'] as String? ?? '';
-    final musicInfo = parsed['musicInfo'] as Map<String, dynamic>? ?? {};
+    final musicInfo = asJsonMapOrNull(parsed['musicInfo']) ?? {};
     try {
       final engine = await _ref.read(pluginEngineProvider.future);
       final sources = await engine.store.loadSources();

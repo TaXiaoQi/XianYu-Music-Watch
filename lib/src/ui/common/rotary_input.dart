@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:wearable_rotary/wearable_rotary.dart';
 
+/// 表冠旋转事件量化器。
 class RotaryQuantizer {
   RotaryQuantizer({
     this.pxPerStep = 48,

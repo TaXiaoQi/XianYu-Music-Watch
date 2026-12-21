@@ -127,6 +127,7 @@ class CloudFolderNameCache {
   }
 }
 
+/// 网盘目录选择存储（每账号多路径，参与凭据同步）。
 class CloudFolderSelectionStore {
   CloudFolderSelectionStore._();
 

@@ -34,6 +34,7 @@ class BackChip extends StatelessWidget {
   }
 }
 
+/// 胶囊容器组件。
 class SteppedPill extends StatelessWidget {
   const SteppedPill({super.key, this.onTap, this.child, this.color});
 
@@ -66,6 +67,7 @@ class SteppedPill extends StatelessWidget {
   }
 }
 
+/// 阶梯列表行瓦片组件。
 class SteppedTile extends StatelessWidget {
   const SteppedTile({
     super.key,
@@ -178,6 +180,7 @@ class SteppedTile extends StatelessWidget {
   }
 }
 
+/// 行首圆形图标底座。
 class SteppedLeadCircle extends StatelessWidget {
   const SteppedLeadCircle({super.key, this.color = kPureWhite, this.child});
 

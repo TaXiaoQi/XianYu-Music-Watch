@@ -1,5 +1,6 @@
 part of 'player_provider.dart';
 
+/// 播放队列条目模型（本地/在线/网盘统一表示）。
 class QueueItem {
   final String path;
   final String title;
@@ -56,6 +57,7 @@ class QueueItem {
   );
 }
 
+/// 播放状态快照（队列/当前曲目/进度/音质/错误等）。
 class PlaybackState {
   final QueueItem? current;
   final List<QueueItem> queue;

@@ -40,7 +40,12 @@ void main() {
         contains("const String _kFolderNamesSyncKey = '__fnames__';"),
       );
       // Watch sync_provider 网盘凭据域防抖 3s
-      final sync = File('lib/src/sync/sync_provider.dart').readAsStringSync();
+      final sync = Directory('lib/src/sync')
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .map((f) => f.readAsStringSync())
+          .join('\n');
       expect(sync, contains('Duration(seconds: 3)'));
       expect(sync, contains('防抖 3s'));
     });
@@ -99,7 +104,12 @@ void main() {
       // importFromSync 返回 (applied, changed) 记录
       expect(store, contains('({bool applied, bool changed})> importFromSync'));
       // sync 层上传门控 + 上传成功对齐
-      final sync = File('lib/src/sync/sync_provider.dart').readAsStringSync();
+      final sync = Directory('lib/src/sync')
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .map((f) => f.readAsStringSync())
+          .join('\n');
       expect(sync, contains('store.needsUpload'));
       expect(sync, contains('store.markSynced()'));
       // Watch 已对齐 v2：known_divergences 不再记录腕上端分叉

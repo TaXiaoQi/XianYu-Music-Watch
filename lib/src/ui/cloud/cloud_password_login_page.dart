@@ -44,7 +44,7 @@ class _CloudPasswordLoginPageState
   @override
   void initState() {
     super.initState();
-    _provider = cloudProviderById(widget.providerId)!;
+    _provider = requireCloudProvider(widget.providerId);
     for (final f in _provider.loginFields) {
       _ctrls[f.key] = TextEditingController();
     }

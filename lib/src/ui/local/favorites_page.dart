@@ -10,6 +10,7 @@ import '../common/theme_colors.dart';
 import '../home/cloud_playlists_page.dart';
 import 'local_music_hub.dart';
 
+/// 本地收藏页。
 class FavoritesPage extends ConsumerWidget {
   const FavoritesPage({super.key});
 

@@ -177,10 +177,12 @@ extension PluginEngineLoading on PluginEngine {
       );
     }
     if (method == 'request' && PluginEngine.isAuthBanned(sandboxId)) {
-      final until = PluginEngine._authBannedUntil[sandboxId];
+      final until = _PluginAuthCircuit._authBannedUntil[sandboxId];
       throw PluginEngineException(
         tr('音源鉴权失效已临时熔断（{wait}后自动重试）: {pluginId}', {
-          'wait': until == null ? '稍后' : PluginEngine._banWaitLabel(until),
+          'wait': until == null
+              ? '稍后'
+              : _PluginAuthCircuit._banWaitLabel(until),
           'pluginId': sandboxId,
         }),
       );
@@ -200,11 +202,11 @@ extension PluginEngineLoading on PluginEngine {
     if (!result.ok) {
       final err = result.error ?? tr('方法调用失败');
       if (method == 'request' && PluginEngine.isAuthFailureMessage(err)) {
-        PluginEngine._markAuthFailure(sandboxId, err);
+        _PluginAuthCircuit._markAuthFailure(sandboxId, err);
       }
       throw PluginEngineException(err);
     }
-    if (method == 'request') PluginEngine._authFailStreak[sandboxId] = 0;
+    if (method == 'request') _PluginAuthCircuit._authFailStreak[sandboxId] = 0;
     return result.data;
   }
 

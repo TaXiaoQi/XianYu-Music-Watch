@@ -106,6 +106,7 @@ final pluginEngineProvider = FutureProvider<PluginEngine>((ref) async {
   return engine;
 });
 
+/// 插件列表状态快照。
 class PluginListState {
   final List<PluginSource> sources;
   final bool loading;
@@ -130,6 +131,7 @@ class PluginListState {
   }
 }
 
+/// 插件安装结果。
 class PluginInstallResult {
   final List<String> names;
   final int failCount;
@@ -144,6 +146,7 @@ class PluginInstallResult {
   bool get success => names.isNotEmpty;
 }
 
+/// 插件管理器：安装/启停/删除/更新/订阅与目录刷新。
 class PluginManager extends StateNotifier<PluginListState> {
   PluginManager(this._ref) : super(const PluginListState());
 

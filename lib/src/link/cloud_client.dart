@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../core/application_logger.dart';
 import '../core/json_parse.dart';
 
+/// 云中继链路事件（ready/peer_lost/replaced/closed）。
 class CloudLinkEvent {
   const CloudLinkEvent._(this.kind, {this.peerName = ''});
 
@@ -21,6 +22,7 @@ class CloudLinkEvent {
   final String peerName;
 }
 
+/// WebSocket 云中继客户端（hello/key/token、事件与二进制帧）。
 class CloudLinkClient {
   WebSocket? _ws;
   StreamSubscription<dynamic>? _sub;
@@ -65,8 +67,9 @@ class CloudLinkClient {
       if (get != null) {
         try {
           token = await get();
-        } catch (_) {
+        } catch (e) {
           token = null;
+          AppLog.debug('link', '读取云中继登录 token 失败: $e');
         }
       }
       final hello = <String, dynamic>{

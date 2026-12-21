@@ -12,6 +12,7 @@ import '../cloud_remote.dart';
 import '../cloud_types.dart';
 import 'http_login_support.dart';
 
+/// 夸克/UC 网盘共用基类（扫码登录与同构接口）。
 abstract class QuarkUcBase extends CloudProvider {
   const QuarkUcBase();
 

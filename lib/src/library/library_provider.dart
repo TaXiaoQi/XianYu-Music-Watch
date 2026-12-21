@@ -9,6 +9,7 @@ import '../core/settings.dart';
 import '../player/player_provider.dart';
 import '../rust/api.dart';
 
+/// 本地曲库歌曲模型。
 class Song {
   final String path;
   final String title;
@@ -50,6 +51,7 @@ class Song {
   );
 }
 
+/// 本地曲库歌手聚合信息。
 class ArtistInfo {
   final int id;
   final String name;
@@ -74,6 +76,7 @@ class ArtistInfo {
   );
 }
 
+/// 本地曲库专辑聚合信息。
 class AlbumInfo {
   final String key;
   final String name;
@@ -98,6 +101,7 @@ class AlbumInfo {
   );
 }
 
+/// 本地曲库文件夹树节点数据。
 class FolderNodeData {
   final String name;
   final String path;
@@ -116,13 +120,14 @@ class FolderNodeData {
     name: j['name'] as String? ?? '',
     path: j['path'] as String? ?? '',
     children: (j['children'] as List? ?? [])
-        .map((e) => FolderNodeData.fromJson(e as Map<String, dynamic>))
+        .map((e) => FolderNodeData.fromJson(asJsonMap(e)))
         .toList(),
     childCount: ((j['child_count'] ?? j['childCount']) as num?)?.toInt() ?? 0,
     songCount: ((j['song_count'] ?? j['songCount']) as num?)?.toInt() ?? 0,
   );
 }
 
+/// 本地曲库状态快照（歌曲/目录/歌手/专辑/加载与错误）。
 class LibraryState {
   final List<Song> songs;
   final List<String> folders;
@@ -163,6 +168,7 @@ class LibraryState {
   }
 }
 
+/// 本地曲库控制器：加载缓存、扫描过滤与播放入队。
 class LibraryNotifier extends StateNotifier<LibraryState> {
   LibraryNotifier(this._ref) : super(const LibraryState()) {
     unawaited(load());
@@ -192,7 +198,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       final albumsJson = results[3];
       final treeJson = results[4];
       final folders = decodeJsonList(foldersJson)
-          .map((e) => (e as Map<String, dynamic>)['path'] as String? ?? '')
+          .map((e) => asJsonMap(e)['path'] as String? ?? '')
           .where((p) => p.isNotEmpty)
           .toList();
       state = LibraryState(
@@ -200,13 +206,13 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
         folders: folders,
         artists: decodeJsonList(
           artistsJson,
-        ).map((e) => ArtistInfo.fromJson(e as Map<String, dynamic>)).toList(),
+        ).map((e) => ArtistInfo.fromJson(asJsonMap(e))).toList(),
         albums: decodeJsonList(
           albumsJson,
-        ).map((e) => AlbumInfo.fromJson(e as Map<String, dynamic>)).toList(),
-        folderRoot: decodeJsonList(treeJson)
-            .map((e) => FolderNodeData.fromJson(e as Map<String, dynamic>))
-            .toList(),
+        ).map((e) => AlbumInfo.fromJson(asJsonMap(e))).toList(),
+        folderRoot: decodeJsonList(
+          treeJson,
+        ).map((e) => FolderNodeData.fromJson(asJsonMap(e))).toList(),
         loading: false,
       );
     } catch (e) {
@@ -215,9 +221,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     }
   }
 
-  List<Song> _parseSongs(String json) => decodeJsonList(
-    json,
-  ).map((e) => Song.fromJson(e as Map<String, dynamic>)).toList();
+  List<Song> _parseSongs(String json) =>
+      decodeJsonList(json).map((e) => Song.fromJson(asJsonMap(e))).toList();
 
   Future<void> _reloadSongsFromDb() async {
     try {
@@ -273,7 +278,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
     final foldersJson = await getLibraryFolders(dbPath: dbPath);
     final folders = decodeJsonList(foldersJson)
-        .map((e) => (e as Map<String, dynamic>)['path'] as String? ?? '')
+        .map((e) => asJsonMap(e)['path'] as String? ?? '')
         .where((p) => p.isNotEmpty)
         .toList();
 

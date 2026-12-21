@@ -11,7 +11,7 @@ class CoverRef {
   const CoverRef({this.filePath, this.url});
 
   bool get isEmpty =>
-      (filePath == null || filePath!.isEmpty) && (url == null || url!.isEmpty);
+      (filePath?.isNotEmpty != true) && (url?.isNotEmpty != true);
 }
 
 /// 播放页视图数据源抽象：屏蔽本地播放器、联动远程手机两种后端的差异，
@@ -99,7 +99,7 @@ class LinkPlayerSource implements PlayerViewSource {
 
   @override
   CoverRef get cover => CoverRef(
-    filePath: _link.now?.coverIsFile == true ? _link.now!.cover : null,
+    filePath: _link.now?.coverIsFile == true ? _link.now?.cover : null,
     url: _link.now?.coverIsFile == true ? null : _link.now?.cover,
   );
 

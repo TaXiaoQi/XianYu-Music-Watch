@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/application_logger.dart';
 import '../../core/watch_fit.dart';
 import '../../favorites/favorites_provider.dart';
 import '../../i18n/i18n.dart';
@@ -14,6 +15,7 @@ import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
 import '../local/local_music_hub.dart';
 
+/// 云歌单列表与详情页。
 class CloudPlaylistsPage extends ConsumerStatefulWidget {
   const CloudPlaylistsPage({super.key});
 
@@ -399,8 +401,8 @@ CloudSong cloudSongOfFavorite(FavoriteEntry e) {
         final mi = map['musicInfo'];
         if (mi is Map) musicInfo = mi.cast<String, dynamic>();
       }
-    } catch (_) {
-      // 解析兜底：损坏的收藏 JSON 按本地歌曲处理
+    } catch (e) {
+      AppLog.debug('cloud', '解析收藏内嵌在线歌曲 JSON 失败，按本地歌曲处理: $e');
     }
   }
   return CloudSong(

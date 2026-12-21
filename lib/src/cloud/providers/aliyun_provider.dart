@@ -9,6 +9,7 @@ import '../cloud_provider.dart';
 import '../cloud_remote.dart';
 import '../cloud_types.dart';
 
+/// 阿里云盘 Provider（网页 token 登录，直链 4h）。
 class AliyunProvider extends CloudProvider {
   AliyunProvider();
 
@@ -90,7 +91,7 @@ class AliyunProvider extends CloudProvider {
     Map<String, dynamic> parsed;
     try {
       parsed = decodeJsonMap(raw);
-    } catch (_) {
+    } on FormatException {
       throw const CloudException('登录凭据解析失败，请重新登录');
     }
     final refreshToken = (parsed['rt'] ?? '').toString();

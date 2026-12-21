@@ -15,6 +15,7 @@ import '../common/press_scale.dart';
 import '../common/rotary_input.dart';
 import 'play_page_body.dart' show kPlayerAccent;
 
+/// 逐行高亮歌词视图。
 class LyricsView extends ConsumerStatefulWidget {
   const LyricsView({
     super.key,
@@ -230,7 +231,7 @@ class _LyricsViewState extends ConsumerState<LyricsView>
     _offsetMs = (settings?.lyricOffsetMs ?? 0).clamp(-100, 100);
     _showTranslation = settings?.showLyricsTranslation ?? true;
     _rowExtent = 32 * s * fontMul;
-    _vPad = MediaQuery.of(context).size.height * 0.3;
+    _vPad = MediaQuery.sizeOf(context).height * 0.3;
 
     ref.watch(ambientModeProvider);
     _updateTicker();

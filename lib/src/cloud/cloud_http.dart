@@ -10,6 +10,7 @@ import 'dart:convert';
 import '../core/app_http.dart';
 import 'cloud_types.dart';
 
+/// 网盘 HTTP 响应封装（状态、头、正文、Set-Cookie 解析）。
 class CloudHttpResponse {
   CloudHttpResponse._(this.status, this.headers, this.body, this.setCookies);
 
@@ -43,7 +44,7 @@ class CloudHttpResponse {
       throw const CloudException('接口返回格式异常');
     } on CloudException {
       rethrow;
-    } catch (_) {
+    } on FormatException {
       throw const CloudException('接口返回格式异常');
     }
   }

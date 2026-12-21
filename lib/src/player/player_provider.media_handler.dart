@@ -1,5 +1,6 @@
 part of 'player_provider.dart';
 
+/// audio_service 媒体会话处理器（系统播控/通知回调）。
 class WatchAudioHandler extends asrv.BaseAudioHandler with asrv.SeekHandler {
   PlayerNotifier? _notifier;
 

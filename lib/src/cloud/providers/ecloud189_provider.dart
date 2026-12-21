@@ -19,12 +19,14 @@ import 'dart:io' show HttpHeaders;
 
 import '../../core/app_http.dart' show sharedHttpClient, validateHop;
 import '../../core/application_logger.dart';
+import '../../core/json_parse.dart';
 import '../cloud_http.dart';
 import '../cloud_provider.dart';
 import '../cloud_remote.dart';
 import '../cloud_types.dart';
 import 'http_login_support.dart';
 
+/// 天翼云盘 Provider（账密 + 设备短信二次校验）。
 class Ecloud189Provider extends CloudProvider {
   const Ecloud189Provider();
 
@@ -123,7 +125,7 @@ class Ecloud189Provider extends CloudProvider {
       headers: {...hdr, 'Cookie': cookieHeader(jar)},
     );
     if (!confResp.isOk) throw const CloudException('登录服务不可用');
-    final acd = (confResp.json['data'] as Map<String, dynamic>?) ?? const {};
+    final acd = asJsonMapOrNull(confResp.json['data']) ?? const {};
     if (acd.isEmpty) throw const CloudException('登录服务不可用');
     jar.addAll(confResp.setCookiePairs);
     // 3. encryptConf → pre 前缀 + pubKey（base64 SPKI）。
@@ -133,7 +135,7 @@ class Ecloud189Provider extends CloudProvider {
       headers: {...hdr, 'Cookie': cookieHeader(jar)},
     );
     if (!ecResp.isOk) throw const CloudException('登录服务不可用');
-    final ecd = (ecResp.json['data'] as Map<String, dynamic>?) ?? const {};
+    final ecd = asJsonMapOrNull(ecResp.json['data']) ?? const {};
     final pre = (ecd['pre'] ?? '{RSA}').toString();
     final pubKey = (ecd['pubKey'] ?? '').toString();
     if (pubKey.isEmpty) throw const CloudException('登录服务不可用');

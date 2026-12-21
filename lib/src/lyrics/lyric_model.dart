@@ -1,3 +1,4 @@
+/// 逐字歌词的时间片段。
 class LyricWord {
   final String text;
   final double start;
@@ -19,6 +20,7 @@ class LyricWord {
   };
 }
 
+/// 歌词行模型（时间、文本、翻译与逐字片段）。
 class LyricLine {
   final int timeMs;
   final int endTimeMs;
@@ -94,6 +96,7 @@ class LyricLine {
   };
 }
 
+/// 歌词时间轴定位辅助器。
 class TimingNavigator {
   final List<LyricLine> _lines;
 

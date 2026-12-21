@@ -1,6 +1,7 @@
 import '../core/json_parse.dart';
 import '../i18n/i18n.dart';
 
+/// 插件脚本格式枚举（lx/musicfree/baka/anime）。
 enum PluginFormat {
   lx('lx'),
   musicfree('musicfree'),
@@ -36,6 +37,7 @@ extension PluginFormatX on PluginFormat {
 bool usesMfSandboxValue(String? v) =>
     v == 'musicfree' || v == 'baka' || v == 'anime';
 
+/// 已安装插件来源模型（格式、状态、版本与 metadata）。
 class PluginSource {
   final String id;
   final String name;
@@ -143,6 +145,7 @@ List<PluginSource> sortPluginSources(List<PluginSource> sources) {
   return indexed.map((e) => e.$1).toList();
 }
 
+/// 插件引擎返回日志条目。
 class EngineLog {
   final String level;
   final String message;
@@ -188,6 +191,7 @@ List<LxUpdateAlertPayload> _parseLxUpdateAlerts(dynamic raw) {
   ];
 }
 
+/// 插件引擎加载结果。
 class EngineLoadResult {
   final bool ok;
   final String? error;
@@ -212,7 +216,7 @@ class EngineLoadResult {
             : null,
         logs:
             (json['logs'] as List?)
-                ?.map((e) => EngineLog.fromJson(e as Map<String, dynamic>))
+                ?.map((e) => EngineLog.fromJson(asJsonMap(e)))
                 .toList() ??
             const [],
         lxUpdateAlerts: _parseLxUpdateAlerts(json['lxUpdateAlerts']),
@@ -227,6 +231,7 @@ class EngineLoadResult {
   }
 }
 
+/// 插件引擎调用结果。
 class EngineCallResult {
   final bool ok;
   final String? error;
@@ -249,7 +254,7 @@ class EngineCallResult {
         data: json['data'],
         logs:
             (json['logs'] as List?)
-                ?.map((e) => EngineLog.fromJson(e as Map<String, dynamic>))
+                ?.map((e) => EngineLog.fromJson(asJsonMap(e)))
                 .toList() ??
             const [],
         lxUpdateAlerts: _parseLxUpdateAlerts(json['lxUpdateAlerts']),
@@ -264,6 +269,7 @@ class EngineCallResult {
   }
 }
 
+/// LX 插件脚本源信息。
 class LxSourceInfo {
   final String type;
   final String? name;
@@ -285,6 +291,7 @@ class LxSourceInfo {
   );
 }
 
+/// LX 插件初始化信息。
 class LxInitInfo {
   final Map<String, LxSourceInfo> sources;
 
@@ -304,6 +311,7 @@ class LxInitInfo {
   }
 }
 
+/// 插件搜索结果（在线歌曲条目）。
 class PluginSearchResult {
   final String name;
   final String singer;

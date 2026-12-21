@@ -9,6 +9,7 @@ import '../../cloud/cloud_provider.dart';
 import '../../cloud/cloud_registry.dart';
 import '../../cloud/cloud_types.dart';
 import '../../cloud/share_link_parser.dart';
+import '../../core/application_logger.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../player/player_provider.dart';
@@ -59,8 +60,8 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
       if (parseUrlToProvider(text) != null) {
         setState(() => _urlCtrl.text = text);
       }
-    } catch (_) {
-      // 剪贴板不可用静默忽略。
+    } catch (e) {
+      AppLog.debug('cloud', '读取剪贴板失败: $e');
     }
   }
 

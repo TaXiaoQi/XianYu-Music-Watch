@@ -9,6 +9,7 @@ import '../cloud_remote.dart';
 import '../cloud_types.dart';
 import 'http_login_support.dart';
 
+/// PikPak Provider（HTTP 账密登录）。
 class PikpakProvider extends CloudProvider {
   const PikpakProvider();
 

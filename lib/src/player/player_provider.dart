@@ -38,6 +38,8 @@ import 'media_url.dart';
 import 'online_quality_probe.dart';
 import 'stream_cache.dart';
 
+part 'player_provider.focus.dart';
+
 part 'player_provider.audio_chain.dart';
 part 'player_provider.cloud.dart';
 part 'player_provider.media_handler.dart';
@@ -48,6 +50,7 @@ part 'player_provider.session.dart';
 part 'player_provider.source.dart';
 part 'player_provider.types.dart';
 
+/// 独立模式播放控制器（队列、在线解析、音质、DSP 与会话）。
 class PlayerNotifier extends StateNotifier<PlaybackState>
     with WidgetsBindingObserver {
   PlayerNotifier(this._ref) : super(const PlaybackState()) {
@@ -172,9 +175,10 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     final item = state.queue[index];
     // 切歌时失效旧歌的探测缓存（同曲重播保留，供音质菜单续用）
     final prevCurrent = state.current;
-    if (_activeProbeKey != null &&
+    final activeProbeKey = _activeProbeKey;
+    if (activeProbeKey != null &&
         (prevCurrent == null || prevCurrent.path != item.path)) {
-      onlineQualityProbeRegistry.invalidate(_activeProbeKey!);
+      onlineQualityProbeRegistry.invalidate(activeProbeKey);
       _activeProbeKey = null;
     }
     state = state.copyWith(
@@ -231,8 +235,8 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
       return true;
     } catch (e) {
       if (epoch != _playEpoch) return false;
-      if ((item.onlineSongJson != null && item.onlineSongJson!.isNotEmpty) ||
-          (item.cloudInfoJson != null && item.cloudInfoJson!.isNotEmpty)) {
+      if ((item.onlineSongJson?.isNotEmpty ?? false) ||
+          (item.cloudInfoJson?.isNotEmpty ?? false)) {
         if (await _autoSwitchSource(item, index: index)) return true;
         final behavior = _ref
             .read(settingsProvider)
@@ -262,7 +266,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     if (json != null && json.isNotEmpty) {
       return _playOnline(item, json);
     }
-    if (item.cloudInfoJson != null && item.cloudInfoJson!.isNotEmpty) {
+    if (item.cloudInfoJson?.isNotEmpty ?? false) {
       await _playCloud(item);
       return null;
     }
@@ -328,8 +332,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     // 加密流（ekey/cek）走下载解密临时文件路径，不经流缓存伺服（与移动端
     // _startEncryptedFile 同构）：Rust 侧下载+解密落盘后直接 setFilePath，
     // seek/volume/play 由 _playAt 统一接续。
-    if ((start.ekey != null && start.ekey!.isNotEmpty) ||
-        (start.cek != null && start.cek!.isNotEmpty)) {
+    if ((start.ekey?.isNotEmpty ?? false) || (start.cek?.isNotEmpty ?? false)) {
       final plainPath = await _decryptUrlToTemp(
         cleaned,
         headers,
@@ -356,7 +359,8 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
         await _player.setAudioSource(cacheSource);
         _usedCacheSource = true;
         return null;
-      } catch (_) {
+      } catch (e) {
+        AppLog.debug('cache', '清理失效流缓存失败: $e');
         await StreamCache.instance.evict(cleaned);
       }
     }
@@ -440,89 +444,6 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
 
   /// 音频焦点：声明音乐媒体会话并监听打断。被其他应用占用输出时暂停当前
   /// 出声主体（DSP 管线必须走 Pause 命令，_player 只控制 ExoPlayer）。
-  void _initAudioFocus() {
-    unawaited(
-      AudioSession.instance.then((session) async {
-        try {
-          await session.configure(const AudioSessionConfiguration.music());
-        } catch (e) {
-          AppLog.warn('audio_session', 'configure failed: $e');
-        }
-        _interruptionSub = session.interruptionEventStream.listen((
-          event,
-        ) async {
-          if (!event.begin) {
-            // 临时打断（来电/导航语音）结束：仅当打断期间暂停过且设置允许时
-            // 自动恢复。永久焦点丢失（type=unknown）不会有结束事件。
-            if (_interruptedByInterruption) {
-              _interruptedByInterruption = false;
-              final auto =
-                  _ref
-                      .read(settingsProvider)
-                      .valueOrNull
-                      ?.autoResumeAfterInterruption ??
-                  true;
-              if (auto && !state.isPlaying && state.current != null) {
-                await _resumeAfterInterruption();
-              }
-            }
-            return;
-          }
-          if (event.type == AudioInterruptionType.duck) return;
-          if (state.isPlaying) {
-            _interruptedByInterruption = true;
-            await _pauseForInterruption();
-          }
-        });
-      }),
-    );
-  }
-
-  Future<void> _pauseForInterruption() async {
-    try {
-      if (_dspActive) {
-        await pauseUsbExclusive();
-        state = state.copyWith(isPlaying: false);
-        _syncPlaybackState();
-      } else {
-        await _player.pause();
-      }
-    } catch (e) {
-      AppLog.warn('playgate', 'interruption pause failed: $e');
-    }
-    unawaited(_persistSession());
-    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-      _notifyInterrupted();
-    }
-  }
-
-  Future<void> _resumeAfterInterruption() async {
-    try {
-      if (_dspActive) {
-        await resumeUsbExclusive();
-        state = state.copyWith(isPlaying: true);
-        _syncPlaybackState();
-      } else {
-        await _player.play();
-      }
-    } catch (e) {
-      AppLog.warn('playgate', 'interruption resume failed: $e');
-      return;
-    }
-    unawaited(_persistSession());
-  }
-
-  void _notifyInterrupted() {
-    final ctx = appNavKey.currentState?.context;
-    if (ctx == null || !ctx.mounted) return;
-    ScaffoldMessenger.of(ctx).showSnackBar(
-      SnackBar(
-        content: Text(tr('音频输出被其他应用占用，已暂停')),
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
   Future<void> pauseFromSystem() async {
     if (!state.isPlaying) return;
     await toggle();
@@ -640,10 +561,10 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
 
   Future<void> _onPlaybackError(Object e) async {
     if (_switchingSource) return;
-    if (state.current == null) return;
-    final item = state.current!;
-    if ((item.onlineSongJson != null && item.onlineSongJson!.isNotEmpty) ||
-        (item.cloudInfoJson != null && item.cloudInfoJson!.isNotEmpty)) {
+    final item = state.current;
+    if (item == null) return;
+    if ((item.onlineSongJson?.isNotEmpty ?? false) ||
+        (item.cloudInfoJson?.isNotEmpty ?? false)) {
       final url = _currentMediaUrl;
       if (_usedCacheSource && url != null) {
         await StreamCache.instance.evict(url);

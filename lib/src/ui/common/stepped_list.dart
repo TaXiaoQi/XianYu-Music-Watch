@@ -56,6 +56,7 @@ class PageTitleHeader extends StatelessWidget {
   }
 }
 
+/// 圆屏/方屏通用阶梯列表。
 class SteppedListView extends StatefulWidget {
   const SteppedListView({
     super.key,

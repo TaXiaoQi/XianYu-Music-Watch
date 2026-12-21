@@ -15,8 +15,8 @@ import android.os.IBinder
  * 提到前台服务级保活，让蓝牙/云中继链路在退后台后仍存活、手机播放可快速唤起。
  *
  * foregroundServiceType=connectedDevice（蓝牙联动语义，API 34+ 需配套
- * FOREGROUND_SERVICE_CONNECTED_DEVICE 权限）。进程随应用重启（联动→独立
- * 切换 restartApp 彻底重拉）直接消失，无需显式 stop。
+ * FOREGROUND_SERVICE_CONNECTED_DEVICE 权限）。切到独立模式时由 Dart
+ * LinkKeepAlive.stop() 经 xianyu/keep_alive 的 stop 方法显式停止。
  */
 class KeepAliveService : Service() {
 
@@ -61,6 +61,11 @@ class KeepAliveService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
+    override fun onDestroy() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
     }
 
     private fun buildNotification(): Notification {

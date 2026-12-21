@@ -6,6 +6,7 @@ import 'plugin_catalog.dart';
 import 'plugin_engine.dart';
 import 'plugin_models.dart';
 
+/// 插件聚合搜索服务。
 class PluginSearchService {
   final PluginEngine engine;
   final List<PluginSource> sources;

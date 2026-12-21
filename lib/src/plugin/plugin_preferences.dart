@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// 插件偏好存储（跳过更新检查等）。
 class PluginPreferences {
   static const _autoUpdateKey = 'plugin_auto_update_on_startup';
   static const _skipUpdatePrefix = 'plugin_skip_update_check_';

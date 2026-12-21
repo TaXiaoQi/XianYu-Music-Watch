@@ -173,6 +173,7 @@ Map<String, String>? _normalizeMediaRequestHeadersLocal(
   return headers.isNotEmpty ? headers : null;
 }
 
+/// 在线播放解析结果（直链、请求头与音质）。
 class ResolvedMediaUrl {
   const ResolvedMediaUrl({
     required this.url,

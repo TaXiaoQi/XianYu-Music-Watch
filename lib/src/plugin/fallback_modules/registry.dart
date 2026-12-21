@@ -132,7 +132,8 @@ Future<int> sanitizeFallbackConfigCache() async {
   Object? decoded;
   try {
     decoded = const JsonDecoder().convert(cached);
-  } catch (_) {
+  } on FormatException catch (e) {
+    AppLog.debug('plugin', '解析兜底模块缓存失败: $e');
     decoded = null;
   }
   final signature = decoded is Map

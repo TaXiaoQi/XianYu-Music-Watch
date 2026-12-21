@@ -13,6 +13,7 @@ import '../cloud_remote.dart';
 import '../cloud_types.dart';
 import 'http_login_support.dart';
 
+/// 腾讯微云 Provider（网页 token 登录）。
 class WeiyunProvider extends CloudProvider {
   const WeiyunProvider();
 
@@ -54,9 +55,10 @@ class WeiyunProvider extends CloudProvider {
   @override
   Future<CloudAccount> completeLogin(CloudCaptureResult captured) async {
     var openid = '';
-    if (captured.token != null && captured.token!.isNotEmpty) {
+    final token = captured.token;
+    if (token != null && token.isNotEmpty) {
       try {
-        final j = jsonDecode(captured.token!);
+        final j = jsonDecode(token);
         if (j is Map<String, dynamic>) {
           openid = ((j['qq'] ?? j['wx']) ?? '').toString();
         }

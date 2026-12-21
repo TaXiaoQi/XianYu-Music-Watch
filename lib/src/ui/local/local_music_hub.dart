@@ -62,6 +62,7 @@ final _localLyricsProvider =
       return (path: cur.path, lines: lines);
     });
 
+/// 独立模式主壳（来源/播放/歌词三页）。
 class LocalMusicHub extends ConsumerStatefulWidget {
   const LocalMusicHub({super.key});
 

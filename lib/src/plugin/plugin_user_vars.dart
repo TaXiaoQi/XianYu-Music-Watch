@@ -7,6 +7,7 @@ import '../core/application_logger.dart';
 import 'plugin_engine.dart';
 import 'plugin_models.dart';
 
+/// 插件用户变量定义。
 class PluginUserVar {
   final String name;
   final String? title;
@@ -109,6 +110,7 @@ class PluginUserVar {
   }
 }
 
+/// 插件用户变量存储。
 class PluginUserVarStore {
   static const _prefix = 'plugin_user_vars.';
 
@@ -136,6 +138,7 @@ class PluginUserVarStore {
   }
 }
 
+/// 插件用户变量值控制器。
 class PluginUserVarValuesNotifier
     extends StateNotifier<Map<String, Map<String, String>>> {
   PluginUserVarValuesNotifier() : super({});

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/json_parse.dart';
 
+/// 云歌单歌曲模型。
 class CloudSong {
   final String path;
   final String title;
@@ -74,6 +75,7 @@ class CloudSong {
   };
 }
 
+/// 云歌单模型。
 class CloudPlaylist {
   final String cloudId;
   final String name;
@@ -136,6 +138,7 @@ class CloudPlaylist {
   };
 }
 
+/// 云歌单本地持久化存储。
 class CloudPlaylistStore {
   static const _key = 'xianyu_watch_cloud_playlists_v1';
 

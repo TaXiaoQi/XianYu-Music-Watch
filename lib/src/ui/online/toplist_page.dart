@@ -18,6 +18,7 @@ import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
 import '../local/local_music_hub.dart';
 
+/// 音源榜单列表页。
 class TopListPage extends ConsumerStatefulWidget {
   const TopListPage({super.key});
 
@@ -188,6 +189,7 @@ class _TopListPageState extends ConsumerState<TopListPage> {
   }
 }
 
+/// 音源榜单详情页。
 class TopListDetailPage extends ConsumerStatefulWidget {
   const TopListDetailPage({
     super.key,

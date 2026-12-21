@@ -12,6 +12,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'application_logger.dart';
 
+/// 安全存储轻封装（安全存储不可用时回退 SharedPreferences）。
 class SecureStore {
   SecureStore._();
 
@@ -49,7 +50,8 @@ class SecureStore {
   static Future<void> write(String key, String value) async {
     try {
       await _storage.write(key: key, value: value);
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug('secure', '安全存储不可用，回退本地偏好存储: $e');
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(key, value);
     }

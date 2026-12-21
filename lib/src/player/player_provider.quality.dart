@@ -34,8 +34,9 @@ extension PlayerNotifierQuality on PlayerNotifier {
       final ok = await _playAt(state.queueIndex, startAtSecs: resumePos);
       if (!ok) _sessionQualityOverride = prev;
       return ok;
-    } catch (_) {
+    } catch (e) {
       _sessionQualityOverride = prev;
+      AppLog.debug('quality', '切换在线音质失败: $e');
       return false;
     }
   }
@@ -208,7 +209,7 @@ extension PlayerNotifierQuality on PlayerNotifier {
       if (hasPlugin) {
         final u = await _resolvePluginUrl(songJson, q);
         if (u != null && PlayerNotifier._isPlayableUrl(u.url)) return u;
-        final musicInfo = songJson['musicInfo'] as Map<String, dynamic>? ?? {};
+        final musicInfo = asJsonMapOrNull(songJson['musicInfo']) ?? {};
         final fallbackInfo = <String, dynamic>{
           if ((songJson['source'] as String?)?.isNotEmpty ?? false)
             'source': songJson['source'],
@@ -273,8 +274,9 @@ extension PlayerNotifierQuality on PlayerNotifier {
         targets.map(probe.probe).toList(),
       ).timeout(const Duration(seconds: 30));
       await qualitySizes();
-    } catch (_) {
+    } catch (e) {
       _prewarmKeys.remove(key);
+      AppLog.debug('quality', '预解析音质失败: $e');
     }
   }
 
@@ -304,11 +306,12 @@ extension PlayerNotifierQuality on PlayerNotifier {
     // 先让出当前帧，避免 building 期间同步修改 provider 抛异常
     await Future<void>.delayed(Duration.zero);
     final item = state.current;
-    final json = item?.onlineSongJson ?? item?.onlineInfoJson;
+    if (item == null) return const [];
+    final json = item.onlineSongJson ?? item.onlineInfoJson;
     if (json == null || json.isEmpty) return const [];
     try {
       final songJson = decodeJsonMap(json);
-      final key = _songProbeKey(songJson, item!);
+      final key = _songProbeKey(songJson, item);
       final probe = onlineQualityProbeRegistry.ensure(
         key,
         _buildResolveCallback(songJson, item),
@@ -333,7 +336,8 @@ extension PlayerNotifierQuality on PlayerNotifier {
       await Future.wait(targets.map(probe.probe).toList());
 
       final opts = <String>{...probe.availableQualities};
-      if (state.currentQuality != null) opts.add(state.currentQuality!);
+      final currentQuality = state.currentQuality;
+      if (currentQuality != null) opts.add(currentQuality);
       final ordered = kQualityLadder.reversed.where(opts.contains).toList();
       if (ordered.isEmpty) probe.markFailed();
       state = state.copyWith(
@@ -396,7 +400,8 @@ extension PlayerNotifierQuality on PlayerNotifier {
       }
 
       final opts = <String>{...probe.availableQualities};
-      if (state.currentQuality != null) opts.add(state.currentQuality!);
+      final currentQuality = state.currentQuality;
+      if (currentQuality != null) opts.add(currentQuality);
       if (opts.isEmpty) opts.addAll(base);
       final ordered = kQualityLadder.reversed.where(opts.contains).toList();
       if (ordered.isEmpty) probe.markFailed();
@@ -404,7 +409,8 @@ extension PlayerNotifierQuality on PlayerNotifier {
         availableQualities: ordered,
         qualityMenuProbing: false,
       );
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug('quality', '音质菜单探测失败: $e');
       state = state.copyWith(qualityMenuProbing: false);
     }
   }

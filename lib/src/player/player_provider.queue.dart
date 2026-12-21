@@ -46,9 +46,10 @@ extension PlayerNotifierQueue on PlayerNotifier {
 
   Future<void> clearQueue() async {
     _playEpoch++;
-    if (_activeProbeKey != null) {
+    final activeProbeKey = _activeProbeKey;
+    if (activeProbeKey != null) {
       try {
-        onlineQualityProbeRegistry.invalidate(_activeProbeKey!);
+        onlineQualityProbeRegistry.invalidate(activeProbeKey);
       } catch (e) {
         AppLog.debug('play', '清理探测注册失败: $e');
       }
@@ -103,8 +104,9 @@ extension PlayerNotifierQueue on PlayerNotifier {
       final i = state.queue.indexWhere((q) => q.path == path);
       if (i >= 0) return i;
     }
-    if (state.current != null) {
-      _shuffleHistory.add(state.current!.path);
+    final current = state.current;
+    if (current != null) {
+      _shuffleHistory.add(current.path);
       if (_shuffleHistory.length > 256) _shuffleHistory.removeAt(0);
     }
     return _randomDistinctIndex();
@@ -113,7 +115,8 @@ extension PlayerNotifierQueue on PlayerNotifier {
   int _randomPrevIndex() {
     if (_shuffleHistory.isNotEmpty) {
       final path = _shuffleHistory.removeLast();
-      if (state.current != null) _shuffleFuture.add(state.current!.path);
+      final current = state.current;
+      if (current != null) _shuffleFuture.add(current.path);
       final i = state.queue.indexWhere((q) => q.path == path);
       if (i >= 0) return i;
     }

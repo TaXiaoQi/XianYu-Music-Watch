@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import '../rust/api.dart' as frb;
 
+/// 分享链接归属与提取结果。
 class ShareLinkInfo {
   const ShareLinkInfo({
     required this.providerId,

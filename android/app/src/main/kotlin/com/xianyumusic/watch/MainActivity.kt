@@ -1,12 +1,9 @@
 package com.xianyumusic.watch
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
-import android.os.Process
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -128,28 +125,6 @@ class MainActivity : AudioServiceActivity() {
                             result.success(null)
                         }
                     }
-                    // 联动↔独立模式切换：Dart 已落盘新模式，此处杀掉进程并由
-                    // AlarmManager 150ms 后拉起启动 Intent——进程彻底重拉、
-                    // 新进程按新模式初始化。等价 ohos 的 restartApp。
-                    "restartApp" -> {
-                        runOnUiThread {
-                            val launch = packageManager.getLaunchIntentForPackage(packageName)
-                            val pending = PendingIntent.getActivity(
-                                this,
-                                0,
-                                launch,
-                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                            )
-                            getSystemService(AlarmManager::class.java).set(
-                                AlarmManager.RTC,
-                                System.currentTimeMillis() + 150,
-                                pending,
-                            )
-                            Process.killProcess(Process.myPid())
-                            // 进程即将死亡，result 大概率送不到 Dart，无碍。
-                            result.success(null)
-                        }
-                    }
                     else -> result.notImplemented()
                 }
             }
@@ -205,6 +180,13 @@ class MainActivity : AudioServiceActivity() {
                             true
                         }.getOrDefault(false)
                         result.success(ok)
+                    }
+                } else if (call.method == "stop") {
+                    runOnUiThread {
+                        runCatching {
+                            stopService(Intent(this, KeepAliveService::class.java))
+                        }
+                        result.success(null)
                     }
                 } else {
                     result.notImplemented()

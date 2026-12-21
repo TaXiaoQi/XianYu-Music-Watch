@@ -5,6 +5,8 @@
 // 一期纯客户端；二期服务端同步在本模型上增量（CloudAccount 序列化
 // 兼作同步载荷）。
 
+import '../core/json_parse.dart';
+
 /// 登录范式：决定绑定页把用户路由到哪个登录页面。
 enum CloudLoginKind {
   /// WebView 内完成登录后捕获指定 Cookie（微云/139）
@@ -177,9 +179,7 @@ class CloudAccount {
     accountId: (j['accountId'] ?? '').toString(),
     nickname: (j['nickname'] ?? '').toString(),
     cred:
-        (j['cred'] as Map<String, dynamic>?)?.map(
-          (k, v) => MapEntry(k, v.toString()),
-        ) ??
+        asJsonMapOrNull(j['cred'])?.map((k, v) => MapEntry(k, v.toString())) ??
         const {},
     boundAt: DateTime.fromMillisecondsSinceEpoch(
       (j['boundAt'] as num?)?.toInt() ?? 0,

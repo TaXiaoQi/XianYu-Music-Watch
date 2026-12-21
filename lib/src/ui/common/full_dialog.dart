@@ -57,6 +57,7 @@ class _FullDialogRoute<T> extends PageRoute<T> {
   }
 }
 
+/// 全屏弹窗基础脚手架。
 class FullDialogScaffold extends StatelessWidget {
   const FullDialogScaffold({
     super.key,
@@ -116,6 +117,7 @@ class FullDialogScaffold extends StatelessWidget {
   }
 }
 
+/// 全屏弹窗操作按钮。
 class FullDialogButton extends StatelessWidget {
   const FullDialogButton({
     super.key,

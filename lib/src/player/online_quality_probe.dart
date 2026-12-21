@@ -63,6 +63,7 @@ String resolveActualQuality(String quality, String url) {
   return quality;
 }
 
+/// 单档音质探测结果。
 class QualityProbeResult {
   const QualityProbeResult({
     required this.url,
@@ -84,12 +85,14 @@ class QualityProbeResult {
   final String? cek;
 }
 
+/// 音质档位体积信息。
 class QualitySizeInfo {
   const QualitySizeInfo({required this.url, required this.bytes});
   final String url;
   final int bytes;
 }
 
+/// 歌曲级音质探测会话（逐档解析/体积/状态）。
 class SongQualityProbe {
   SongQualityProbe({
     required Future<ResolvedMediaUrl?> Function(String quality) resolveQuality,
@@ -335,6 +338,7 @@ class SongQualityProbe {
   }
 }
 
+/// 在线音质探测注册表（并发队列与缓存）。
 final class OnlineQualityProbeRegistry {
   OnlineQualityProbeRegistry({this.maxConcurrency = 3});
 

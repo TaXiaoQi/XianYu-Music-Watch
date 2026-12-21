@@ -14,7 +14,8 @@ class _AvatarImage {
       if (comma < 0) return null;
       try {
         provider = MemoryImage(base64Decode(avatar.substring(comma + 1)));
-      } catch (_) {
+      } on FormatException catch (e) {
+        AppLog.debug('account', '解析 base64 头像失败: $e');
         return null;
       }
     } else if (avatar.startsWith('http')) {

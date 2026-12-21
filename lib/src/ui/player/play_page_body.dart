@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:wearable_rotary/wearable_rotary.dart';
 
+import '../../core/application_logger.dart';
 import '../../core/haptics.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
@@ -27,6 +28,7 @@ part 'play_volume_page.dart';
 
 const Color kPlayerAccent = kAccent;
 
+/// 播放页主体组件。
 class PlayPageBody extends StatefulWidget {
   const PlayPageBody({
     super.key,
@@ -629,16 +631,18 @@ class _PlayPageBodyState extends State<PlayPageBody> {
 
   Widget _cover(CoverRef cover) {
     if (!cover.isEmpty) {
-      if (cover.filePath != null && cover.filePath!.isNotEmpty) {
+      final filePath = cover.filePath;
+      if (filePath != null && filePath.isNotEmpty) {
         return Image.file(
-          File(cover.filePath!),
+          File(filePath),
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => const _CoverFallback(),
         );
       }
-      if (cover.url != null && cover.url!.isNotEmpty) {
+      final url = cover.url;
+      if (url != null && url.isNotEmpty) {
         return Image.network(
-          cover.url!,
+          url,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => const _CoverFallback(),
         );

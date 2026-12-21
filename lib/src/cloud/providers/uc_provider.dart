@@ -2,6 +2,7 @@
 
 import 'quark_uc_base.dart';
 
+/// UC 网盘 Provider（继承 QuarkUcBase，扫码登录）。
 class UcProvider extends QuarkUcBase {
   const UcProvider();
 
