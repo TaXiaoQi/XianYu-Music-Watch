@@ -6,6 +6,7 @@
 
 import 'cloud_types.dart';
 
+/// 网盘服务抽象基类：声明登录范式并实现列目录/分享/直链骨架。
 abstract class CloudProvider {
   const CloudProvider();
 

@@ -24,63 +24,77 @@ HttpClient _clientInstance = _newClient();
 /// 共享客户端：复用连接池，避免每请求重建。
 HttpClient get sharedHttpClient => _clientInstance;
 
+/// 归一化 URL host：去空白/大小写、去 IPv6 方括号与 zone id、去末尾根点。
+String normalizeHost(String host) {
+  var h = host.trim().toLowerCase();
+  if (h.startsWith('[') && h.endsWith(']')) {
+    h = h.substring(1, h.length - 1);
+  }
+  final zone = h.indexOf('%');
+  if (zone > 0) h = h.substring(0, zone);
+  if (h.endsWith('.')) h = h.substring(0, h.length - 1);
+  return h;
+}
+
+bool _isPrivateV4(List<int> b) {
+  if (b.length != 4) return false;
+  final o0 = b[0], o1 = b[1];
+  if (o0 == 0 || o0 == 10 || o0 == 127) return true;
+  if (o0 == 100 && o1 >= 64 && o1 <= 127) return true; // CGNAT
+  if (o0 == 169 && o1 == 254) return true; // 链路本地
+  if (o0 == 172 && o1 >= 16 && o1 <= 31) return true;
+  if (o0 == 192 && o1 == 168) return true;
+  if (o0 == 198 && (o1 == 18 || o1 == 19)) return true; // benchmarking
+  if (o0 >= 224) return true; // 组播/保留/广播
+  return false;
+}
+
+bool _isPrivateV6(List<int> b) {
+  if (b.length != 16) return false;
+  // IPv4-mapped ::ffff:a.b.c.d 与 IPv4-compatible ::a.b.c.d
+  final first10Zero = b.sublist(0, 10).every((x) => x == 0);
+  if (first10Zero && b[10] == 0xff && b[11] == 0xff) {
+    return _isPrivateV4(b.sublist(12));
+  }
+  // :: 与 ::1
+  if (b.sublist(0, 15).every((x) => x == 0)) return true;
+  // fc00::/7 唯一本地地址
+  if ((b[0] & 0xfe) == 0xfc) return true;
+  // fe80::/10 链路本地
+  if (b[0] == 0xfe && (b[1] & 0xc0) == 0x80) return true;
+  // fec0::/10 已废弃站点本地
+  if (b[0] == 0xfe && (b[1] & 0xc0) == 0xc0) return true;
+  // ff00::/8 组播
+  if (b[0] == 0xff) return true;
+  return false;
+}
+
+/// 判定一个已解析 IP 是否属于私网/回环/链路本地/保留地址。
+bool isPrivateAddress(InternetAddress address) {
+  final raw = address.rawAddress;
+  if (raw.length == 4) return _isPrivateV4(raw);
+  if (raw.length == 16) return _isPrivateV6(raw);
+  return address.isLoopback || address.isLinkLocal;
+}
+
 /// 是否私网/回环/链路本地地址（IP 字面量直接判定；域名返回 false，
 /// 域名的私网判定走 DNS 解析，见 [hostResolvesPrivate]）。
 bool isPrivateHost(String host) {
-  final h = host.trim().toLowerCase();
+  final h = normalizeHost(host);
   if (h.isEmpty) return true;
-  if (h == 'localhost' || h == '::1' || h == '[::1]' || h == '0.0.0.0') {
-    return true;
-  }
-  if (h.startsWith('[')) {
-    // IPv6 字面量
-    final inner = h.substring(1, h.endsWith(']') ? h.length - 1 : h.length);
-    if (inner == '::1') return true;
-    if (inner.startsWith('fe8') ||
-        inner.startsWith('fe9') ||
-        inner.startsWith('fea') ||
-        inner.startsWith('feb')) {
-      return true; // 链路本地 fe80::/10
-    }
-    if (inner.startsWith('fc') || inner.startsWith('fd')) {
-      return true; // ULA fc00::/7
-    }
-    return false;
-  }
-  final parts = h.split('.');
-  if (parts.length == 4) {
-    final octets = <int>[];
-    for (final p in parts) {
-      final v = int.tryParse(p);
-      if (v == null || v < 0 || v > 255) return false; // 非 IPv4 字面量
-      octets.add(v);
-    }
-    if (octets[0] == 10 || octets[0] == 127) return true;
-    if (octets[0] == 192 && octets[1] == 168) return true;
-    if (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31) return true;
-    if (octets[0] == 169 && octets[1] == 254) return true; // 链路本地
-    if (octets[0] == 100 && octets[1] >= 64 && octets[1] <= 127) {
-      return true; // CGNAT
-    }
-    return false;
-  }
+  if (h == 'localhost' || h.endsWith('.localhost')) return true;
+  final literal = InternetAddress.tryParse(h);
+  if (literal != null) return isPrivateAddress(literal);
   return false; // 域名：由 DNS 解析结果判定
 }
 
 /// 解析域名并检查是否解析到私网/回环地址。
 Future<bool> hostResolvesPrivate(String host) async {
+  final h = normalizeHost(host);
   try {
-    final addrs = await InternetAddress.lookup(host);
+    final addrs = await InternetAddress.lookup(h);
     for (final a in addrs) {
-      if (a.isLoopback || a.isLinkLocal) return true;
-      final parts = a.address.split('.');
-      if (parts.length == 4) {
-        final o = parts.map(int.parse).toList();
-        if (o[0] == 10 || o[0] == 127) return true;
-        if (o[0] == 192 && o[1] == 168) return true;
-        if (o[0] == 172 && o[1] >= 16 && o[1] <= 31) return true;
-        if (o[0] == 100 && o[1] >= 64 && o[1] <= 127) return true;
-      }
+      if (isPrivateAddress(a)) return true;
     }
     return false;
   } on SocketException {
@@ -95,15 +109,12 @@ Future<void> validateHop(Uri uri, bool allowPrivateHost) async {
     throw HttpException('不支持的协议: ${uri.scheme}', uri: uri);
   }
   if (allowPrivateHost) return;
-  final host = uri.host;
+  final host = normalizeHost(uri.host);
   if (isPrivateHost(host)) {
     throw HttpException('拒绝访问私网地址: $host', uri: uri);
   }
-  final isV4Literal =
-      host.split('.').length == 4 &&
-      host.split('.').every((p) => int.tryParse(p) != null);
-  final isV6Literal = host.startsWith('[');
-  if (!isV4Literal && !isV6Literal && await hostResolvesPrivate(host)) {
+  final literal = InternetAddress.tryParse(host);
+  if (literal == null && await hostResolvesPrivate(host)) {
     throw HttpException('拒绝解析到私网的域名: $host', uri: uri);
   }
 }

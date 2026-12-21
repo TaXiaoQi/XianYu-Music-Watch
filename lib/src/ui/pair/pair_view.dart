@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/application_logger.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../link/link_provider.dart';
@@ -10,6 +11,7 @@ import '../../link/rfcomm_client.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
 
+/// 蓝牙配对设备页。
 class PairView extends ConsumerStatefulWidget {
   const PairView({super.key});
 
@@ -72,8 +74,8 @@ class _PairViewState extends ConsumerState<PairView> {
           .read(linkControllerProvider.notifier)
           .requestBluetoothPermission();
       await Future<void>.delayed(const Duration(milliseconds: 400));
-    } catch (_) {
-      // 授权通道异常时仍尝试刷新一次状态
+    } catch (e) {
+      AppLog.debug('pair', '请求蓝牙权限异常，仍尝试刷新状态: $e');
     }
     await _reload();
   }

@@ -90,7 +90,7 @@ extension PlayerNotifierSession on PlayerNotifier {
       final queue = <QueueItem>[];
       for (final p in rawQueue) {
         final pathStr = p as String;
-        final meta = rawMeta[pathStr] as Map<String, dynamic>?;
+        final meta = asJsonMapOrNull(rawMeta[pathStr]);
         queue.add(
           QueueItem(
             path: pathStr,

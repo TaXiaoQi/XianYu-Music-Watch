@@ -11,6 +11,7 @@
 
 import 'dart:convert';
 
+import '../core/json_parse.dart';
 import '../rust/api.dart' as rust;
 import 'cloud_credentials_store.dart';
 import 'cloud_types.dart';
@@ -94,8 +95,9 @@ CloudShareParse _shareParseFromJson(Map<String, dynamic> result) {
 }
 
 CloudDirectLink _directLinkFromJson(Map<String, dynamic> result) {
-  final headers = ((result['headers'] as Map<String, dynamic>?) ?? const {})
-      .map((k, v) => MapEntry(k, v.toString()));
+  final headers = (asJsonMapOrNull(result['headers']) ?? const {}).map(
+    (k, v) => MapEntry(k, v.toString()),
+  );
   final expireMs = (result['expireAt'] as num?)?.toInt();
   return CloudDirectLink(
     url: (result['url'] ?? '').toString(),

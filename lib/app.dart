@@ -133,7 +133,7 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
     final language =
         ref.watch(settingsProvider.select((s) => s.valueOrNull?.language)) ??
         'system';
-    I18n.setMode(_i18nModeFor(language));
+    I18n.setMode(i18nModeForLanguage(language));
     return MaterialApp(
       title: kDebugMode ? tr('腕上弦予·测试') : tr('腕上弦予'),
       debugShowCheckedModeBanner: false,
@@ -210,34 +210,6 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
         },
       ),
     );
-  }
-
-  I18nMode _i18nModeFor(String lang) => switch (lang) {
-    'zhCN' => I18nMode.zhCn,
-    'zhTW' => I18nMode.zhTw,
-    'en' => I18nMode.en,
-    _ => _modeForSystemLocale(),
-  };
-
-  /// 繁体命中链：zh-Hant（无地区码）/ zh-TW / zh-HK / zh-MO，与移动端一致。
-  I18nMode _modeForSystemLocale() {
-    final locales = WidgetsBinding.instance.platformDispatcher.locales;
-    if (locales.isEmpty) return I18nMode.zhCn;
-    final first = locales.first;
-    switch (first.languageCode) {
-      case 'en':
-        return I18nMode.en;
-      case 'zh':
-        final cc = first.countryCode;
-        if (first.scriptCode == 'Hant' ||
-            cc == 'TW' ||
-            cc == 'HK' ||
-            cc == 'MO') {
-          return I18nMode.zhTw;
-        }
-        return I18nMode.zhCn;
-    }
-    return I18nMode.zhCn;
   }
 }
 

@@ -37,6 +37,7 @@ part 'settings_playback_pages.dart';
 const String kWatchProjectUrl =
     'https://github.com/TaXiaoQi/XianYu-Music-Watch';
 
+/// 设置中心主页。
 class SettingsView extends ConsumerWidget {
   const SettingsView({super.key});
 

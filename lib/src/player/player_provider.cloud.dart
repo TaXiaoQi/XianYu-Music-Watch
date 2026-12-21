@@ -58,7 +58,7 @@ class CloudPlayContext {
         provider: (j['provider'] ?? '').toString(),
         accountId: (j['accountId'] ?? '').toString(),
         file: CloudFile.fromJson(
-          (j['file'] as Map<String, dynamic>?) ?? const <String, dynamic>{},
+          asJsonMapOrNull(j['file']) ?? const <String, dynamic>{},
         ),
         share: shareJson is Map<String, dynamic>
             ? CloudShareParse(
@@ -99,7 +99,8 @@ class CloudPlayContext {
           decodeJsonMap(Uri.decodeComponent(rest.substring(p2 + 1))),
         ),
       );
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug('cloud', '解析网盘播放上下文失败: $e');
       return null;
     }
   }
@@ -191,7 +192,8 @@ extension PlayerNotifierCloud on PlayerNotifier {
         await _player.setAudioSource(cacheSource);
         _usedCacheSource = true;
         return;
-      } catch (_) {
+      } catch (e) {
+        AppLog.debug('cache', '清理失效网盘流缓存失败: $e');
         await StreamCache.instance.evict(cleaned);
       }
     }

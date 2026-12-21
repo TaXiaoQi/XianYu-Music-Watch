@@ -19,6 +19,7 @@ const defaultAuthBaseUrl = 'https://api.xianyumusic.cn/api';
 /// 已验签内测资格响应的本地缓存键（fail-closed：断网凭缓存放行，无缓存/过期则锁）。
 const _betaAccessCacheKey = 'beta_access_signed_payload_v1';
 
+/// 登录用户信息模型。
 class AuthUser {
   final String id;
   final String username;
@@ -59,6 +60,7 @@ class AuthUser {
   };
 }
 
+/// 账号登录状态快照（用户、加载/错误、会话过期标记）。
 class AuthState {
   final AuthUser? user;
   final bool loading;
@@ -89,14 +91,21 @@ class AuthState {
   );
 }
 
+/// 账号认证异常；携带服务端 code 与人机验证标记。
 class AuthException implements Exception {
   final String message;
   final int code;
-  AuthException(this.message, {this.code = 0});
+
+  /// 服务端要求先完成人机验证（由协议层统一判定，UI 不依赖中文文案）。
+  final bool captchaRequired;
+
+  AuthException(this.message, {this.code = 0, this.captchaRequired = false});
+
   @override
   String toString() => message;
 }
 
+/// 人机验证题目（captchaId + question）。
 class HumanCaptcha {
   final String captchaId;
   final String question;
@@ -108,6 +117,7 @@ class HumanCaptcha {
   );
 }
 
+/// 服务端人机验证开关与站点配置。
 class HumanCaptchaConfig {
   final bool enabled;
 
@@ -123,6 +133,7 @@ class HumanCaptchaConfig {
       enabled && siteKey.isNotEmpty && provider != 'off';
 }
 
+/// 提交给服务端的人机验证答案载荷。
 class HumanCaptchaPayload {
   final String captchaId;
   final String captchaAnswer;
@@ -146,6 +157,7 @@ class HumanCaptchaPayload {
       : {'captcha_id': captchaId, 'captcha_answer': captchaAnswer};
 }
 
+/// 账号态与认证请求控制器：登录、二维码、验证码、配置与内测验签。
 class AuthNotifier extends StateNotifier<AuthState> {
   AuthNotifier(this._ref) : super(const AuthState());
 
@@ -253,12 +265,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = const AuthState(sessionExpired: true);
     }
     if (code != 200) {
+      final lowerMsg = msg.toLowerCase();
+      final captchaRequired =
+          code == 428 ||
+          lowerMsg.contains('人机验证') ||
+          lowerMsg.contains('captcha') ||
+          lowerMsg.contains('human verification');
       throw AuthException(
         msg.isNotEmpty ? msg : tr('请求失败（code {code}）', {'code': code}),
         code: code,
+        captchaRequired: captchaRequired,
       );
     }
-    return (j['data'] as Map<String, dynamic>?) ?? const {};
+    return asJsonMapOrNull(j['data']) ?? const {};
   }
 
   static AuthUser mapUser(Map<String, dynamic> j) {
@@ -294,9 +313,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         throw AuthException(tr('登录响应无效'));
       }
       _token = token.toString();
-      final user = AuthNotifier.mapUser(
-        (data['user'] as Map<String, dynamic>?) ?? data,
-      );
+      final user = AuthNotifier.mapUser(asJsonMapOrNull(data['user']) ?? data);
       state = AuthState(user: user);
       await _persist(token.toString(), user);
     } on AuthException catch (e) {
@@ -582,6 +599,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>(
   AuthNotifier.new,
 );
 
+/// 关于页致谢名单条目。
 class AboutAck {
   final String name;
   final String url;

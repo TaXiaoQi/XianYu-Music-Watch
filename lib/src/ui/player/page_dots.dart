@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/watch_fit.dart';
 import 'play_page_body.dart' show kPlayerAccent;
 
+/// 页面指示点组件。
 class PageDots extends StatelessWidget {
   const PageDots({super.key, required this.count, required this.current});
 

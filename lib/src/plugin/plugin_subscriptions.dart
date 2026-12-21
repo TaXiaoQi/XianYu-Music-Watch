@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/application_logger.dart';
 import '../core/json_parse.dart';
 
+/// 插件订阅源配置。
 class PluginSubscription {
   final String id;
   final String name;
@@ -36,6 +37,7 @@ class PluginSubscription {
   };
 }
 
+/// 插件订阅列表控制器。
 class PluginSubscriptionsNotifier
     extends StateNotifier<List<PluginSubscription>> {
   PluginSubscriptionsNotifier() : super(const []) {

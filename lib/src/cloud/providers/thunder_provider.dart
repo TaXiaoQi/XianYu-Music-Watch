@@ -18,6 +18,7 @@ import '../cloud_remote.dart';
 import '../cloud_types.dart';
 import 'http_login_support.dart';
 
+/// 迅雷云盘 Provider（HTTP 账密登录）。
 class ThunderProvider extends CloudProvider {
   const ThunderProvider();
 

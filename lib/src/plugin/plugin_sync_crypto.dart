@@ -6,6 +6,7 @@ import 'package:encrypt/encrypt.dart' as enc;
 
 import '../core/application_logger.dart';
 
+/// 插件用户变量同步加密封装。
 abstract class PluginUserVarCrypto {
   static List<int> _key(String ciyuanxiId) =>
       sha256.convert(utf8.encode(ciyuanxiId)).bytes;

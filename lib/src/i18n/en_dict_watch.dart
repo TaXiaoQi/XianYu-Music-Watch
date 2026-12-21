@@ -5,6 +5,8 @@ const Map<String, String> enDictWatch = {
   // ---- 通用 ----
   '腕上弦予': 'XianYu Watch',
   '腕上弦予·测试': 'XianYu Watch (Test)',
+  '小奇': 'Xiaoqi',
+  '聆澜': 'Linglan',
   '确定': 'OK',
   '取消': 'Cancel',
   '知道了': 'Got it',

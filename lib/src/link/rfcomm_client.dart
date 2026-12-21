@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../core/application_logger.dart';
 
+/// SPP 原生通道连接事件。
 class LinkConnectionEvent {
   const LinkConnectionEvent({required this.connected, required this.name});
 
@@ -11,6 +12,7 @@ class LinkConnectionEvent {
   final String name;
 }
 
+/// 系统已配对蓝牙设备模型。
 class BondedDevice {
   const BondedDevice({required this.address, required this.name});
 
@@ -26,6 +28,7 @@ class BondedDevice {
   }
 }
 
+/// 手机端发起的反向配对请求。
 class IncomingPairRequest {
   const IncomingPairRequest({required this.name, required this.address});
 
@@ -41,6 +44,7 @@ class IncomingPairRequest {
   }
 }
 
+/// xianyu/watch_link 原生通道封装（蓝牙 SPP/RFCOMM）。
 class LinkClientChannel {
   static const MethodChannel _ch = MethodChannel('xianyu/watch_link');
 

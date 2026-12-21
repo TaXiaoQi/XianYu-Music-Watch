@@ -14,6 +14,7 @@ import '../player/page_dots.dart';
 import '../player/play_page_body.dart';
 import '../player/player_source.dart';
 
+/// 联动三页播放控制器（入口/播放/歌词）。
 class WatchControllerPage extends ConsumerStatefulWidget {
   const WatchControllerPage({
     super.key,
@@ -57,20 +58,25 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
     super.dispose();
   }
 
-  String? _lyricKey(LinkState link) {
+  ({String id, String payload, String key})? _lyricData(LinkState link) {
     final id = link.lyricSongId;
     final payload = link.lyricPayload;
     if (id == null || payload == null || id != (link.now?.id ?? '')) {
       return null;
     }
-    return '$id|${payload.length}|${payload.hashCode}';
+    return (
+      id: id,
+      payload: payload,
+      key: '$id|${payload.length}|${payload.hashCode}',
+    );
   }
 
   List<LyricLine> _lyricsOf(LinkState link) {
-    final key = _lyricKey(link);
-    if (key == null) return const [];
-    final id = link.lyricSongId!;
-    final payload = link.lyricPayload!;
+    final data = _lyricData(link);
+    if (data == null) return const [];
+    final id = data.id;
+    final payload = data.payload;
+    final key = data.key;
     final cached = _parsedLyrics[id];
     if (cached != null && cached.payload == payload) return cached.lines;
     if (_parsingKey != key) {
@@ -106,8 +112,11 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
     final link = ref.watch(linkControllerProvider);
     final lyrics = _lyricsOf(link);
     final parsingLyrics =
-        lyrics.isEmpty && _parsingKey != null && _parsingKey == _lyricKey(link);
+        lyrics.isEmpty &&
+        _parsingKey != null &&
+        _parsingKey == _lyricData(link)?.key;
     final now = link.now;
+    final coverPath = now != null && now.coverIsFile ? now.cover : null;
 
     final body = Scaffold(
       body: Stack(
@@ -115,7 +124,7 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
           Positioned.fill(
             child: CoverBackdrop(
               cover: CoverRef(
-                filePath: now?.coverIsFile == true ? now!.cover : null,
+                filePath: coverPath,
                 url: now?.coverIsFile == true ? null : now?.cover,
               ),
             ),

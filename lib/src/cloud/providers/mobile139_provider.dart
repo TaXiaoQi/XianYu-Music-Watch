@@ -28,12 +28,14 @@ import 'dart:convert';
 import 'dart:math';
 
 import '../../core/application_logger.dart';
+import '../../core/json_parse.dart';
 import '../cloud_http.dart';
 import '../cloud_provider.dart';
 import '../cloud_remote.dart';
 import '../cloud_types.dart';
 import 'http_login_support.dart';
 
+/// 移动云盘 Provider（短信/服务密码登录 + 网页兜底）。
 class Mobile139Provider extends CloudProvider {
   const Mobile139Provider();
 
@@ -164,7 +166,7 @@ class Mobile139Provider extends CloudProvider {
         '{"dycPwd":"$dycPwd","loginStyle":"passPwd","ifOpenAccount":1,'
             '"verType":1,"clientEnv":"3","setCookie":0,"account":"$phone"}',
       );
-      final data = (resp['data'] as Map<String, dynamic>?) ?? const {};
+      final data = asJsonMapOrNull(resp['data']) ?? const {};
       final token = '${data['token'] ?? data['authToken'] ?? ''}';
       if (token.isEmpty) {
         throw const CloudException('登录未返回凭据，请重试');
@@ -197,7 +199,7 @@ class Mobile139Provider extends CloudProvider {
         '{"account":"$username","random":"${sess.random}","verifyCode":"$code",'
             '"recordID":"","reqType":"1","setCookie":0}',
       );
-      final data = (resp['data'] as Map<String, dynamic>?) ?? const {};
+      final data = asJsonMapOrNull(resp['data']) ?? const {};
       final token = '${data['token'] ?? data['authToken'] ?? ''}';
       if (token.isEmpty) {
         throw const CloudException('登录未返回凭据，请重试');
@@ -254,7 +256,7 @@ class Mobile139Provider extends CloudProvider {
       'https://yun.139.com/orchestration/auth-rebuild/key/v1.0/getRsaPublicKey',
       '{}',
     );
-    final data = (resp['data'] as Map<String, dynamic>?) ?? const {};
+    final data = asJsonMapOrNull(resp['data']) ?? const {};
     final pub = data['publicKey'];
     if (pub is! String || pub.isEmpty) {
       throw const CloudException('登录服务不可用');

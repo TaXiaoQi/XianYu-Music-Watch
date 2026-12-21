@@ -15,6 +15,7 @@ import '../common/theme_colors.dart';
 import '../online/search_page.dart';
 import 'local_music_hub.dart';
 
+/// 本地曲库列表与扫描入口页。
 class LocalLibraryView extends ConsumerStatefulWidget {
   const LocalLibraryView({super.key});
 

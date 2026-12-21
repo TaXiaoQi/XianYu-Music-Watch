@@ -12,6 +12,7 @@ import 'plugin_preferences.dart';
 import 'plugin_provider.dart';
 import 'plugin_subscriptions.dart';
 
+/// 插件更新检查结果。
 class PluginUpdateCheckResult {
   final bool hasUpdate;
   final String currentVersion;
@@ -128,6 +129,7 @@ String? _extractMusicFreeSrcUrl(String script) {
   return match?.group(1);
 }
 
+/// 插件更新检查与执行服务。
 class PluginUpdateService {
   final PluginEngine engine;
   final PluginManager manager;
@@ -213,8 +215,10 @@ class PluginUpdateService {
                 .toString()
                 .trim();
         if (!isBakav2Url || p.isEmpty) continue;
+        final joined = joinP(p);
+        if (joined == null) continue;
         out.add((
-          url: joinP(p)!,
+          url: joined,
           version: it['version'] is String
               ? (it['version'] as String).trim()
               : null,
@@ -400,8 +404,9 @@ class PluginUpdateService {
         final script = await engine.store.readScript(source.id);
         if (script != null) {
           final info = engine.parseLxScriptInfo(script);
-          if (info['homepage'] != null && info['homepage']!.isNotEmpty) {
-            updateUrl = info['homepage'];
+          final homepage = info['homepage'];
+          if (homepage is String && homepage.isNotEmpty) {
+            updateUrl = homepage;
           }
         }
       }

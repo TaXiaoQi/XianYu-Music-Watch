@@ -109,6 +109,7 @@ String _formatPlayTime(int seconds) {
   return '${m < 10 ? '0$m' : '$m'}:${s < 10 ? '0$s' : '$s'}';
 }
 
+/// 酷狗歌单导入兜底实现。
 class KgSheetImport {
   KgSheetImport._();
 
@@ -136,6 +137,7 @@ class KgSheetImport {
       _importViaRust('kg', keyword);
 }
 
+/// 汽水音乐歌单导入兜底实现。
 class QishuiSheetImport {
   QishuiSheetImport._();
 
@@ -163,6 +165,7 @@ class QishuiSheetImport {
       _importViaRust('qishui', keyword);
 }
 
+/// 网易云歌单导入兜底实现。
 class WySheetImport {
   WySheetImport._();
 
@@ -189,6 +192,7 @@ class WySheetImport {
       _importViaRust('wy', keyword);
 }
 
+/// QQ 音乐歌单导入兜底实现。
 class TxSheetImport {
   TxSheetImport._();
 
@@ -215,6 +219,7 @@ class TxSheetImport {
       _importViaRust('tx', keyword);
 }
 
+/// 酷我歌单导入兜底实现。
 class KwSheetImport {
   KwSheetImport._();
 
@@ -240,6 +245,7 @@ class KwSheetImport {
       _importViaRust('kw', keyword);
 }
 
+/// 咪咕歌单导入兜底实现。
 class MgSheetImport {
   MgSheetImport._();
 

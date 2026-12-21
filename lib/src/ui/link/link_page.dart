@@ -14,6 +14,7 @@ import '../common/theme_colors.dart';
 import '../controller/watch_controller_page.dart';
 import '../pair/pair_view.dart';
 
+/// 联动首页入口瓦片。
 class LinkEntryTile extends ConsumerWidget {
   const LinkEntryTile({
     super.key,
@@ -83,6 +84,7 @@ class LinkEntryTile extends ConsumerWidget {
   }
 }
 
+/// 联动设备管理/连接页。
 class LinkagePage extends ConsumerWidget {
   const LinkagePage({super.key});
 
@@ -316,6 +318,7 @@ Widget _connectingRow(
   );
 }
 
+/// 联动设备详情页。
 class LinkDevicePage extends ConsumerWidget {
   const LinkDevicePage({super.key});
 

@@ -27,6 +27,15 @@ final List<CloudProvider> cloudProviders = [
   const WeiyunProvider(),
 ];
 
+/// 按 id 取已注册 Provider；非法 id 以明确 ArgumentError 暴露给调用方。
+CloudProvider requireCloudProvider(String id) {
+  final provider = cloudProviderById(id);
+  if (provider == null) {
+    throw ArgumentError.value(id, 'providerId', 'unknown cloud provider');
+  }
+  return provider;
+}
+
 /// 按 id 查找；未注册返回 null。
 CloudProvider? cloudProviderById(String id) {
   for (final p in cloudProviders) {

@@ -28,6 +28,7 @@ Future<void> writeAppMode(String mode) async {
   await prefs.setString(appModeKey, mode);
 }
 
+/// 联动/独立模式状态控制器（联动/独立、切换持久化与副作用）。
 class AppModeNotifier extends Notifier<String> {
   static String _seeded = appModeLink;
 
@@ -63,6 +64,7 @@ class AppModeNotifier extends Notifier<String> {
     if (mode == appModeStandalone) {
       // 独立模式停用联动通道：断开当前链路并停止自动重连/回探（省电、避免误连）
       unawaited(ref.read(linkControllerProvider.notifier).deactivate());
+      unawaited(LinkKeepAlive.stop());
       _watchRustForFallback();
       ref
         ..read(rustInitProvider)

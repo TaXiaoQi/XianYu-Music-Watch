@@ -1,5 +1,6 @@
 part of 'play_page_body.dart';
 
+/// 播放音量调节页。
 class PlayerVolumePage extends StatefulWidget {
   const PlayerVolumePage({
     super.key,

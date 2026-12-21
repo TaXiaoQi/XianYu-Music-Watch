@@ -15,6 +15,7 @@ import '../cloud_remote.dart';
 import '../cloud_types.dart';
 import 'http_login_support.dart';
 
+/// 百度网盘 Provider（扫码登录，直链 8h）。
 class BaiduProvider extends CloudProvider {
   const BaiduProvider();
 
@@ -82,7 +83,7 @@ class BaiduProvider extends CloudProvider {
     final Map<String, dynamic> info;
     try {
       info = decodeJsonMap(session.state);
-    } catch (_) {
+    } on FormatException {
       throw const CloudException('二维码已失效，请刷新');
     }
     final ck = (info['ck'] ?? '').toString();

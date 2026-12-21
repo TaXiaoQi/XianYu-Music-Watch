@@ -106,6 +106,7 @@ class PressableScale extends SingleChildRenderObjectWidget {
   }
 }
 
+/// 按压缩放 RenderObject。
 class RenderPressableScale extends RenderProxyBox {
   RenderPressableScale({required double pressScale}) : _pressScale = pressScale;
 

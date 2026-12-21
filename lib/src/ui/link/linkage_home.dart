@@ -10,6 +10,7 @@ import '../common/theme_colors.dart';
 import '../controller/watch_controller_page.dart';
 import 'link_page.dart';
 
+/// 联动模式主壳。
 class LinkageHome extends ConsumerStatefulWidget {
   const LinkageHome({super.key});
 

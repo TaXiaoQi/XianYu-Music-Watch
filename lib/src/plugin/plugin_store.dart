@@ -8,6 +8,7 @@ import '../core/application_logger.dart';
 import '../core/json_parse.dart';
 import 'plugin_models.dart';
 
+/// 插件脚本与元数据本地存储。
 class PluginStore {
   static const _sourcesKey = 'xianyu_plugin_sources_v4';
 
@@ -23,9 +24,7 @@ class PluginStore {
     if (raw == null || raw.isEmpty) return const [];
     try {
       final list = decodeJsonList(raw);
-      return list
-          .map((e) => PluginSource.fromJson(e as Map<String, dynamic>))
-          .toList();
+      return list.map((e) => PluginSource.fromJson(asJsonMap(e))).toList();
     } catch (e) {
       AppLog.warn('plugin', '读取插件列表失败: $e');
       return const [];

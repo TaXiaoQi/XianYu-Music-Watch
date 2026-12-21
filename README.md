@@ -120,11 +120,11 @@ flutter build app            # 商店包（AppGallery 上架用 .app）
 | --- | ---: | --- |
 | Dart 业务域（`lib/src/` 非 UI 目录） | **14 个** + 2 个基础目录 | 14 个业务/基础域：`core`、`auth`、`link`、`player`、`effects`、`lyrics`、`library`、`favorites`、`home`、`sync`、`cloud`、`plugin`、`backup`、`update`；另有 `i18n`（本地化基础设施）与 `rust`（FRB 生成绑定） |
 | UI 子域（`lib/src/ui/`） | **11 个** | `account`、`cloud`、`common`、`controller`、`home`、`link`、`local`、`online`、`pair`、`player`、`settings` |
-| 手写 Dart 文件 | 约 **162 个**（约 4.06 万行） | 其中 UI 约 56 个文件 / 1.52 万行；业务域约 106 个文件 / 2.54 万行；统计快照随迭代变化 |
+| 手写 Dart 文件 | 约 **174 个**（约 4.10 万行） | 其中 UI 约 57 个文件 / 1.53 万行；业务域约 117 个文件 / 2.57 万行；统计快照随迭代变化 |
 | Rust FFI 接口 | **140 个** `pub fn` / `pub async fn` | `rust/src/api/mod.rs`，统一 JSON 字符串契约，经 `flutter_rust_bridge 2.12.0` 暴露给 Dart |
 | 网盘 Provider | **11 家** | 百度、阿里云盘、夸克、UC、天翼、移动云盘、迅雷、123 云盘、PikPak、蓝奏云、微云 |
 | 平台原生工程 | **2 套** | Android：3 个 Kotlin 文件；OHOS：6 个 ArkTS 文件（入口/表冠/联动/返回/页面/插件注册） |
-| 测试与门禁 | **18 个测试文件 / 136 个用例** | `test/` 下含协议、fixture 对齐、设置、备份、前端回归、Widget/Provider 测试；CI 见 `.github/workflows/ci.yml` |
+| 测试与门禁 | **19 个测试文件 / 145 个用例** | `test/` 下含协议、fixture 对齐、设置、备份、前端回归、Widget/Provider 测试；CI 见 `.github/workflows/ci.yml` |
 
 ### 1. 总体架构图
 
@@ -258,7 +258,7 @@ flowchart TD
 | **home** | `lib/src/home/daily_recommend.dart`：`DailyRecommendAlgorithm`、`DailyRecommendStrategy`、`DailyRecommendState`、`DailyRecommendNotifier`、`DailyRecommendItem` | 每日推荐：解析/执行 Core 推荐 DSL；用启用的插件搜索构建候选池，按算法分批取歌、去重/排除、按歌手与规则过滤；对网易云曲目回填封面与时长信息；本地按日缓存推荐结果与已播记录；`refresh` / `play(index)` 负责刷新与入队播放。Provider：`dailyRecommendProvider`。 |
 | **sync** | `lib/src/sync/`：`sync_provider.dart`、`settings_sync.dart`、`playlist_store.dart`、`playlist_source_update.dart`、`plugin_update_tombstones.dart`、`settings_section_map.generated.dart` | 账号云同步：`SyncNotifier` 监听登录态，登录成功自动同步、登出清理；`syncDownload` / `syncUpload` / `syncAll` 编排设置（公共字段逐字段 LWW + 腕上平台节 `hubEntryOrder`）、云盘凭据（双钟 LWW 密封串）、收藏、插件脚本/订阅/用户变量（加密）/删除墓碑、云歌单；`CloudPlaylistStore` 本地歌单持久化；`playlist_source_update` 用插件同步更新歌单源曲；`settings_section_map.generated.dart` 锁定 Core 设置分节键。Provider：`syncProvider`。 |
 | **cloud** | `lib/src/cloud/`（22 文件）：`cloud_provider.dart`、`cloud_registry.dart`、`cloud_remote.dart`、`cloud_http.dart`、`cloud_types.dart`、`cloud_credentials_store.dart`、`cloud_folder_selection_store.dart`、`direct_link_cache.dart`、`share_link_parser.dart`、`providers/*` | 网盘播放引擎：`CloudProvider` 抽象（登录范式、`validate/listDir/parseShare/transferShare/directLink` 等），11 家 Provider 注册在 `cloudProviders`；业务统一经 `cloud_remote.dart` → Rust `cloud_proxy` 执行并回写轮换凭据；`cloud_http.dart` 统一 GET/POST-JSON/POST-FORM（走 SSRF 安全客户端、超时、`CloudException`）；`CloudCredentialsStore` 用 AES-256-CBC 加密多盘多账号凭据、维护 `__ts__` 双钟 LWW 导出/导入与目录选择保留键；`CloudFolderSelectionStore` / `CloudFolderNameCache` 存储目录勾选与名称；`DirectLinkCache` 内存直链缓存（provider TTL / 过期重取一次）；`share_link_parser` 识别 11 盘分享链接；`cloud_types` 定义登录范式（webviewCookie/webviewToken/qrCode/httpPassword/smsPassword）与数据模型。Provider：`cloudCredentialsStoreProvider`。 |
-| **plugin** | `lib/src/plugin/`（29 文件）：`plugin_engine*.dart`（5）、`plugin_catalog*.dart`（5）、`plugin_provider.dart`、`plugin_store.dart`、`plugin_models.dart`、`plugin_preferences.dart`、`plugin_subscriptions.dart`、`plugin_user_vars.dart`、`plugin_updates.dart`、`plugin_sync_crypto.dart`、`plugin_dispatch.dart`、`plugin_search.dart`、`plugin_host_fallback.dart`、`baka_plugin_manager.dart`、`host_sheet_import.dart`、`lx_plugin_gate.dart`、`lx_update_alerts.dart`、`cloud_source_prefs.dart`、`fallback_modules/*` | 插件扩展体系：支持 MusicFree / LX / Baka V2 / anime 等脚本格式；`PluginEngine`（加载、缓存、调用、超时、错误识别/熔断、音质档位/解析策略、LX 缓存与直链、宿主兜底）经 Rust `plugin_engine_*` 的 QuickJS 沙箱执行；`PluginCatalogService` 提供榜单、歌单、搜索、歌手/专辑、歌曲详情与封面回填；`PluginDispatch` 统一分发 Baka arm 与 mf arm；`PluginManager` / `PluginStore` 管理已安装脚本、导入/删除/更新/订阅、用户变量、偏好与同步；`plugin_host_fallback` + `host_sheet_import` 是插件失败时的宿主直连兜底；`lx_update_alerts` 接收插件自报更新事件并弹窗；`cloud_source_prefs` 把已绑定网盘作为伪音源开关；`fallback_modules` 缓存并校验 Core 兜底解析模块。Provider：`pluginEngineProvider`、`pluginManagerProvider`、`pluginSubscriptionsProvider`、`pluginUserVarValuesProvider`、`lxUpdateAlertEventsProvider`、`lxUpdateAlertQueueProvider`。 |
+| **plugin** | `lib/src/plugin/`（32 文件）：`plugin_engine*.dart`（6）、`plugin_catalog*.dart`（7）、`plugin_provider.dart`、`plugin_store.dart`、`plugin_models.dart`、`plugin_preferences.dart`、`plugin_subscriptions.dart`、`plugin_user_vars.dart`、`plugin_updates.dart`、`plugin_sync_crypto.dart`、`plugin_dispatch.dart`、`plugin_search.dart`、`plugin_host_fallback.dart`、`baka_plugin_manager.dart`、`host_sheet_import.dart`、`lx_plugin_gate.dart`、`lx_update_alerts.dart`、`cloud_source_prefs.dart`、`fallback_modules/*` | 插件扩展体系：支持 MusicFree / LX / Baka V2 / anime 等脚本格式；`PluginEngine`（加载、缓存、调用、超时、错误识别/熔断、音质档位/解析策略、LX 缓存与直链、宿主兜底）经 Rust `plugin_engine_*` 的 QuickJS 沙箱执行；`PluginCatalogService` 提供榜单、歌单、搜索、歌手/专辑、歌曲详情与封面回填；`PluginDispatch` 统一分发 Baka arm 与 mf arm；`PluginManager` / `PluginStore` 管理已安装脚本、导入/删除/更新/订阅、用户变量、偏好与同步；`plugin_host_fallback` + `host_sheet_import` 是插件失败时的宿主直连兜底；`lx_update_alerts` 接收插件自报更新事件并弹窗；`cloud_source_prefs` 把已绑定网盘作为伪音源开关；`fallback_modules` 缓存并校验 Core 兜底解析模块。Provider：`pluginEngineProvider`、`pluginManagerProvider`、`pluginSubscriptionsProvider`、`pluginUserVarValuesProvider`、`lxUpdateAlertEventsProvider`、`lxUpdateAlertQueueProvider`。 |
 | **backup** | `lib/src/backup/watch_backup.dart`：`WatchBackupService`、`WatchBackupStorage` | 备份/恢复：`WatchBackupService.exportJson()` 汇总收藏、云歌单、已安装插件（脚本 + source）、腕上设置（含 `hubEntryOrder` / `scanFormats`）为 schema v2 备份；`importJson()` 校验 schema/version/data 后恢复；支持经联动通道 `pushBackup` 推给手机并等待回执（saved/cancelled/timeout/offline），或经 `WatchBackupStorage` 读写本地文档目录备份文件。Provider：`watchBackupProvider`、`watchBackupStorageProvider`。 |
 | **update** | `lib/src/update/app_update.dart`：版本比较与更新页/内测门禁函数（配合 `auth_provider.dart` 的 `fetchServerUpdate` / 关于配置 / 内测验签） | `compareVersions`（语义化版本、预发布规则、与 Core 对齐）、`hasNewVersion`、`fetchWatchLatest`、`claimUpdatePrompt`（同版本只提示一次）、`showUpdatePage`（更新日志/前往手机下载/退出）、`toastUpdateOnPhone`；内测锁 `maybeGateBetaAccess`（release 且 beta 版本才启用，联网验签失败给出重试/退出，fail-closed）及 `showBetaGatePage` / `showBetaUnverifiedPage`；服务端最新版本、关于配置、内测资格验签与缓存由 `AuthNotifier` 提供。 |
 
@@ -369,7 +369,7 @@ sequenceDiagram
 | --- | --- | --- | --- | --- |
 | `xianyu/screen_shape` | MethodChannel | `WatchScreenShape.probe()` 查询 `isRound` | `resources.configuration.isScreenRound`（官方圆屏标志，无宽高比猜测） | 入口 Ability 按屏幕宽高比阈值近似（窄屏判定） |
 | `xianyu/rotary` | EventChannel | `wearable_rotary.rotaryEvents` → `RotaryQuantizer`/`RotaryScroller` | `dispatchGenericMotionEvent` 读取表冠滚轮增量 | `onDigitalCrown` → `RotaryDispatcher` 角度归一化 |
-| `xianyu/haptics` | MethodChannel | `Haptics.tick()` | 系统振动/轻触反馈 | 未注册时 Dart 侧静默降级（无振动） |
+| `xianyu/haptics` | MethodChannel | `Haptics.tick()` | 系统振动/轻触反馈 | `vibrator.startVibration` 轻触脉冲，失败由 Dart 回退系统反馈 |
 | `xianyu/keep_screen` | MethodChannel | `XianYuWatchApp` 设置变更同步常亮 | 保持屏幕常亮（Window flag） | 保持屏幕常亮（窗口设置） |
 | `xianyu/ambient` | EventChannel | `initAmbientListener(ref)` → `ambientModeProvider` | `AmbientLifecycleObserver` / Wear 环境模式；非 Wear 设备降级 | 当前无注册，Dart 侧安全兜底为非环境模式 |
 | `xianyu/keep_alive` | MethodChannel | `LinkKeepAlive.start()/stop()` | `KeepAliveService` 前台服务（connectedDevice） | 连续任务/后台保活 |
@@ -506,7 +506,7 @@ XianYu-Music-Watch/
 ├─ android/                             # Kotlin: MainActivity / WatchLinkClient / KeepAliveService
 ├─ ohos/                                # ArkTS: EntryAbility / Rotary / WatchLink / BackDispatcher
 ├─ rust/                                # xianyu_watch 薄壳 FFI crate + core 子模块
-├─ test/                                # 18 个测试文件（协议/fixture/设置/备份/回归/Widget）
+├─ test/                                # 19 个测试文件（协议/fixture/设置/备份/回归/Widget/规范回归）
 ├─ tool/                                # check.ps1 / check.sh / sync_version.dart
 ├─ scripts/                             # 开发、Gradle Rust hook、OHOS 构建/签名/补丁脚本
 ├─ third_party/                         # wearable_rotary、flutter_secure_storage_ohos
@@ -530,7 +530,7 @@ XianYu-Music-Watch/
 - `analysis_options.yaml`：在 `flutter_lints` 上启用严格规则（`discarded_futures`、`unawaited_futures`、`use_build_context_synchronously`、`prefer_final_locals`、`prefer_const_constructors`、`directives_ordering`、`lines_longer_than_80_chars`、`cascade_invocations`、`use_colored_box` 等）；排除 `build/`、`android/`、`ios/`、`ohos/`、`third_party/`、`lib/src/rust/**` 等生成/平台/第三方目录。
 - **格式化**：`dart format --output=none --set-exit-if-changed lib test tool`；词典数据文件对长行使用 `ignore_for_file: lines_longer_than_80_chars`。
 - **静态检查**：`flutter analyze --no-pub` 零问题。
-- **测试**：`flutter test --no-pub`，当前 136 个用例全部通过（协议/分片/CRC、Core fixture 对齐、凭据账本、设置读写与分节映射、备份恢复、前端回归、Widget/Provider 页面与持久化测试）。新增 Widget 测试在 `test/watch_pages_widget_test.dart`。
+- **测试**：`flutter test --no-pub`，当前 145 个用例全部通过（协议/分片/CRC、Core fixture 对齐、凭据账本、设置读写与分节映射、备份恢复、前端回归、Widget/Provider 页面与持久化测试）。新增 Widget 测试在 `test/watch_pages_widget_test.dart`。
 - **CI / 本地门禁**：`.github/workflows/ci.yml` 在 Ubuntu 上执行 `flutter pub get` → 格式检查 → `flutter analyze --no-pub` → `flutter test --no-pub`；本地可用 `tool/check.ps1` / `tool/check.sh`（与 CI 一致）。`dependabot.yml` 按月检查 pub 与 GitHub Actions 更新。
 - **代码规范约定**：
   - 业务层/UI 层错误统一使用 `AppException`（UI 出口经 `localizeError` 本地化），避免裸 `throw String`；

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../auth/auth_provider.dart';
+import '../../core/application_logger.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../player/listen_stats.dart';
@@ -20,6 +21,7 @@ part 'account_password_login.dart';
 part 'account_qr_login.dart';
 part 'account_stats_sync.dart';
 
+/// 账号页（登录、身份、听歌统计与同步中心）。
 class AccountView extends ConsumerStatefulWidget {
   const AccountView({super.key});
 

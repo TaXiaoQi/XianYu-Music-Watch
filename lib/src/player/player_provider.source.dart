@@ -7,10 +7,10 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
       return false;
     }
     final now = DateTime.now();
+    final lastAutoSwitchAt = _lastAutoSwitchAt;
     if (_lastAutoSwitchPath == item.path &&
-        _lastAutoSwitchAt != null &&
-        now.difference(_lastAutoSwitchAt!) <
-            const Duration(milliseconds: 800)) {
+        lastAutoSwitchAt != null &&
+        now.difference(lastAutoSwitchAt) < const Duration(milliseconds: 800)) {
       return false;
     }
     _lastAutoSwitchAt = now;
@@ -23,10 +23,13 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
     }
     if (item.title.trim().isEmpty || index < 0) return false;
 
+    final onlineSongJson = item.onlineSongJson;
+    if (onlineSongJson == null || onlineSongJson.isEmpty) return false;
     Map<String, dynamic> songJson;
     try {
-      songJson = decodeJsonMap(item.onlineSongJson!);
-    } catch (_) {
+      songJson = decodeJsonMap(onlineSongJson);
+    } catch (e) {
+      AppLog.debug('play', '解析在线歌曲元数据失败: $e');
       return false;
     }
     final failedId = songJson['pluginId'] as String? ?? '';
@@ -67,7 +70,8 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
               onlineSongJson: jsonEncode({...songJson, 'pluginId': s.id}),
             );
             return await _replaceAndPlay(newItem, index);
-          } catch (_) {
+          } catch (e) {
+            AppLog.debug('play', '插件 ${s.id} 换源尝试失败: $e');
             _failedPluginIds.add(s.id);
           }
         }

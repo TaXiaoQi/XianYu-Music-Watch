@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/ambient.dart';
 import 'player_source.dart' show CoverRef;
 
+/// 封面模糊背景组件。
 class CoverBackdrop extends ConsumerStatefulWidget {
   const CoverBackdrop({super.key, required this.cover});
 
@@ -35,13 +36,13 @@ class _CoverBackdropState extends ConsumerState<CoverBackdrop> {
 
   Widget _buildBackdrop(CoverRef cover) {
     ImageProvider? provider;
-    if (cover.filePath != null && cover.filePath!.isNotEmpty) {
-      final f = File(cover.filePath!);
+    final filePath = cover.filePath;
+    if (filePath != null && filePath.isNotEmpty) {
+      final f = File(filePath);
       if (f.existsSync()) provider = FileImage(f);
     }
-    provider ??= (cover.url != null && cover.url!.isNotEmpty)
-        ? NetworkImage(cover.url!)
-        : null;
+    final url = cover.url;
+    provider ??= (url != null && url.isNotEmpty) ? NetworkImage(url) : null;
     if (provider == null) return const SizedBox.expand();
 
     return SizedBox.expand(

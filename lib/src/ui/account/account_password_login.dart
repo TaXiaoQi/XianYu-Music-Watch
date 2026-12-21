@@ -94,7 +94,7 @@ class _PasswordLoginFormState extends ConsumerState<_PasswordLoginForm> {
     } on AuthException catch (e) {
       if (!mounted) return;
       ref.read(authProvider.notifier).setFormError(e.message);
-      if (e.message.contains('人机验证')) await _loadCaptcha();
+      if (e.captchaRequired) await _loadCaptcha();
       return;
     } catch (e) {
       if (!mounted) return;

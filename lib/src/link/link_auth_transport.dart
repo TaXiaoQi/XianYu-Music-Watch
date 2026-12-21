@@ -157,7 +157,9 @@ extension LinkControllerAuthTransport on LinkController {
     try {
       final bytes = base64Decode(base64Data);
       if (bytes.isEmpty) return null;
-      final f = File(_linkCoverPathFor(songId)!);
+      final coverPath = _linkCoverPathFor(songId);
+      if (coverPath == null) return null;
+      final f = File(coverPath);
       await f.writeAsBytes(bytes, flush: true);
       try {
         final dir = Directory.systemTemp;

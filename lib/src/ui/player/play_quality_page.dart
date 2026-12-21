@@ -40,7 +40,8 @@ class _QualityPageState extends State<_QualityPage> {
     List<String> opts;
     try {
       opts = await widget.sourceBuilder().qualityOptions();
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug('play', '读取音质选项失败: $e');
       return;
     }
     if (!mounted) return;

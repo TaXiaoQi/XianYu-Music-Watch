@@ -1,3 +1,4 @@
+import '../../core/application_logger.dart';
 import '../../core/json_parse.dart';
 import '../../i18n/i18n.dart';
 import '../../plugin/plugin_models.dart';
@@ -37,7 +38,8 @@ String? pluginIdFromOnlineSongJson(String? onlineSongJson) {
   try {
     final json = decodeJsonMap(onlineSongJson);
     return json['pluginId'] as String?;
-  } catch (_) {
+  } on FormatException catch (e) {
+    AppLog.debug('source', '解析在线歌曲来源标签失败: $e');
     return null;
   }
 }

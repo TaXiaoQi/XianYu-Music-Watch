@@ -61,7 +61,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
   @override
   void initState() {
     super.initState();
-    _provider = cloudProviderById(widget.providerId)!;
+    _provider = requireCloudProvider(widget.providerId);
     _rotary = RotaryScroller(
       controller: _scroll,
       shouldHandle: () => mounted && ModalRoute.of(context)?.isCurrent == true,
@@ -134,8 +134,9 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
   /// 进入子目录：path 型盘条目携带绝对路径，id 型盘回退用 id。
   void _enter(CloudFile dir) {
     final cur = _stack.last.path;
-    final next = (dir.path != null && dir.path!.isNotEmpty && dir.path != cur)
-        ? dir.path!
+    final path = dir.path;
+    final next = (path != null && path.isNotEmpty && path != cur)
+        ? path
         : dir.id;
     setState(() => _stack.add(_Crumb(next, dir.name)));
     unawaited(_load());

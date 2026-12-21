@@ -122,7 +122,7 @@ class _AboutPageState extends ConsumerState<_AboutPage> {
         s,
         leading: Icon(Icons.verified_rounded, size: 24 * s, color: kBlue),
         title: tr('开发者'),
-        subtitle: 'xiaoqi',
+        subtitle: tr('小奇'),
       ),
       Center(
         child: Text(
@@ -209,7 +209,8 @@ class _AboutPageState extends ConsumerState<_AboutPage> {
           Uri.parse(u),
           mode: LaunchMode.externalApplication,
         );
-      } catch (_) {
+      } catch (e) {
+        AppLog.debug('about', '打开外部链接失败: $e');
         opened = false;
       }
     }

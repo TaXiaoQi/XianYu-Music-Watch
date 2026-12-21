@@ -4,6 +4,7 @@ import '../core/db_path.dart';
 import '../core/json_parse.dart';
 import '../rust/api.dart';
 
+/// 本地扫描目录配置。
 class ScanFolder {
   final String path;
   final int songCount;
@@ -15,6 +16,7 @@ class ScanFolder {
   );
 }
 
+/// 本地扫描目录控制器（增删与刷新）。
 class ScanFoldersNotifier extends AsyncNotifier<List<ScanFolder>> {
   @override
   Future<List<ScanFolder>> build() => _load();
@@ -24,7 +26,7 @@ class ScanFoldersNotifier extends AsyncNotifier<List<ScanFolder>> {
     final jsonStr = await getLibraryFolders(dbPath: dbPath);
     final list = decodeJsonList(
       jsonStr,
-    ).map((e) => ScanFolder.fromJson(e as Map<String, dynamic>)).toList();
+    ).map((e) => ScanFolder.fromJson(asJsonMap(e))).toList();
     return list;
   }
 

@@ -22,6 +22,13 @@ Map<String, dynamic> asJsonMap(Object? value, {String label = 'JSON'}) {
   throw FormatException('$label: JSON object expected');
 }
 
+/// 可空版本：非 Map 返回 null，供可选 JSON 字段安全读取。
+Map<String, dynamic>? asJsonMapOrNull(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) return Map<String, dynamic>.from(value);
+  return null;
+}
+
 /// 将已解码的值断言为 JSON 数组。
 List<dynamic> asJsonList(Object? value, {String label = 'JSON'}) {
   if (value is List) return value;

@@ -108,7 +108,7 @@ extension PlayerNotifierOnline on PlayerNotifier {
     if (pluginId.isEmpty) return null;
     final format = songJson['format'] as String? ?? 'lx';
     final sourceKey = songJson['source'] as String? ?? '';
-    final musicInfo = songJson['musicInfo'] as Map<String, dynamic>? ?? {};
+    final musicInfo = asJsonMapOrNull(songJson['musicInfo']) ?? {};
     final engine = await _ref.read(pluginEngineProvider.future);
     final source = await _findPluginSource(engine, pluginId);
     if (source == null) return null;
@@ -131,10 +131,12 @@ extension PlayerNotifierOnline on PlayerNotifier {
       quality,
     );
     final url = result?['url'] as String?;
-    if (result == null || !PlayerNotifier._isPlayableUrl(url)) return null;
+    if (result == null || url == null || !PlayerNotifier._isPlayableUrl(url)) {
+      return null;
+    }
     final h = result['headers'];
     return ResolvedMediaUrl(
-      url: url!,
+      url: url,
       headers: h is Map ? h.cast<String, String>() : null,
       quality: quality,
     );
@@ -155,12 +157,12 @@ extension PlayerNotifierOnline on PlayerNotifier {
           .resolveLxUrl(songInfo, quality)
           .timeout(const Duration(seconds: 8));
       final url = resolved?['url'] as String?;
-      if (!PlayerNotifier._isPlayableUrl(url)) {
+      if (url == null || !PlayerNotifier._isPlayableUrl(url)) {
         AppLog.warn('lx', '[lxResolve] 插件 $quality 无结果/非法直链: $url');
         return null;
       }
       return ResolvedMediaUrl(
-        url: url!,
+        url: url,
         headers: resolved?['headers'] as Map<String, String>?,
       );
     } catch (e) {

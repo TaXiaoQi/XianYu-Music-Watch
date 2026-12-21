@@ -7,6 +7,7 @@ import '../../cloud/cloud_credentials_store.dart';
 import '../../cloud/cloud_provider.dart';
 import '../../cloud/cloud_registry.dart';
 import '../../cloud/cloud_types.dart';
+import '../../core/application_logger.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/full_dialog.dart';
@@ -69,8 +70,8 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
         try {
           final list = await _store.accountsFor(p.id);
           return MapEntry(p.id, list);
-        } catch (_) {
-          // 单盘查询失败不影响其余
+        } catch (e) {
+          AppLog.debug('cloud', '加载 ${p.id} 账号列表失败: $e');
           return MapEntry(p.id, const <CloudAccount>[]);
         }
       }),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// 根返回/边缘返回作用域。
 class RootBackScope extends StatefulWidget {
   const RootBackScope({super.key, required this.child, this.pageCtrl});
 

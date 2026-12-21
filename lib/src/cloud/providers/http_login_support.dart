@@ -13,6 +13,7 @@ import 'package:pointycastle/export.dart';
 
 import '../cloud_types.dart';
 
+/// 网盘 HTTP 登录失败频控闸（限速与失败记录）。
 class HttpLoginGate {
   HttpLoginGate._();
 

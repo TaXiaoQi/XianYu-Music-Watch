@@ -14,6 +14,7 @@ import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
 import '../local/local_music_hub.dart';
 
+/// 在线聚合搜索页。
 class OnlineSearchPage extends ConsumerStatefulWidget {
   const OnlineSearchPage({super.key});
 
