@@ -161,7 +161,7 @@ pub async fn webdav_browse_directory(
 ) -> Result<String, String> {
     let source = parse_remote_source(&source_json)?;
     let entries = xianyu_core::remote::webdav::list_directory(
-        xianyu_core::remote::webdav::shared_client(),
+        xianyu_core::remote::webdav::shared_client().map_err(String::from)?,
         &source,
         &path,
     )
@@ -1024,7 +1024,7 @@ pub async fn list_remote_directory(
     let conn = open_scan_conn(&db_path)?;
     let source = xianyu_core::remote::repository::get_source(&conn, &source_id)?;
     let entries = xianyu_core::remote::webdav::list_directory(
-        xianyu_core::remote::webdav::shared_client(),
+        xianyu_core::remote::webdav::shared_client().map_err(String::from)?,
         &source,
         &path,
     )
