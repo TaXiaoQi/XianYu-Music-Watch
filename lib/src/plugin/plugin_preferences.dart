@@ -7,9 +7,7 @@ class PluginPreferences {
   // ─── 全局：启动自动更新 ─────────────────────────────
 
   static Future<bool> getAutoUpdateOnStartup() async =>
-      (await SharedPreferences.getInstance())
-          .getBool(_autoUpdateKey) ??
-      false;
+      (await SharedPreferences.getInstance()).getBool(_autoUpdateKey) ?? false;
 
   static Future<void> setAutoUpdateOnStartup(bool value) async =>
       (await SharedPreferences.getInstance()).setBool(_autoUpdateKey, value);
@@ -17,11 +15,14 @@ class PluginPreferences {
   // ─── 单插件：跳过版本检查 ──────────────────────────
 
   static Future<bool> getSkipUpdateCheck(String pluginId) async =>
-      (await SharedPreferences.getInstance())
-          .getBool('$_skipUpdatePrefix$pluginId') ??
+      (await SharedPreferences.getInstance()).getBool(
+        '$_skipUpdatePrefix$pluginId',
+      ) ??
       false;
 
   static Future<void> setSkipUpdateCheck(String pluginId, bool value) async =>
-      (await SharedPreferences.getInstance())
-          .setBool('$_skipUpdatePrefix$pluginId', value);
+      (await SharedPreferences.getInstance()).setBool(
+        '$_skipUpdatePrefix$pluginId',
+        value,
+      );
 }

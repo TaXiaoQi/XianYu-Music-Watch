@@ -27,8 +27,9 @@ class HostSheetImportResult {
 }
 
 /// 平台 key → 模块方法后缀（kg→Kg / qishui→Qishui）
-String _methodSuffix(String platform) =>
-    platform.isEmpty ? platform : platform[0].toUpperCase() + platform.substring(1);
+String _methodSuffix(String platform) => platform.isEmpty
+    ? platform
+    : platform[0].toUpperCase() + platform.substring(1);
 
 /// 经 Rust 内置实现拉取歌单并映射为宿主导入结果；
 /// 空结果按 null 处理（与旧实现「不适用或失败返回 null」语义一致）
@@ -40,7 +41,9 @@ Future<HostSheetImportResult?> _importViaRust(
   if (t.isEmpty) return null;
   // 服务端签名配置可关闭该平台的导入链路（关闭即返回 null，调用方跳过）
   if (fallbackMethodDisabled(
-      kFallbackModulePlaylistImport, 'getListDetail${_methodSuffix(platform)}')) {
+    kFallbackModulePlaylistImport,
+    'getListDetail${_methodSuffix(platform)}',
+  )) {
     return null;
   }
   try {
@@ -69,7 +72,10 @@ Future<HostSheetImportResult?> _importViaRust(
 
 /// PlaylistSong（camelCase）→ 旧宿主条目 Map（songmid/name/singer/
 /// source/interval/artwork 等宿主补充键，兼容 mfItemToSearchResult 与播放链）
-Map<String, dynamic> _rustSongToItem(Map<String, dynamic> song, String platform) {
+Map<String, dynamic> _rustSongToItem(
+  Map<String, dynamic> song,
+  String platform,
+) {
   final id = song['id']?.toString() ?? '';
   final title = song['title']?.toString() ?? '';
   final artist = song['artist']?.toString() ?? '';

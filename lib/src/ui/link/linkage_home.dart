@@ -6,9 +6,9 @@ import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/full_dialog.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 import '../controller/watch_controller_page.dart';
 import 'link_page.dart';
-import '../common/theme_colors.dart';
 
 class LinkageHome extends ConsumerStatefulWidget {
   const LinkageHome({super.key});
@@ -34,8 +34,8 @@ class _LinkageHomeState extends ConsumerState<LinkageHome> {
 
   Widget _functionPage({required bool Function() isCurrent}) {
     final s = context.watchScale();
-    return Container(
-      color: const Color(0xFF0C0C0F),
+    return ColoredBox(
+      color: kBackgroundDark,
       child: SafeArea(
         child: SteppedListView(
           header: PageTitleHeader(tr('联动')),
@@ -47,8 +47,11 @@ class _LinkageHomeState extends ConsumerState<LinkageHome> {
             return SteppedTile(
               leading: SteppedLeadCircle(
                 color: kAccent,
-                child: Icon(Icons.rocket_launch_rounded,
-                    size: 22 * s, color: Colors.white),
+                child: Icon(
+                  Icons.rocket_launch_rounded,
+                  size: 22 * s,
+                  color: Colors.white,
+                ),
               ),
               title: tr('启动独立模式'),
               subtitle: tr('完整独立播放 · 立即生效'),
@@ -67,9 +70,6 @@ class _LinkageHomeState extends ConsumerState<LinkageHome> {
 
   @override
   Widget build(BuildContext context) {
-    return WatchControllerPage(
-      isRootHome: true,
-      frontBuilder: ({required isCurrent}) => _functionPage(isCurrent: isCurrent),
-    );
+    return WatchControllerPage(isRootHome: true, frontBuilder: _functionPage);
   }
 }

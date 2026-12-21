@@ -1,22 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'src/auth/auth_provider.dart';
 import 'src/core/ambient.dart';
 import 'src/core/app_mode.dart';
 import 'src/core/keep_alive.dart' show LinkKeepAlive;
 import 'src/core/settings.dart';
 import 'src/core/watch_fit.dart';
 import 'src/i18n/i18n.dart';
-import 'src/auth/auth_provider.dart';
 import 'src/link/link_provider.dart';
 import 'src/plugin/lx_update_alerts.dart';
 import 'src/sync/sync_provider.dart';
 import 'src/ui/common/press_scale.dart';
 import 'src/ui/common/root_back_scope.dart';
-import 'src/ui/local/local_music_hub.dart';
+import 'src/ui/common/theme_colors.dart';
 import 'src/ui/link/linkage_home.dart';
+import 'src/ui/local/local_music_hub.dart';
 import 'src/update/app_update.dart';
 
 class XianYuWatchApp extends ConsumerStatefulWidget {
@@ -46,25 +49,29 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
         });
       }
     });
-    Future.microtask(() {
-      ref.read(syncProvider.notifier);
-      ref.read(authProvider.notifier).init();
-      // 仅联动模式启动联动通道（独立模式不启动 SPP server/云中继/自动连手机）
-      if (ref.read(appModeProvider) == appModeLink) {
-        ref.read(linkControllerProvider.notifier).init();
-        LinkKeepAlive.start();
-      }
-    });
-    _startupVersionChecks();
+    unawaited(
+      Future<void>.microtask(() async {
+        ref.read(syncProvider.notifier);
+        await ref.read(authProvider.notifier).init();
+        // 仅联动模式启动联动通道（独立模式不启动 SPP server/云中继/自动连手机）
+        if (ref.read(appModeProvider) == appModeLink) {
+          await ref.read(linkControllerProvider.notifier).init();
+          await LinkKeepAlive.start();
+        }
+      }),
+    );
+    unawaited(_startupVersionChecks());
     initAmbientListener(ref);
     _settingsSub = ref.listenManual(settingsProvider, (prev, next) {
       final s = next.valueOrNull;
-      _applyKeepScreenOn(s?.keepScreenOn ?? true);
+      unawaited(_applyKeepScreenOn(s?.keepScreenOn ?? true));
       // 联动开关与设置同源：设置页/云端同步改动后同步到联动控制器（关闭即断开）
       if (s != null) {
-        ref
-            .read(linkControllerProvider.notifier)
-            .setAutoEnabled(s.watchLinkageEnabled);
+        unawaited(
+          ref
+              .read(linkControllerProvider.notifier)
+              .setAutoEnabled(s.watchLinkageEnabled),
+        );
       }
     });
   }
@@ -112,8 +119,7 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
     if (!await claimUpdatePrompt()) return;
     final ctx = _navKey.currentState?.context;
     if (ctx == null || !ctx.mounted) return;
-    await showUpdatePage(ctx, latest,
-        onUpdate: () => toastUpdateOnPhone(ctx));
+    await showUpdatePage(ctx, latest, onUpdate: () => toastUpdateOnPhone(ctx));
   }
 
   static Future<void> _applyKeepScreenOn(bool enable) {
@@ -126,10 +132,10 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
   Widget build(BuildContext context) {
     final language =
         ref.watch(settingsProvider.select((s) => s.valueOrNull?.language)) ??
-            'system';
+        'system';
     I18n.setMode(_i18nModeFor(language));
     return MaterialApp(
-      title: kDebugMode ? '腕上弦予·测试' : '腕上弦予',
+      title: kDebugMode ? tr('腕上弦予·测试') : tr('腕上弦予'),
       debugShowCheckedModeBanner: false,
       navigatorKey: _navKey,
       theme: ThemeData(
@@ -137,8 +143,8 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
         brightness: Brightness.dark,
         scaffoldBackgroundColor: Colors.black,
         colorScheme: const ColorScheme.dark(
-          primary: Color(0xFFFF4D6E),
-          secondary: Color(0xFFFF8FA3),
+          primary: kAccent,
+          secondary: kAccentSoft,
           surface: Colors.black,
         ),
       ),
@@ -207,11 +213,11 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
   }
 
   I18nMode _i18nModeFor(String lang) => switch (lang) {
-        'zhCN' => I18nMode.zhCn,
-        'zhTW' => I18nMode.zhTw,
-        'en' => I18nMode.en,
-        _ => _modeForSystemLocale(),
-      };
+    'zhCN' => I18nMode.zhCn,
+    'zhTW' => I18nMode.zhTw,
+    'en' => I18nMode.en,
+    _ => _modeForSystemLocale(),
+  };
 
   /// 繁体命中链：zh-Hant（无地区码）/ zh-TW / zh-HK / zh-MO，与移动端一致。
   I18nMode _modeForSystemLocale() {
@@ -299,8 +305,8 @@ class _PairRequestHostState extends ConsumerState<_PairRequestHost> {
     );
     if (name.isEmpty) return const SizedBox.shrink();
     final vh = MediaQuery.of(context).size.height;
-    return Container(
-      color: const Color(0xFF0C0C0F),
+    return ColoredBox(
+      color: kBackgroundDark,
       child: NotificationListener<ScrollEndNotification>(
         onNotification: (n) {
           final m = n.metrics;
@@ -325,11 +331,7 @@ class _PairRequestHostState extends ConsumerState<_PairRequestHost> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.watch_rounded,
-                    size: 44 * s,
-                    color: const Color(0xFF4A90D9),
-                  ),
+                  Icon(Icons.watch_rounded, size: 44 * s, color: kBlue),
                   SizedBox(height: 12 * s),
                   Text(
                     tr('配对请求'),
@@ -362,7 +364,7 @@ class _PairRequestHostState extends ConsumerState<_PairRequestHost> {
                               .read(linkControllerProvider.notifier)
                               .acceptIncoming(),
                           style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFFFF4D6E),
+                            backgroundColor: kAccent,
                             padding: EdgeInsets.symmetric(
                               horizontal: 18 * s,
                               vertical: 5 * s,

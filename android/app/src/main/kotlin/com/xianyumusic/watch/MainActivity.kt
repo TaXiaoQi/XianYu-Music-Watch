@@ -93,21 +93,10 @@ class MainActivity : AudioServiceActivity() {
         }.getOrDefault(false)
 
     /**
-     * 圆/方屏判定：以官方 isScreenRound 为主，再按整屏宽高比近似方形兜底 ——
-     * 判据对齐鸿蒙端 display 宽高比 <10%（近似方形）即圆屏。部分 WearOS 圆表
-     * 的 configuration.isScreenRound 会误报 false，用整屏宽高比补齐后，
-     * 安卓端阶梯列表样式与鸿蒙端一致。
+     * 圆/方屏判定：直接采用官方 configuration.isScreenRound。
+     * 不能再用整屏宽高比兜底——方屏设备宽高比同样接近 1，会被误判成圆屏。
      */
-    private fun isRoundScreen(): Boolean {
-        if (resources.configuration.isScreenRound) return true
-        val real = android.graphics.Point()
-        @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.getRealSize(real)
-        if (real.x <= 0 || real.y <= 0) return resources.configuration.isScreenRound
-        val w = real.x.toFloat()
-        val h = real.y.toFloat()
-        return Math.abs(w - h) / Math.max(w, h) < 0.10f
-    }
+    private fun isRoundScreen(): Boolean = resources.configuration.isScreenRound
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

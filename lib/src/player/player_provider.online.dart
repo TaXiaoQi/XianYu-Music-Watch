@@ -15,23 +15,27 @@ extension PlayerNotifierOnline on PlayerNotifier {
       final f = File(cached);
       if (f.existsSync() && f.lengthSync() > 0) return cached;
     }
-    final dir = Directory(p.join(
-        (await getTemporaryDirectory()).path, 'xianyu_decrypt'));
+    final dir = Directory(
+      p.join((await getTemporaryDirectory()).path, 'xianyu_decrypt'),
+    );
     if (!dir.existsSync()) await dir.create(recursive: true);
-    final list = dir
-        .listSync(followLinks: false)
-        .whereType<File>()
-        .toList()
+    final list = dir.listSync(followLinks: false).whereType<File>().toList()
       ..sort((a, b) => a.statSync().modified.compareTo(b.statSync().modified));
-    for (var i = 0; i < list.length - PlayerNotifier._decryptCacheMax + 1; i++) {
+    for (
+      var i = 0;
+      i < list.length - PlayerNotifier._decryptCacheMax + 1;
+      i++
+    ) {
       try {
         list[i].deleteSync();
       } catch (e) {
         AppLog.warn('play', '清理解密缓存旧文件失败: $e');
       }
     }
-    final dest = p.join(dir.path,
-        'dec_${sha256.convert(utf8.encode(url)).toString().substring(0, 24)}.tmp');
+    final dest = p.join(
+      dir.path,
+      'dec_${sha256.convert(utf8.encode(url)).toString().substring(0, 24)}.tmp',
+    );
     if (File(dest).existsSync()) {
       try {
         final f = File(dest);
@@ -65,20 +69,22 @@ extension PlayerNotifierOnline on PlayerNotifier {
     String quality,
     Map<String, dynamic> songInfo,
   ) async {
-    final trackId =
-        (songInfo['songmid'] ?? songInfo['id'] ?? '').toString();
+    final trackId = (songInfo['songmid'] ?? songInfo['id'] ?? '').toString();
     if (trackId.isEmpty) return null;
     try {
       final raw = await resolveQsPlay(
         trackId: trackId,
         quality: quality,
       ).timeout(const Duration(seconds: 10));
-      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final data = decodeJsonMap(raw);
       final url = data['url'] as String?;
       if (url == null || url.isEmpty) return null;
       final h = data['headers'];
       final cek = data['cek'] as String?;
-      AppLog.info('qs', '[qsResolve] track=$trackId q=${data['quality']} cek=${cek != null}');
+      AppLog.info(
+        'qs',
+        '[qsResolve] track=$trackId q=${data['quality']} cek=${cek != null}',
+      );
       return ResolvedMediaUrl(
         url: url,
         headers: h is Map ? h.cast<String, String>() : null,
@@ -118,7 +124,12 @@ extension PlayerNotifierOnline on PlayerNotifier {
     if (sourceKey == 'qs') {
       return _resolveQsUrl(quality, songJson);
     }
-    final result = await engine.getMusicUrl(source, sourceKey, musicInfo, quality);
+    final result = await engine.getMusicUrl(
+      source,
+      sourceKey,
+      musicInfo,
+      quality,
+    );
     final url = result?['url'] as String?;
     if (result == null || !PlayerNotifier._isPlayableUrl(url)) return null;
     final h = result['headers'];
@@ -130,9 +141,11 @@ extension PlayerNotifierOnline on PlayerNotifier {
   }
 
   Future<ResolvedMediaUrl?> _lxResolveQuality(
-      String songInfoJson, String quality) async {
+    String songInfoJson,
+    String quality,
+  ) async {
     try {
-      final songInfo = jsonDecode(songInfoJson) as Map<String, dynamic>;
+      final songInfo = decodeJsonMap(songInfoJson);
       // qs 源走原生取流（带 CENC cek），不依赖 lx 源脚本
       if (songInfo['source'] == 'qs') {
         return await _resolveQsUrl(quality, songInfo);

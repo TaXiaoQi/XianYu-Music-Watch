@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/json_parse.dart';
 
 class CloudSong {
   final String path;
@@ -59,18 +60,18 @@ class CloudSong {
   }
 
   Map<String, dynamic> toJson() => {
-        'path': path,
-        'title': title,
-        'artist': artist,
-        'album': album,
-        'duration': durationSec,
-        'coverUrl': coverUrl,
-        'pluginId': pluginId,
-        'source': source,
-        'format': format,
-        'musicInfo': musicInfo,
-        'addedInApp': addedInApp,
-      };
+    'path': path,
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'duration': durationSec,
+    'coverUrl': coverUrl,
+    'pluginId': pluginId,
+    'source': source,
+    'format': format,
+    'musicInfo': musicInfo,
+    'addedInApp': addedInApp,
+  };
 }
 
 class CloudPlaylist {
@@ -126,13 +127,13 @@ class CloudPlaylist {
   }
 
   Map<String, dynamic> toJson() => {
-        'cloudId': cloudId,
-        'name': name,
-        'songs': songs.map((e) => e.toJson()).toList(),
-        if (sourcePluginId != null) 'sourcePluginId': sourcePluginId,
-        if (sourceUrl != null) 'sourceUrl': sourceUrl,
-        if (sourceRaw != null) 'sourceRaw': sourceRaw,
-      };
+    'cloudId': cloudId,
+    'name': name,
+    'songs': songs.map((e) => e.toJson()).toList(),
+    if (sourcePluginId != null) 'sourcePluginId': sourcePluginId,
+    if (sourceUrl != null) 'sourceUrl': sourceUrl,
+    if (sourceRaw != null) 'sourceRaw': sourceRaw,
+  };
 }
 
 class CloudPlaylistStore {
@@ -148,7 +149,7 @@ class CloudPlaylistStore {
     // 返回可变列表：调用方（备份导入）会在其上做去重合并
     if (raw == null || raw.isEmpty) return [];
     try {
-      final list = jsonDecode(raw) as List;
+      final list = decodeJsonList(raw);
       return list
           .whereType<Map>()
           .map((e) => CloudPlaylist.fromJson(e.cast<String, dynamic>()))
@@ -162,6 +163,8 @@ class CloudPlaylistStore {
   static Future<void> saveAll(List<CloudPlaylist> playlists) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _key, jsonEncode(playlists.map((e) => e.toJson()).toList()));
+      _key,
+      jsonEncode(playlists.map((e) => e.toJson()).toList()),
+    );
   }
 }

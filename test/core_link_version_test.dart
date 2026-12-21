@@ -7,7 +7,9 @@ import 'package:xianyu_watch/src/plugin/plugin_updates.dart';
 void main() {
   group('parseUrlToProvider（本地 fallback / Rust 优先）', () {
     test('百度标准链接', () {
-      final info = parseUrlToProvider('https://pan.baidu.com/s/1AbCdEfG?pwd=xy12');
+      final info = parseUrlToProvider(
+        'https://pan.baidu.com/s/1AbCdEfG?pwd=xy12',
+      );
       expect(info, isNotNull);
       expect(info!.providerId, 'baidu');
       expect(info.shareId, 'AbCdEfG');

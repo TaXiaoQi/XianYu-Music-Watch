@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../auth/auth_provider.dart';
 import '../core/app_http.dart' show appRequest;
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../core/settings.dart';
 import '../i18n/i18n.dart';
 import '../player/player_provider.dart';
@@ -58,7 +59,7 @@ class DailyRecommendAlgorithm {
     try {
       final rustJson = parseRecommendDsl(json: jsonEncode(j));
       if (rustJson != null) {
-        final r = jsonDecode(rustJson) as Map<String, dynamic>;
+        final r = decodeJsonMap(rustJson);
         final strategies = (r['strategies'] as List? ?? const [])
             .map((e) => e as Map<String, dynamic>)
             .map(
@@ -66,8 +67,9 @@ class DailyRecommendAlgorithm {
                 id: (e['id'] as String?) ?? '',
                 type: (e['type'] as String?) ?? '',
                 weight: (e['weight'] as num?)?.toDouble() ?? 0,
-                queries:
-                    (e['queries'] as List? ?? const []).map((q) => q.toString()).toList(),
+                queries: (e['queries'] as List? ?? const [])
+                    .map((q) => q.toString())
+                    .toList(),
                 reason: (e['reason'] as String?) ?? '',
               ),
             )
@@ -117,7 +119,7 @@ class DailyRecommendAlgorithm {
       throw FormatException(tr('算法数据无效'));
     }
     final exclusions =
-        (((j['exclusions'] as Map<String, dynamic>?)?['songs']) as List? ??
+        ((j['exclusions'] as Map<String, dynamic>?)?['songs'] as List? ??
                 const [])
             .map((e) => e as Map<String, dynamic>)
             .map(
@@ -273,7 +275,9 @@ String _localDateKey() {
   // 本地日期键单点实现在 Rust core（recommend::local_date_key_at_millis），
   // 失败回退本地实现。
   try {
-    final key = localDateKeyAtMillis(epochMs: DateTime.now().millisecondsSinceEpoch);
+    final key = localDateKeyAtMillis(
+      epochMs: DateTime.now().millisecondsSinceEpoch,
+    );
     if (key.isNotEmpty) return key;
   } catch (_) {
     // 测试环境或 native 库未加载：本地实现
@@ -295,7 +299,7 @@ List<T> _shuffleViaCore<T>(List<T> items, int seed, {int? take}) {
       count: take ?? items.length,
     );
     if (out != null) {
-      final arr = (jsonDecode(out) as List).cast<int>();
+      final arr = decodeJsonList(out).cast<int>();
       return [for (final i in arr) items[i]];
     }
   } catch (_) {
@@ -556,7 +560,7 @@ Future<_DailyCache?> _loadCache() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_cacheKey);
     if (raw == null || raw.isEmpty) return null;
-    return _DailyCache.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    return _DailyCache.fromJson(decodeJsonMap(raw));
   } catch (e) {
     AppLog.warn('home', '读取每日推荐缓存失败: $e');
     return null;
@@ -604,20 +608,22 @@ Future<Map<String, _WyTrackPatch>> _fetchWyTrackMeta(List<String> ids) async {
       'ids': '[${all.join(',')}]',
     });
     final encRaw = await hostWeapiEncrypt(payload: payload);
-    final enc = jsonDecode(encRaw) as Map<String, dynamic>;
+    final enc = decodeJsonMap(encRaw);
     final params = enc['params']?.toString() ?? '';
     final encSecKey = enc['encSecKey']?.toString() ?? '';
     if (params.isEmpty || encSecKey.isEmpty) return result;
 
     final body =
-        'params=${Uri.encodeComponent(params)}&encSecKey=${Uri.encodeComponent(encSecKey)}';
+        'params=${Uri.encodeComponent(params)}'
+        '&encSecKey=${Uri.encodeComponent(encSecKey)}';
 
     final resp = await appRequest(
       'POST',
       Uri.parse('https://music.163.com/weapi/v3/song/detail'),
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
+        'User-Agent':
+            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 '
             '(KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36',
         'Origin': 'https://music.163.com',
         'Referer': 'https://music.163.com/',
@@ -690,7 +696,7 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
 
     final pluginSources = ref.watch(pluginManagerProvider).sources;
     if (!pluginSources.any((s) => s.enabled)) {
-      return const DailyRecommendState(items: []);
+      return const DailyRecommendState();
     }
 
     final data = await ref.read(authProvider.notifier).requestAction(
@@ -717,7 +723,7 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
     }
     final items = _pickBatch(candidates, algorithm, 0);
     unawaited(_backfillWyCovers(items));
-    return DailyRecommendState(items: items, algorithm: algorithm, batch: 0);
+    return DailyRecommendState(items: items, algorithm: algorithm);
   }
 
   Future<void> _backfillWyCovers(List<DailyRecommendItem> items) async {
@@ -764,8 +770,9 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
           it.song['durationMs'] = p.durationMs;
           it.song['dt'] = p.durationMs;
           final sec = p.durationMs ~/ 1000;
-          it.song['interval'] =
-              '${(sec ~/ 60).toString().padLeft(2, '0')}:${(sec % 60).toString().padLeft(2, '0')}';
+          final mm = (sec ~/ 60).toString().padLeft(2, '0');
+          final ss = (sec % 60).toString().padLeft(2, '0');
+          it.song['interval'] = '$mm:$ss';
           changed = true;
         }
       }

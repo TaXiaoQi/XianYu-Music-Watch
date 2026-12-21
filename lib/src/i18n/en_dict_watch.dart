@@ -1,7 +1,10 @@
+// ignore_for_file: lines_longer_than_80_chars
 /// 腕上端专属英文词条（简中 key → 英文）。
 /// 与移动端共用词条放在 en_dict_manual / en_dict_gen，此文件只收腕上端新增 UI 文案。
 const Map<String, String> enDictWatch = {
   // ---- 通用 ----
+  '腕上弦予': 'XianYu Watch',
+  '腕上弦予·测试': 'XianYu Watch (Test)',
   '确定': 'OK',
   '取消': 'Cancel',
   '知道了': 'Got it',
@@ -64,8 +67,7 @@ const Map<String, String> enDictWatch = {
   '保持屏幕常亮': 'Keep screen awake',
   '播放时屏幕不自动熄灭': 'Keep the screen awake during playback',
   '被打断后自动恢复': 'Auto-resume after interruptions',
-  '来电、导航语音等临时打断结束后自动继续':
-      'Resume automatically after calls, navigation, etc.',
+  '来电、导航语音等临时打断结束后自动继续': 'Resume automatically after calls, navigation, etc.',
   '默认音量': 'Default volume',
   '新会话起始音量，表冠可随时微调':
       'Starting volume for new sessions; fine-tune with the crown',
@@ -135,8 +137,7 @@ const Map<String, String> enDictWatch = {
   '1 分钟以上': 'Over 1 min',
   '2 分钟以上': 'Over 2 min',
   '需要存储权限': 'Storage permission required',
-  '需要存储权限才能扫描本地音乐':
-      'Storage permission is required to scan local music',
+  '需要存储权限才能扫描本地音乐': 'Storage permission is required to scan local music',
   '去授权': 'Grant',
   '授予权限': 'Grant',
   '本地音乐': 'Local music',
@@ -153,10 +154,8 @@ const Map<String, String> enDictWatch = {
   '已保存到本地': 'Saved locally',
   '保存失败：{e}': 'Save failed: {e}',
   '从本地恢复': 'Restore from local',
-  '生成备份文件保存到腕上端文档目录':
-      'Write a backup file to the watch documents folder',
-  '生成日志文件保存到腕上端文档目录':
-      'Write a log file to the watch documents folder',
+  '生成备份文件保存到腕上端文档目录': 'Write a backup file to the watch documents folder',
+  '生成日志文件保存到腕上端文档目录': 'Write a log file to the watch documents folder',
   '读取最新本地备份，恢复收藏、歌单、插件的本机设置':
       'Read the latest local backup to restore favorites, playlists and plugin settings',
   '未找到本地备份，请先「保存到本地」': 'No local backup found. Use "Save locally" first',
@@ -167,11 +166,9 @@ const Map<String, String> enDictWatch = {
   '歌单 {n} 个': '{n} playlists',
   '插件 {n} 个': '{n} plugins',
   '推送给手机': 'Push to phone',
-  '已连接 {name}，发送后将等待回执':
-      'Connected to {name}; waiting for ack after sending',
+  '已连接 {name}，发送后将等待回执': 'Connected to {name}; waiting for ack after sending',
   '未连接手机，请先在「联动」连接': 'Phone not connected. Connect it in Linkage first',
-  '未连接手机，请在「联动」连接后再试':
-      'Phone not connected. Connect it in Linkage and retry',
+  '未连接手机，请在「联动」连接后再试': 'Phone not connected. Connect it in Linkage and retry',
   '已完成：手机已保存备份': 'Done: backup saved on phone',
   '已取消：手机端未保存': 'Cancelled: not saved on phone',
   '已完成：手机已收到日志': 'Done: log received on phone',
@@ -193,15 +190,13 @@ const Map<String, String> enDictWatch = {
   '更新内容暂无说明': 'No release notes',
   '暂不更新': 'Later',
   '去更新': 'Update now',
-  '请在手机端下载最新版腕上应用':
-      'Download the latest watch app on your phone',
+  '请在手机端下载最新版腕上应用': 'Download the latest watch app on your phone',
 
   // ---- 配对 / 联动 ----
   '配对请求': 'Pairing request',
   '「{name}」请求连接腕上弦予': '"{name}" wants to connect to XianYu Watch',
   '联动': 'Linkage',
-  '连接手机后可远程控制播放':
-      'Connect your phone to control playback remotely',
+  '连接手机后可远程控制播放': 'Connect your phone to control playback remotely',
   '已关闭，不自动连接手机': 'Off; will not auto-connect the phone',
   '未连接 {name}': 'Not connected to {name}',
   '未连接，点此连接设备': 'Not connected. Tap to connect a device',
@@ -346,8 +341,7 @@ const Map<String, String> enDictWatch = {
   '检测全部更新': 'Check all for updates',
   '暂无插件\n点右上角 + 添加在线音源': 'No plugins\nTap + to add an online source',
   '有更新 v{version} → 检测到新版本': 'Update v{version} → new version detected',
-  '音源插件未安装或未启用，无法更新':
-      'Source plugin missing or disabled; cannot update',
+  '音源插件未安装或未启用，无法更新': 'Source plugin missing or disabled; cannot update',
   '音源鉴权失效已临时熔断（{wait}后自动重试）: {pluginId}':
       'Source auth failed; circuit breaker tripped (auto-retry in {wait}): {pluginId}',
 
@@ -541,17 +535,14 @@ const Map<String, String> enDictWatch = {
   '该盘不支持短信验证码': 'SMS code login is not supported for this drive',
   '该盘不支持扫码登录': 'QR login is not supported for this drive',
   '该盘不支持分享转存': 'Saving shared files is not supported for this drive',
-  '该盘分享不支持免转存直链':
-      'This drive requires saving shares before playback',
+  '该盘分享不支持免转存直链': 'This drive requires saving shares before playback',
   '网盘数据解析失败': 'Failed to parse cloud drive data',
   '需要短信验证': 'SMS verification required',
   '接口返回格式异常': 'Unexpected server response format',
   '请求超时': 'Request timed out',
   '访问码:': 'Access code:',
-  '未捕获到登录凭据，请重新登录':
-      'Login credentials not captured. Please sign in again',
-  '登录凭据解析失败，请重新登录':
-      'Failed to parse login credentials. Please sign in again',
+  '未捕获到登录凭据，请重新登录': 'Login credentials not captured. Please sign in again',
+  '登录凭据解析失败，请重新登录': 'Failed to parse login credentials. Please sign in again',
   '二维码已失效，请刷新': 'QR code expired. Please refresh',
   '二维码已过期，请刷新': 'QR code expired. Please refresh',
   '百度账号': 'Baidu account',
@@ -576,13 +567,11 @@ const Map<String, String> enDictWatch = {
       'Too many code requests. Try again later or use web login',
   '手机号 / 邮箱': 'Phone / email',
   '请填写邮箱和密码': 'Enter your email and password',
-  '登录凭据获取失败，请重试':
-      'Failed to get login credentials. Please try again',
+  '登录凭据获取失败，请重试': 'Failed to get login credentials. Please try again',
   '触发迅雷安全验证，请稍后再试（可尝试切换网络）':
       'Xunlei security check triggered. Try again later or switch networks',
   '需要人机验证，请稍后再试': 'Human verification required. Try again later',
-  '登录未返回凭据，请重试':
-      'Login did not return credentials. Please try again',
+  '登录未返回凭据，请重试': 'Login did not return credentials. Please try again',
   '同步凭据解密失败': 'Failed to decrypt synced credentials',
   '粘贴网页版 Cookie（电脑浏览器登录微云 → F12 → Application → Cookies，复制全串；需含 weiyun_session）':
       'Paste web Cookie (log in to Weiyun in desktop browser → F12 → Application → Cookies, copy the full string; must include weiyun_session)',
@@ -592,16 +581,31 @@ const Map<String, String> enDictWatch = {
   '更新到新版本': 'Update to latest',
   '删除插件': 'Delete plugin',
   '轻量联动 · 立即生效': 'Lightweight linkage · Takes effect immediately',
-  '完整独立播放 · 立即生效':
-      'Full standalone playback · Takes effect immediately',
+  '完整独立播放 · 立即生效': 'Full standalone playback · Takes effect immediately',
   '歌词加载中…': 'Loading lyrics…',
   '云歌单数据损坏，无法读取，请尝试从备份恢复':
       'Cloud playlist data is corrupted. Try restoring from a backup',
   '云端歌单读取失败：{e}': 'Failed to load cloud playlists: {e}',
-  '独立模式下未启用，点击切换':
-      'Disabled in standalone mode. Tap to switch',
+  '独立模式下未启用，点击切换': 'Disabled in standalone mode. Tap to switch',
   '独立模式 · 点击手动连接': 'Standalone mode · Tap to connect manually',
   '独立模式默认不自动连接，点击下方设备手动连接':
       'Standalone mode does not auto-connect. Tap a device below to connect manually',
   '删除网盘音源': 'Delete cloud source',
+
+  // ---- 动态错误文案（前缀模板/原因/插件更新）----
+  '直链无效': 'Invalid direct link',
+  '音源熔断中，稍后自动重试':
+      'Source is paused by circuit breaker; will retry automatically',
+  '音源鉴权失败': 'Source authentication failed',
+  '音源请求超时': 'Source request timed out',
+  '音源请求被限流': 'Source request rate-limited',
+  '网盘歌曲信息缺失，请重新添加': 'Cloud song info is missing. Please add it again',
+  '播放中断：{e}': 'Playback interrupted: {e}',
+  '播放失败': 'Playback failed',
+  '播放中断': 'Playback interrupted',
+  '更新失败': 'Update failed',
+  '脚本更新内容无效': 'Invalid plugin update content',
+  '安装失败': 'Install failed',
+  '获取脚本失败': 'Failed to fetch script',
+  '网络请求失败': 'Network request failed',
 };

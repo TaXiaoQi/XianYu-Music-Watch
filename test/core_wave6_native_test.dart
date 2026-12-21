@@ -11,14 +11,15 @@ import 'package:xianyu_watch/src/lyrics/lyrics_repository.dart';
 import 'package:xianyu_watch/src/player/media_url.dart';
 import 'package:xianyu_watch/src/rust/frb_generated.dart' show RustLib;
 
-// ==================== 第六波 Core 接入：Rust Core 与 Dart fallback 双路径 ====================
+// ====== 第六波 Core 接入：Rust Core 与 Dart fallback 双路径 ======
 // 照抄 plugin_quality_native_candidates_core_test.dart 的模式：
 // XIANYU_DLL（或 rust/target/debug/xianyu_core.dll）可用时初始化 RustLib，
 // 断言 Core 单点实现与 Dart fallback 参考实现逐用例一致；flutter test 环境
 // 无 native 库时仅验证本地 fallback 语义（Dart 侧 try/catch 降级路径）。
 // Core 侧语义另由 rust/src/api/mod.rs 单测覆盖（cargo test）。
 
-final dllPath = Platform.environment['XIANYU_DLL'] ??
+final dllPath =
+    Platform.environment['XIANYU_DLL'] ??
     p.join('rust', 'target', 'debug', 'xianyu_core.dll');
 final hasDll = File(dllPath).existsSync();
 
@@ -29,8 +30,10 @@ void main() {
     await RustLib.init(externalLibrary: ExternalLibrary.open(dllPath));
   });
 
-  group('歌词行边界规整（parsePayload → Core normalize_line_boundaries / 本地 fallback）', () {
-    const payload = '''
+  group(
+    '歌词行边界规整（parsePayload → Core normalize_line_boundaries / 本地 fallback）',
+    () {
+      const payload = '''
 {"lines":[
   {"timeMs":1000,"endTimeMs":1000,"text":"a","words":[]},
   {"timeMs":5000,"endTimeMs":8000,"text":"b","words":[
@@ -40,43 +43,47 @@ void main() {
 ]}
 ''';
 
-    test('无效终点末行 +5s；多字词拆分且 romaji 保留首字（Core 契约）', () {
-      final lines = parsePayload(payload);
-      expect(lines.length, 3);
-      // 首行无效终点 → 下一行起点前 300ms（gap=4000 → lead-in=300）
-      expect(lines[0].endTimeMs, 4700);
-      // 中间行终点合法，原样保留
-      expect(lines[1].endTimeMs, 8000);
-      // 末行无效终点 → +5s
-      expect(lines[2].endTimeMs, 5000);
-      // 多字词拆单字，romaji 只留首字
-      expect(lines[1].words.map((w) => w.text).toList(), ['c', 'd']);
-      expect(lines[1].words[0].romaji, 'r');
-      expect(lines[1].words[1].romaji, isNull);
-      // 行级附加字段透传
-      expect(lines[2].translation, 't');
-      expect(lines[2].speaker, 's');
-      expect(lines[2].secondary, ['b1']);
-      expect(lines[2].isBg, isTrue);
-      expect(lines[2].isDuet, isTrue);
-      expect(lines[2].isDuetPartner, isTrue);
-    });
+      test('无效终点末行 +5s；多字词拆分且 romaji 保留首字（Core 契约）', () {
+        final lines = parsePayload(payload);
+        expect(lines.length, 3);
+        // 首行无效终点 → 下一行起点前 300ms（gap=4000 → lead-in=300）
+        expect(lines[0].endTimeMs, 4700);
+        // 中间行终点合法，原样保留
+        expect(lines[1].endTimeMs, 8000);
+        // 末行无效终点 → +5s
+        expect(lines[2].endTimeMs, 5000);
+        // 多字词拆单字，romaji 只留首字
+        expect(lines[1].words.map((w) => w.text).toList(), ['c', 'd']);
+        expect(lines[1].words[0].romaji, 'r');
+        expect(lines[1].words[1].romaji, isNull);
+        // 行级附加字段透传
+        expect(lines[2].translation, 't');
+        expect(lines[2].speaker, 's');
+        expect(lines[2].secondary, ['b1']);
+        expect(lines[2].isBg, isTrue);
+        expect(lines[2].isDuet, isTrue);
+        expect(lines[2].isDuetPartner, isTrue);
+      });
 
-    test('词尾被下一词起点钳制（Core 契约）', () {
-      final lines = parsePayload('{"lines":[{"timeMs":1000,"endTimeMs":5000,'
+      test('词尾被下一词起点钳制（Core 契约）', () {
+        final lines = parsePayload(
+          '{"lines":[{"timeMs":1000,"endTimeMs":5000,'
           '"text":"a","words":[{"text":"a","start":1.0,"end":3.0},'
-          '{"text":"b","start":2.0,"end":2.005}]}]}');
-      expect(lines.single.words[0].end, 2.0);
-      expect(lines.single.words[1].end, 2.02);
-    });
-  });
+          '{"text":"b","start":2.0,"end":2.005}]}]}',
+        );
+        expect(lines.single.words[0].end, 2.0);
+        expect(lines.single.words[1].end, 2.02);
+      });
+    },
+  );
 
   group('媒体 URL / 请求头规整（Core media_platform / 本地 fallback）', () {
     test('sanitizeMediaUrl：截取与脏字符剥离', () {
-      expect(sanitizeMediaUrl('x https://a.com/1 http://b.com/2'),
-          'https://a.com/1 http://b.com/2');
-      expect(sanitizeMediaUrl('https://a.com/x.flac`'),
-          'https://a.com/x.flac');
+      expect(
+        sanitizeMediaUrl('x https://a.com/1 http://b.com/2'),
+        'https://a.com/1 http://b.com/2',
+      );
+      expect(sanitizeMediaUrl('https://a.com/x.flac`'), 'https://a.com/x.flac');
       expect(sanitizeMediaUrl('not a url'), '');
     });
 
@@ -106,11 +113,11 @@ void main() {
 
   group('每日推荐键与批次工具（Core match_norm/recommend / 本地 fallback）', () {
     DailyRecommendItem item(String name, String singer) => DailyRecommendItem(
-          song: {'name': name, 'singer': singer, 'interval': '03:05'},
-          reason: 'r',
-          strategyId: 'a',
-          pluginId: 'p',
-        );
+      song: {'name': name, 'singer': singer, 'interval': '03:05'},
+      reason: 'r',
+      strategyId: 'a',
+      pluginId: 'p',
+    );
 
     test('dedupKey：强归一 + 主唱拆分（Core recommend_dedup_key 契约）', () {
       expect(item('晴天 (Live)', 'A、B').dedupKey, '晴天|a');
@@ -126,7 +133,11 @@ void main() {
   group('简繁转换（Core s2t::s2t_convert / 本地 fallback）', () {
     // 用真实字表按两阶段算法推导期望值（与本地实现同一算法）。
     String expected(String input) {
-      String stage(String s, Map<String, String> words, Map<String, String> chars) {
+      String stage(
+        String s,
+        Map<String, String> words,
+        Map<String, String> chars,
+      ) {
         final buf = StringBuffer();
         for (final ch in s.runes) {
           final c = String.fromCharCode(ch);

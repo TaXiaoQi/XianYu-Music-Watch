@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
-import 'dart:io';
-
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 
 class CloudLinkEvent {
   const CloudLinkEvent._(this.kind, {this.peerName = ''});
@@ -82,7 +82,7 @@ class CloudLinkClient {
       _readyTimer = Timer(const Duration(seconds: 8), () {
         if (!_closed && !_ready) {
           _eventCtrl.add(const CloudLinkEvent._(CloudLinkEvent.closed));
-          close();
+          unawaited(close());
         }
       });
       _sub = ws.listen(
@@ -95,11 +95,11 @@ class CloudLinkClient {
         },
         onError: (Object _) {
           _eventCtrl.add(const CloudLinkEvent._(CloudLinkEvent.closed));
-          close();
+          unawaited(close());
         },
         onDone: () {
           _eventCtrl.add(const CloudLinkEvent._(CloudLinkEvent.closed));
-          close();
+          unawaited(close());
         },
         cancelOnError: true,
       );
@@ -113,7 +113,7 @@ class CloudLinkClient {
 
   void _onText(String text) {
     try {
-      final map = jsonDecode(text) as Map<String, dynamic>;
+      final map = decodeJsonMap(text);
       switch (map['op']) {
         case 'ready':
           _ready = true;
@@ -128,7 +128,7 @@ class CloudLinkClient {
           _eventCtrl.add(const CloudLinkEvent._(CloudLinkEvent.peerLost));
         case 'replaced':
           _eventCtrl.add(const CloudLinkEvent._(CloudLinkEvent.replaced));
-          close();
+          unawaited(close());
         default:
           break;
       }

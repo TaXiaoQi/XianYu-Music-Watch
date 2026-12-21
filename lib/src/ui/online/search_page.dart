@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_exception.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../player/player_provider.dart';
@@ -10,8 +11,8 @@ import '../../plugin/plugin_search.dart';
 import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
-import '../local/local_music_hub.dart';
 import '../common/theme_colors.dart';
+import '../local/local_music_hub.dart';
 
 class OnlineSearchPage extends ConsumerStatefulWidget {
   const OnlineSearchPage({super.key});
@@ -51,7 +52,9 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
       final engine = await ref.read(pluginEngineProvider.future);
       final sources = await engine.store.loadSources();
       final enabled = sources.where((s) => s.enabled).toList();
-      if (enabled.isEmpty) throw tr('尚未安装插件，点右上角 + 添加');
+      if (enabled.isEmpty) {
+        throw AppException(tr('尚未安装插件，点右上角 + 添加'), code: 'no_plugin');
+      }
       final service = PluginSearchService(engine, enabled);
       final results = await service.searchAll(kw, limit: 20);
       if (!mounted) return;
@@ -61,7 +64,7 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
         if (results.isEmpty) _error = tr('没有匹配结果');
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = localizeError(e));
     } finally {
       if (mounted) setState(() => _searching = false);
     }
@@ -89,7 +92,7 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
             result.success
                 ? tr('已安装 {names}', {'names': result.names.join('、')})
                 : tr('安装失败：{errors}', {
-                    'errors': result.errors.join('；'),
+                    'errors': localizeMessage(result.errors.join('；')),
                   }),
           ),
         ),
@@ -98,10 +101,8 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
       // 用户返回已取消：静默终止，不再弹失败提示
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(
-          SnackBar(content: Text(tr('安装失败：{e}', {'e': e}))),
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('安装失败：{e}', {'e': localizeError(e)}))),
         );
       }
     } finally {
@@ -133,7 +134,7 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('播放失败：{e}', {'e': e})),
+          content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -288,8 +289,8 @@ class _ResultIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watchScale();
-    return Container(
-      color: const Color(0xFF1A1A1E),
+    return ColoredBox(
+      color: kSurface,
       child: Icon(
         Icons.music_note_rounded,
         size: 22 * s,

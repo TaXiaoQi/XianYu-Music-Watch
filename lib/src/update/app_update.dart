@@ -11,6 +11,8 @@ import '../core/app_version.dart';
 import '../core/watch_fit.dart';
 import '../i18n/i18n.dart';
 import '../ui/common/full_dialog.dart';
+import '../ui/common/theme_colors.dart';
+import '../ui/common/watch_toast.dart';
 
 const String kWatchUpdatePromptKey = 'watch_app_update_last_prompt_date';
 
@@ -40,18 +42,19 @@ int compareVersions(String a, String b) {
   }
   final pa = _parseVersion(sa);
   final pb = _parseVersion(sb);
-  final len =
-      pa.fields.length > pb.fields.length ? pa.fields.length : pb.fields.length;
+  final len = pa.fields.length > pb.fields.length
+      ? pa.fields.length
+      : pb.fields.length;
   for (var i = 0; i < len; i++) {
     final av = i < pa.fields.length ? pa.fields[i] : 0;
     final bv = i < pb.fields.length ? pb.fields[i] : 0;
     if (av != bv) return av > bv ? 1 : -1;
   }
-  if (pa.pre == null && pb.pre == null) return 0;
-  if (pa.pre == null) return 1;
-  if (pb.pre == null) return -1;
-  final preA = pa.pre!;
-  final preB = pb.pre!;
+  final preA = pa.pre;
+  final preB = pb.pre;
+  if (preA == null && preB == null) return 0;
+  if (preA == null) return 1;
+  if (preB == null) return -1;
   final aToken = RegExp(r'^[a-zA-Z]*').firstMatch(preA)?.group(0) ?? '';
   final bToken = RegExp(r'^[a-zA-Z]*').firstMatch(preB)?.group(0) ?? '';
   if (aToken != bToken) return aToken.compareTo(bToken) > 0 ? 1 : -1;
@@ -101,9 +104,13 @@ Future<void> showUpdatePage(
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('v${latest.version}',
-                    style: TextStyle(
-                        fontSize: 16 * s, fontWeight: FontWeight.w700)),
+                Text(
+                  'v${latest.version}',
+                  style: TextStyle(
+                    fontSize: 16 * s,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(width: 6),
                 _badge(ctx, tr('腕上版')),
               ],
@@ -114,17 +121,19 @@ Future<void> showUpdatePage(
                 latest.content,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontSize: 12 * s,
-                    height: 1.55,
-                    color: Colors.white.withValues(alpha: 0.72)),
+                  fontSize: 12 * s,
+                  height: 1.55,
+                  color: Colors.white.withValues(alpha: 0.72),
+                ),
               )
             else
               Text(
                 tr('更新内容暂无说明'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontSize: 12 * s,
-                    color: Colors.white.withValues(alpha: 0.45)),
+                  fontSize: 12 * s,
+                  color: Colors.white.withValues(alpha: 0.45),
+                ),
               ),
           ],
         ),
@@ -152,25 +161,22 @@ Widget _badge(BuildContext context, String text) {
   return Container(
     padding: EdgeInsets.symmetric(horizontal: 6 * s, vertical: 2 * s),
     decoration: BoxDecoration(
-      color: const Color(0xFFFF4D6E).withValues(alpha: 0.18),
+      color: kAccent.withValues(alpha: 0.18),
       borderRadius: BorderRadius.circular(999),
     ),
-    child: Text(text,
-        style: TextStyle(
-            fontSize: 9 * s,
-            color: const Color(0xFFFF4D6E),
-            fontWeight: FontWeight.w600)),
-  );
-}
-
-void _toast(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 9 * s,
+        color: kAccent,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
   );
 }
 
 void toastUpdateOnPhone(BuildContext context) {
-  _toast(context, tr('请在手机端下载最新版腕上应用'));
+  showWatchToast(context, tr('请在手机端下载最新版腕上应用'));
 }
 
 bool get isBetaBuild {
@@ -214,15 +220,13 @@ Future<bool> showBetaUnverifiedPage(BuildContext context) async {
             tr('请连接网络后重试。若持续失败，请联系管理员。'),
             textAlign: TextAlign.center,
             style: TextStyle(
-                fontSize: 12 * s,
-                height: 1.55,
-                color: Colors.white.withValues(alpha: 0.72)),
+              fontSize: 12 * s,
+              height: 1.55,
+              color: Colors.white.withValues(alpha: 0.72),
+            ),
           ),
           actions: [
-            FullDialogButton(
-              label: tr('退出软件'),
-              onPressed: () => SystemNavigator.pop(),
-            ),
+            FullDialogButton(label: tr('退出软件'), onPressed: SystemNavigator.pop),
             FullDialogButton(
               label: tr('重试'),
               primary: true,
@@ -237,10 +241,7 @@ Future<bool> showBetaUnverifiedPage(BuildContext context) async {
 }
 
 /// 未获内测资格整页弹窗（腕上端无申请入口，提示在手机端申请）。
-Future<void> showBetaGatePage(
-  BuildContext context, {
-  required bool pending,
-}) {
+Future<void> showBetaGatePage(BuildContext context, {required bool pending}) {
   return showFullDialog<void>(
     context: context,
     builder: (ctx) {
@@ -255,15 +256,13 @@ Future<void> showBetaGatePage(
                 : tr('当前设备未申请内测资格，无法使用内测版本。请在手机端打开弦予音乐提交内测申请。'),
             textAlign: TextAlign.center,
             style: TextStyle(
-                fontSize: 12 * s,
-                height: 1.55,
-                color: Colors.white.withValues(alpha: 0.72)),
+              fontSize: 12 * s,
+              height: 1.55,
+              color: Colors.white.withValues(alpha: 0.72),
+            ),
           ),
           actions: [
-            FullDialogButton(
-              label: tr('退出软件'),
-              onPressed: () => SystemNavigator.pop(),
-            ),
+            FullDialogButton(label: tr('退出软件'), onPressed: SystemNavigator.pop),
           ],
         ),
       );

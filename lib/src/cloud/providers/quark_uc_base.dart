@@ -5,6 +5,7 @@
 // cloud_remote 桥转发内嵌 Rust（rust/src/cloud/quark_uc.rs）。
 // 子类只声明常量。
 
+import '../../core/application_logger.dart';
 import '../cloud_http.dart';
 import '../cloud_provider.dart';
 import '../cloud_remote.dart';
@@ -42,16 +43,16 @@ abstract class QuarkUcBase extends CloudProvider {
 
   /// 带凭据的通用请求头（登录态探测用）。
   Map<String, String> authHeaders(Map<String, String> cred) => {
-        'User-Agent': _ua,
-        'Referer': 'https://$webHost/',
-        'Cookie': cookieHeader(cred),
-      };
+    'User-Agent': _ua,
+    'Referer': 'https://$webHost/',
+    'Cookie': cookieHeader(cred),
+  };
 
   /// 未带登录态的 Web 请求头（扫码链路用）。
   Map<String, String> get _webHeaders => {
-        'User-Agent': _ua,
-        'Referer': 'https://$webHost/',
-      };
+    'User-Agent': _ua,
+    'Referer': 'https://$webHost/',
+  };
 
   @override
   String get rootPath => '0';
@@ -72,8 +73,7 @@ abstract class QuarkUcBase extends CloudProvider {
     );
     if (!resp.isOk) throw const CloudException('二维码获取失败');
     final data = resp.json['data'];
-    final members =
-        data is Map<String, dynamic> ? data['members'] : null;
+    final members = data is Map<String, dynamic> ? data['members'] : null;
     final token = members is Map<String, dynamic>
         ? (members['token'] ?? '').toString()
         : '';
@@ -113,7 +113,9 @@ abstract class QuarkUcBase extends CloudProvider {
   }
 
   /// 登录 Cookie → 账号（member 接口拿昵称/用户 id，防御式兜底指纹）。
-  Future<CloudAccount> buildAccountFromCookies(Map<String, String> cookies) async {
+  Future<CloudAccount> buildAccountFromCookies(
+    Map<String, String> cookies,
+  ) async {
     if (cookies['kps']?.isEmpty ?? true) {
       throw const CloudException('登录凭据获取失败，请重试');
     }
@@ -149,14 +151,15 @@ abstract class QuarkUcBase extends CloudProvider {
         if (data2 is Map<String, dynamic>) {
           final uid2 = data2['user_id']?.toString();
           if (uid2 != null && uid2.isNotEmpty) accountId = uid2;
-          final nick2 = (data2['nick_name'] ??
-                  data2['nickname'] ??
-                  data2['user_name'])
-              ?.toString();
+          final nick2 =
+              (data2['nick_name'] ?? data2['nickname'] ?? data2['user_name'])
+                  ?.toString();
           if (nick2 != null && nick2.isNotEmpty) nickname = nick2;
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug('cloud', '解析夸克/UC 账号昵称失败: $e');
+    }
     return CloudAccount(
       provider: id,
       accountId: accountId,
@@ -169,16 +172,14 @@ abstract class QuarkUcBase extends CloudProvider {
   // ── 业务（rust 桥转发）─────────────────────────────────
 
   @override
-  Future<bool> validate(Map<String, String> cred) =>
-      rustValidate(id, cred);
+  Future<bool> validate(Map<String, String> cred) => rustValidate(id, cred);
 
   @override
   Future<CloudListResult> listDir(
     Map<String, String> cred,
     String path, {
     String? cursor,
-  }) =>
-      rustListDir(id, cred, path, cursor: cursor);
+  }) => rustListDir(id, cred, path, cursor: cursor);
 
   @override
   Future<CloudShareParse> parseShareLink(String url, String? pwd) =>
@@ -190,18 +191,17 @@ abstract class QuarkUcBase extends CloudProvider {
     Map<String, String>? cred,
     CloudShareParse share,
     CloudFile file,
-  ) =>
-      rustShareDirectLink(id, cred, share, file);
+  ) => rustShareDirectLink(id, cred, share, file);
 
   @override
   Future<List<CloudFile>> transferShareFiles(
     Map<String, String> cred,
     CloudShareParse share,
-  ) =>
-      rustTransferShare(id, cred, share);
+  ) => rustTransferShare(id, cred, share);
 
   @override
   Future<CloudDirectLink> getDirectLink(
-          Map<String, String> cred, CloudFile file) =>
-      rustDirectLink(id, cred, file);
+    Map<String, String> cred,
+    CloudFile file,
+  ) => rustDirectLink(id, cred, file);
 }

@@ -6,11 +6,11 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ambient.dart';
+import '../../core/haptics.dart';
 import '../../core/settings.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../lyrics/lyric_model.dart';
-import '../../core/haptics.dart';
 import '../common/press_scale.dart';
 import '../common/rotary_input.dart';
 import 'play_page_body.dart' show kPlayerAccent;
@@ -94,7 +94,7 @@ class _LyricsViewState extends ConsumerState<LyricsView>
           final row = (_scroll.offset / _rowExtent).floor();
           if (row != _hapticRow) {
             _hapticRow = row;
-            Haptics.tick();
+            unawaited(Haptics.tick());
           }
         });
       },
@@ -141,7 +141,8 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   }
 
   void _updateTicker() {
-    final shouldRun = widget.isPlaying &&
+    final shouldRun =
+        widget.isPlaying &&
         !ref.read(ambientModeProvider) &&
         (widget.rotaryGuard?.call() ?? true);
     if (shouldRun && !_ticker.isActive) {
@@ -189,8 +190,9 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   void _applyPosition() {
     if (_navigator == null) return;
     final offsetMs = _offsetMs;
-    final idx = _navigator!
-        .findIndex((widget.position * 1000).round() - offsetMs);
+    final idx = _navigator!.findIndex(
+      (widget.position * 1000).round() - offsetMs,
+    );
     if (idx == _currentIndex) return;
     _currentIndex = idx;
     setState(() {});
@@ -219,8 +221,12 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   Widget build(BuildContext context) {
     final s = context.watchScale();
     final settings = ref.watch(settingsProvider).valueOrNull;
-    final fontMul = const [0.85, 1.0, 1.15, 1.3][
-        (settings?.lyricFontSize ?? 1).clamp(0, 3)];
+    final fontMul = const [
+      0.85,
+      1.0,
+      1.15,
+      1.3,
+    ][(settings?.lyricFontSize ?? 1).clamp(0, 3)];
     _offsetMs = (settings?.lyricOffsetMs ?? 0).clamp(-100, 100);
     _showTranslation = settings?.showLyricsTranslation ?? true;
     _rowExtent = 32 * s * fontMul;
@@ -246,112 +252,114 @@ class _LyricsViewState extends ConsumerState<LyricsView>
 
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
-          // 仅用户拖拽发起的滚动会话才算手动滚动；程序化 animateTo 完成
-          // 也会派发 ScrollEndNotification（dragDetails 为 null），若不区分
-          // 会在每次自动居中后误置 4s 锁定，导致后续 1~2 行不跟随居中。
-          if (n is ScrollStartNotification) {
-            _userScrolling = n.dragDetails != null;
-          } else if (n is ScrollUpdateNotification) {
-            if (n.dragDetails != null) {
-              _userScrolling = true;
-              _manualUntil = DateTime.now().add(const Duration(seconds: 4));
-            }
-          } else if (n is ScrollEndNotification) {
-            if (_userScrolling) {
-              _userScrolling = false;
-              _manualUntil = DateTime.now().add(const Duration(seconds: 4));
-            }
+        // 仅用户拖拽发起的滚动会话才算手动滚动；程序化 animateTo 完成
+        // 也会派发 ScrollEndNotification（dragDetails 为 null），若不区分
+        // 会在每次自动居中后误置 4s 锁定，导致后续 1~2 行不跟随居中。
+        if (n is ScrollStartNotification) {
+          _userScrolling = n.dragDetails != null;
+        } else if (n is ScrollUpdateNotification) {
+          if (n.dragDetails != null) {
+            _userScrolling = true;
+            _manualUntil = DateTime.now().add(const Duration(seconds: 4));
           }
-          return false;
-        },
+        } else if (n is ScrollEndNotification) {
+          if (_userScrolling) {
+            _userScrolling = false;
+            _manualUntil = DateTime.now().add(const Duration(seconds: 4));
+          }
+        }
+        return false;
+      },
       child: ShaderMask(
-      shaderCallback: (rect) => const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: [0.0, 0.10, 0.90, 1.0],
-        colors: [
-          Colors.transparent,
-          Colors.white,
-          Colors.white,
-          Colors.transparent,
-        ],
-      ).createShader(rect),
-      blendMode: BlendMode.dstIn,
-      child: ListView.builder(
-        controller: _scroll,
-        itemExtent: _rowExtent,
-        padding: EdgeInsets.symmetric(
-          vertical: _vPad,
-          horizontal: 16 * s,
-        ),
-        itemCount: _lines.length,
-        itemBuilder: (context, i) {
-          final line = _lines[i];
-          final current = i == _currentIndex;
-          final baseColor = current
-              ? kPlayerAccent
-              : Colors.white.withValues(alpha: 0.55);
-          final mainFont = (current ? 13.5 : 10.5) * s * fontMul;
-          final karaoke = current && line.words.isNotEmpty;
-          return PressableScale(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onSeek == null
-                  ? null
-                  : () => widget.onSeek!(line.timeMs / 1000),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (karaoke)
-                    RepaintBoundary(
-                      child: ValueListenableBuilder<double>(
-                        valueListenable: _smoothPos,
-                        builder: (context, pos, _) => FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              for (final w in line.words)
-                                _karaokeWord(
-                                    w, pos - _offsetMs / 1000.0, mainFont),
-                            ],
+        shaderCallback: (rect) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [0.0, 0.10, 0.90, 1.0],
+          colors: [
+            Colors.transparent,
+            Colors.white,
+            Colors.white,
+            Colors.transparent,
+          ],
+        ).createShader(rect),
+        blendMode: BlendMode.dstIn,
+        child: ListView.builder(
+          controller: _scroll,
+          itemExtent: _rowExtent,
+          padding: EdgeInsets.symmetric(vertical: _vPad, horizontal: 16 * s),
+          itemCount: _lines.length,
+          itemBuilder: (context, i) {
+            final line = _lines[i];
+            final current = i == _currentIndex;
+            final baseColor = current
+                ? kPlayerAccent
+                : Colors.white.withValues(alpha: 0.55);
+            final mainFont = (current ? 13.5 : 10.5) * s * fontMul;
+            final karaoke = current && line.words.isNotEmpty;
+            return PressableScale(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onSeek == null
+                    ? null
+                    : () => widget.onSeek!(line.timeMs / 1000),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (karaoke)
+                      RepaintBoundary(
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _smoothPos,
+                          builder: (context, pos, _) => FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                for (final w in line.words)
+                                  _karaokeWord(
+                                    w,
+                                    pos - _offsetMs / 1000.0,
+                                    mainFont,
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
+                      )
+                    else
+                      Text(
+                        line.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: mainFont,
+                          fontWeight: current
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          color: baseColor,
+                        ),
                       ),
-                    )
-                  else
-                    Text(
-                      line.text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: mainFont,
-                        fontWeight: current ? FontWeight.w600 : FontWeight.w400,
-                        color: baseColor,
+                    if (_showTranslation &&
+                        line.translation != null &&
+                        line.translation!.isNotEmpty)
+                      Text(
+                        line.translation!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: (current ? 10 : 8.5) * s * fontMul,
+                          color: current
+                              ? kPlayerAccent.withValues(alpha: 0.75)
+                              : Colors.white.withValues(alpha: 0.32),
+                        ),
                       ),
-                    ),
-                  if (_showTranslation &&
-                      line.translation != null &&
-                      line.translation!.isNotEmpty)
-                    Text(
-                      line.translation!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: (current ? 10 : 8.5) * s * fontMul,
-                        color: current
-                            ? kPlayerAccent.withValues(alpha: 0.75)
-                            : Colors.white.withValues(alpha: 0.32),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
         ),
       ),
     );

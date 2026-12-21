@@ -80,7 +80,7 @@ extension PlayerNotifierAudioChain on PlayerNotifier {
       state = state.copyWith(position: pos);
       _persistPositionDebounced();
       final infoStr = await getUsbExclusiveDeviceInfo();
-      final info = jsonDecode(infoStr) as Map<String, dynamic>;
+      final info = decodeJsonMap(infoStr);
       final engineDur = (info['durationSecs'] as num?)?.toDouble() ?? 0.0;
       if (engineDur > 0) {
         state = state.copyWith(duration: engineDur);

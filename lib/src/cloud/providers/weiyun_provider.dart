@@ -6,6 +6,7 @@
 
 import 'dart:convert';
 
+import '../../core/application_logger.dart';
 import '../cloud_http.dart';
 import '../cloud_provider.dart';
 import '../cloud_remote.dart';
@@ -36,12 +37,12 @@ class WeiyunProvider extends CloudProvider {
 
   @override
   CloudCaptureRule? get captureRule => CloudCaptureRule(
-        // 纯 Cookie 范式：登录落地 weiyun.com 即采 Cookie 自动完成。
-        // 原 pollScript 读 localStorage 的 weiyun_qq_openid/weiyun_wx_openid
-        // 键——该键名系设计稿拍脑袋，微云前端从不写入（恒空），导致
-        // Token 范式永不判定完成、登录后卡死不跳绑定（2026-10-17 实测）。
-        doneUrlPattern: RegExp(r'weiyun\.com'),
-      );
+    // 纯 Cookie 范式：登录落地 weiyun.com 即采 Cookie 自动完成。
+    // 原 pollScript 读 localStorage 的 weiyun_qq_openid/weiyun_wx_openid
+    // 键——该键名系设计稿拍脑袋，微云前端从不写入（恒空），导致
+    // Token 范式永不判定完成、登录后卡死不跳绑定（2026-10-17 实测）。
+    doneUrlPattern: RegExp(r'weiyun\.com'),
+  );
 
   @override
   String? get manualInputHint =>
@@ -59,7 +60,9 @@ class WeiyunProvider extends CloudProvider {
         if (j is Map<String, dynamic>) {
           openid = ((j['qq'] ?? j['wx']) ?? '').toString();
         }
-      } catch (_) {}
+      } on FormatException catch (e) {
+        AppLog.debug('cloud', '解析微云 token 失败: $e');
+      }
     }
     final cookie = cookieHeader(captured.cookies);
     if (openid.isEmpty && cookie.isEmpty) {
@@ -84,8 +87,7 @@ class WeiyunProvider extends CloudProvider {
     Map<String, String> cred,
     String path, {
     String? cursor,
-  }) =>
-      rustListDir(id, cred, path, cursor: cursor);
+  }) => rustListDir(id, cred, path, cursor: cursor);
 
   @override
   Future<CloudShareParse> parseShareLink(String url, String? pwd) =>
@@ -95,11 +97,11 @@ class WeiyunProvider extends CloudProvider {
   Future<List<CloudFile>> transferShareFiles(
     Map<String, String> cred,
     CloudShareParse share,
-  ) =>
-      rustTransferShare(id, cred, share);
+  ) => rustTransferShare(id, cred, share);
 
   @override
   Future<CloudDirectLink> getDirectLink(
-          Map<String, String> cred, CloudFile file) =>
-      rustDirectLink(id, cred, file);
+    Map<String, String> cred,
+    CloudFile file,
+  ) => rustDirectLink(id, cred, file);
 }

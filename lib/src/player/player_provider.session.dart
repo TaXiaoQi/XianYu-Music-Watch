@@ -7,18 +7,20 @@ extension PlayerNotifierSession on PlayerNotifier {
     final now = DateTime.now();
     if (now.difference(_lastPosPersist).inSeconds < 5) return;
     _lastPosPersist = now;
-    Future(() async {
-      try {
-        final dbPath = await _ref.read(dbPathProvider.future);
-        await updatePlaybackPosition(
-          dbPath: dbPath,
-          positionSecs: state.position,
-          isPlaying: state.isPlaying,
-        );
-      } catch (e) {
-        AppLog.warn('session', 'position save failed: $e');
-      }
-    });
+    unawaited(
+      Future<void>(() async {
+        try {
+          final dbPath = await _ref.read(dbPathProvider.future);
+          await updatePlaybackPosition(
+            dbPath: dbPath,
+            positionSecs: state.position,
+            isPlaying: state.isPlaying,
+          );
+        } catch (e) {
+          AppLog.warn('session', 'position save failed: $e');
+        }
+      }),
+    );
   }
 
   Future<void> _persistSession() async {
@@ -76,7 +78,7 @@ extension PlayerNotifierSession on PlayerNotifier {
       }
       if (jsonStr.isEmpty || jsonStr == 'null') return;
 
-      final data = jsonDecode(jsonStr) as Map<String, dynamic>;
+      final data = decodeJsonMap(jsonStr);
       final curPath = data['currentSongPath'] as String? ?? '';
       final rawQueue = data['playQueuePaths'] as List? ?? [];
       final rawMeta = data['queueSongMeta'] as Map? ?? {};
@@ -115,7 +117,6 @@ extension PlayerNotifierSession on PlayerNotifier {
         queue: queue,
         queueIndex: curIdx >= 0 ? curIdx : 0,
         current: currentItem,
-        isPlaying: false,
         position: pos,
         playMode: mode,
         speed: spd,

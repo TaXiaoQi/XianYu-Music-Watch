@@ -18,11 +18,12 @@ Future<void> main() async {
   AppModeNotifier.seed(appMode);
   final container = ProviderContainer();
   if (!linkMode) {
-    container.read(rustInitProvider);
     // 兜底配置同步由 AppModeNotifier 在 Rust 就绪后统一挂载
     // （独立模式启动或运行期从联动切到独立均会触发）
-    container.read(listenStatsProvider);
-    initWatchAudioService();
+    container
+      ..read(rustInitProvider)
+      ..read(listenStatsProvider);
+    unawaited(initWatchAudioService());
   }
   runApp(
     UncontrolledProviderScope(

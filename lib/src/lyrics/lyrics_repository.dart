@@ -4,9 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/db_path.dart';
+import '../core/json_parse.dart';
 import '../player/player_provider.dart';
 import '../plugin/fallback_modules/registry.dart';
 import '../plugin/fallback_modules/types.dart';
+import '../plugin/plugin_engine.dart';
 import '../plugin/plugin_provider.dart';
 import '../plugin/plugin_search.dart';
 import '../rust/api.dart' as frb;
@@ -44,19 +46,23 @@ class LyricsRepository {
   }
 
   Future<String> fetchPayloadJson(QueueItem item) async {
-    if (item.onlineSongJson != null && item.onlineSongJson!.isNotEmpty) {
+    final onlineSongJson = item.onlineSongJson;
+    if (onlineSongJson != null && onlineSongJson.isNotEmpty) {
       final pluginText = await _fetchPluginLyric(item);
       if (pluginText.trim().isNotEmpty) {
         return frb.parseLyrics(rawLyrics: pluginText);
       }
-      if (item.source != null && item.onlineInfoJson != null) {
-        return _fetchFromBuiltinSource(item.source!, item.onlineInfoJson!);
+      final source = item.source;
+      final onlineInfoJson = item.onlineInfoJson;
+      if (source != null && onlineInfoJson != null) {
+        return _fetchFromBuiltinSource(source, onlineInfoJson);
       }
       return '';
     }
     // 网盘曲目没有本地 DB 记录，也没有插件曲目 JSON：尽力按 歌名+歌手
     // 在已启用插件里检索同曲再取词；匹配不到则返回空（页面显示暂无歌词）。
-    if (item.cloudInfoJson != null && item.cloudInfoJson!.isNotEmpty) {
+    final cloudInfoJson = item.cloudInfoJson;
+    if (cloudInfoJson != null && cloudInfoJson.isNotEmpty) {
       final cloud = await _fetchCloudSearchLyrics(item);
       return cloud;
     }
@@ -112,13 +118,15 @@ class LyricsRepository {
   Future<String> _fetchFromBuiltinSource(String source, String infoJson) async {
     try {
       // lx_lyric 链路固定原生实现；服务端签名配置可关闭该链路（关闭即返回空）
-      if (fallbackMethodDisabled(kFallbackModuleLxLyric, 'fetchLyric')) return '';
+      if (fallbackMethodDisabled(kFallbackModuleLxLyric, 'fetchLyric')) {
+        return '';
+      }
       final raw = await frb.fetchLyricFromSource(
         source: source,
         songInfoJson: infoJson,
       );
       if (raw.isEmpty || raw == 'null') return '';
-      final obj = jsonDecode(raw) as Map<String, dynamic>;
+      final obj = decodeJsonMap(raw);
       String text = '';
       final lxlyric = obj['lxlyric'] as String? ?? '';
       final lyric = obj['lyric'] as String? ?? '';
@@ -138,7 +146,7 @@ class LyricsRepository {
   Future<String> _fetchPluginLyric(QueueItem item) async {
     Map<String, dynamic> parsed;
     try {
-      parsed = jsonDecode(item.onlineSongJson!) as Map<String, dynamic>;
+      parsed = decodeJsonMap(item.onlineSongJson ?? '');
     } catch (_) {
       return '';
     }
@@ -153,11 +161,13 @@ class LyricsRepository {
       if (matches.isEmpty) return '';
       final res = await engine.getLyric(matches.first, sourceKey, musicInfo);
       if (res == null) return '';
-      final mainText = (res['lxlyric'] ??
-              res['yrc'] ??
-              res['qrc'] ??
-              res['eslrc'] ??
-              res['lyric']) as String? ??
+      final mainText =
+          (res['lxlyric'] ??
+                  res['yrc'] ??
+                  res['qrc'] ??
+                  res['eslrc'] ??
+                  res['lyric'])
+              as String? ??
           '';
       if (mainText.trim().isEmpty) return '';
       final tlyric = (res['tlyric'] as String?)?.trim() ?? '';
@@ -171,13 +181,16 @@ class LyricsRepository {
   }
 }
 
-String _keyOf(QueueItem item) =>
-    item.onlineSongJson != null && item.onlineSongJson!.isNotEmpty
-        ? 'online:${item.title}|${item.artist}'
-        : item.path;
+String _keyOf(QueueItem item) {
+  final onlineSongJson = item.onlineSongJson;
+  return onlineSongJson != null && onlineSongJson.isNotEmpty
+      ? 'online:${item.title}|${item.artist}'
+      : item.path;
+}
 
-final lyricsRepositoryProvider =
-    Provider<LyricsRepository>((ref) => LyricsRepository(ref));
+final lyricsRepositoryProvider = Provider<LyricsRepository>(
+  LyricsRepository.new,
+);
 
 String _cleanLyricText(String raw) {
   if (raw.isEmpty) return '';
@@ -196,7 +209,7 @@ String _cleanLyricText(String raw) {
 }
 
 List<LyricLine> parsePayload(String jsonStr) {
-  final map = jsonDecode(jsonStr) as Map<String, dynamic>;
+  final map = decodeJsonMap(jsonStr);
   final rawLines =
       (map['displayLines'] as List?) ??
       (map['display_lines'] as List?) ??
@@ -230,8 +243,9 @@ List<LyricLine> parsePayload(String jsonStr) {
         ? _cleanLyricText(rawTrans)
         : null;
     final rawRomaji = (item['romaji'] as String?)?.trim();
-    final romaji =
-        (rawRomaji != null && rawRomaji.isNotEmpty) ? rawRomaji : null;
+    final romaji = (rawRomaji != null && rawRomaji.isNotEmpty)
+        ? rawRomaji
+        : null;
 
     final secondary = <String>[];
     final rawSecondary = item['secondary'] as List?;
@@ -251,31 +265,35 @@ List<LyricLine> parsePayload(String jsonStr) {
         final wText = _cleanLyricText((w['text'] as String?) ?? '');
         if (wText.isEmpty) continue;
         final wRomaji = (w['romaji'] as String?)?.trim();
-        words.add(LyricWord(
-          text: wText,
-          start: (w['start'] as num?)?.toDouble() ?? 0.0,
-          end: (w['end'] as num?)?.toDouble() ?? 0.0,
-          romaji: (wRomaji != null && wRomaji.isNotEmpty) ? wRomaji : null,
-        ));
+        words.add(
+          LyricWord(
+            text: wText,
+            start: (w['start'] as num?)?.toDouble() ?? 0.0,
+            end: (w['end'] as num?)?.toDouble() ?? 0.0,
+            romaji: (wRomaji != null && wRomaji.isNotEmpty) ? wRomaji : null,
+          ),
+        );
       }
     }
 
     if (text.isNotEmpty) {
-      lines.add(LyricLine(
-        timeMs: (timeSec * 1000).toInt(),
-        endTimeMs: (endTimeSec * 1000).round(),
-        text: text,
-        translation: translation,
-        romaji: romaji,
-        words: words,
-        secondary: secondary,
-        speaker: (item['speaker'] as String?)?.trim().isNotEmpty == true
-            ? (item['speaker'] as String).trim()
-            : null,
-        isBg: item['isBg'] == true,
-        isDuet: item['isDuet'] == true,
-        isDuetPartner: item['isDuetPartner'] == true,
-      ));
+      lines.add(
+        LyricLine(
+          timeMs: (timeSec * 1000).toInt(),
+          endTimeMs: (endTimeSec * 1000).round(),
+          text: text,
+          translation: translation,
+          romaji: romaji,
+          words: words,
+          secondary: secondary,
+          speaker: (item['speaker'] as String?)?.trim().isNotEmpty == true
+              ? (item['speaker'] as String).trim()
+              : null,
+          isBg: item['isBg'] == true,
+          isDuet: item['isDuet'] == true,
+          isDuetPartner: item['isDuetPartner'] == true,
+        ),
+      );
     }
   }
   return _normalizeBoundaries(lines);
@@ -285,59 +303,64 @@ List<LyricLine> _normalizeBoundaries(List<LyricLine> lines) {
   // 单点实现在 Rust core（normalize_line_boundaries），失败回退本地实现。
   try {
     final payload = lines
-        .map((l) => {
-              'time_ms': l.timeMs,
-              'end_ms': l.endTimeMs,
-              'text': l.text,
-              if (l.translation != null) 'translation': l.translation,
-              if (l.romaji != null) 'romaji': l.romaji,
-              'secondary': l.secondary,
-              if (l.speaker != null) 'speaker': l.speaker,
-              'isBg': l.isBg,
-              'isDuet': l.isDuet,
-              'isDuetPartner': l.isDuetPartner,
-              'words': l.words
-                  .map((w) => {
-                        'text': w.text,
-                        'start': w.start,
-                        'end': w.end,
-                        if (w.romaji != null) 'romaji': w.romaji,
-                      })
-                  .toList(),
-            })
+        .map(
+          (l) => {
+            'time_ms': l.timeMs,
+            'end_ms': l.endTimeMs,
+            'text': l.text,
+            if (l.translation != null) 'translation': l.translation,
+            if (l.romaji != null) 'romaji': l.romaji,
+            'secondary': l.secondary,
+            if (l.speaker != null) 'speaker': l.speaker,
+            'isBg': l.isBg,
+            'isDuet': l.isDuet,
+            'isDuetPartner': l.isDuetPartner,
+            'words': l.words
+                .map(
+                  (w) => {
+                    'text': w.text,
+                    'start': w.start,
+                    'end': w.end,
+                    if (w.romaji != null) 'romaji': w.romaji,
+                  },
+                )
+                .toList(),
+          },
+        )
         .toList();
     final out = frb.normalizeLineBoundaries(linesJson: jsonEncode(payload));
     if (out != null) {
-      final arr = jsonDecode(out) as List;
-      return arr
-          .whereType<Map>()
-          .map((m) {
-            final rawWords = m['words'];
-            return LyricLine(
-              timeMs: (m['time_ms'] as num?)?.toInt() ?? 0,
-              endTimeMs: (m['end_ms'] as num?)?.toInt() ?? 0,
-              text: (m['text'] as String?) ?? '',
-              translation: m['translation'] as String?,
-              romaji: m['romaji'] as String?,
-              words: rawWords is List
-                  ? rawWords
-                      .whereType<Map>()
-                      .map((w) => LyricWord(
-                            text: (w['text'] as String?) ?? '',
-                            start: (w['start'] as num?)?.toDouble() ?? 0.0,
-                            end: (w['end'] as num?)?.toDouble() ?? 0.0,
-                            romaji: w['romaji'] as String?,
-                          ))
-                      .toList()
-                  : const <LyricWord>[],
-              secondary: (m['secondary'] as List?)?.whereType<String>().toList() ?? const [],
-              speaker: m['speaker'] as String?,
-              isBg: m['isBg'] == true,
-              isDuet: m['isDuet'] == true,
-              isDuetPartner: m['isDuetPartner'] == true,
-            );
-          })
-          .toList();
+      final arr = decodeJsonList(out);
+      return arr.whereType<Map>().map((m) {
+        final rawWords = m['words'];
+        return LyricLine(
+          timeMs: (m['time_ms'] as num?)?.toInt() ?? 0,
+          endTimeMs: (m['end_ms'] as num?)?.toInt() ?? 0,
+          text: (m['text'] as String?) ?? '',
+          translation: m['translation'] as String?,
+          romaji: m['romaji'] as String?,
+          words: rawWords is List
+              ? rawWords
+                    .whereType<Map>()
+                    .map(
+                      (w) => LyricWord(
+                        text: (w['text'] as String?) ?? '',
+                        start: (w['start'] as num?)?.toDouble() ?? 0.0,
+                        end: (w['end'] as num?)?.toDouble() ?? 0.0,
+                        romaji: w['romaji'] as String?,
+                      ),
+                    )
+                    .toList()
+              : const <LyricWord>[],
+          secondary:
+              (m['secondary'] as List?)?.whereType<String>().toList() ??
+              const [],
+          speaker: m['speaker'] as String?,
+          isBg: m['isBg'] == true,
+          isDuet: m['isDuet'] == true,
+          isDuetPartner: m['isDuetPartner'] == true,
+        );
+      }).toList();
     }
   } catch (_) {
     // 测试环境或 native 库未加载：走本地实现
@@ -381,36 +404,42 @@ List<LyricLine> _normalizeBoundariesLocal(List<LyricLine> lines) {
       if (chars.length > 1) {
         final durMs = (wEndMs - wStartMs) / chars.length;
         for (var c = 0; c < chars.length; c++) {
-          words.add(LyricWord(
-            text: String.fromCharCode(chars[c]),
-            start: (wStartMs + durMs * c) / 1000.0,
-            end: (wStartMs + durMs * (c + 1)) / 1000.0,
-            romaji: c == 0 ? w.romaji : null,
-          ));
+          words.add(
+            LyricWord(
+              text: String.fromCharCode(chars[c]),
+              start: (wStartMs + durMs * c) / 1000.0,
+              end: (wStartMs + durMs * (c + 1)) / 1000.0,
+              romaji: c == 0 ? w.romaji : null,
+            ),
+          );
         }
       } else {
-        words.add(LyricWord(
-          text: w.text,
-          start: wStartMs / 1000.0,
-          end: wEndMs / 1000.0,
-          romaji: w.romaji,
-        ));
+        words.add(
+          LyricWord(
+            text: w.text,
+            start: wStartMs / 1000.0,
+            end: wEndMs / 1000.0,
+            romaji: w.romaji,
+          ),
+        );
       }
     }
 
-    result.add(LyricLine(
-      timeMs: line.timeMs,
-      endTimeMs: endMs.round(),
-      text: line.text,
-      translation: line.translation,
-      romaji: line.romaji,
-      words: words,
-      secondary: line.secondary,
-      speaker: line.speaker,
-      isBg: line.isBg,
-      isDuet: line.isDuet,
-      isDuetPartner: line.isDuetPartner,
-    ));
+    result.add(
+      LyricLine(
+        timeMs: line.timeMs,
+        endTimeMs: endMs.round(),
+        text: line.text,
+        translation: line.translation,
+        romaji: line.romaji,
+        words: words,
+        secondary: line.secondary,
+        speaker: line.speaker,
+        isBg: line.isBg,
+        isDuet: line.isDuet,
+        isDuetPartner: line.isDuetPartner,
+      ),
+    );
   }
   return result;
 }

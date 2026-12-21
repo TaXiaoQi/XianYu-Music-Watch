@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// 单条运行日志：时间戳 + 级别 + 分类 + 内容。
@@ -97,3 +98,19 @@ Future<String> writeWatchLogFileLocal(String text) async {
   await file.writeAsString(text, flush: true);
   return file.path;
 }
+
+/// 运行日志导出服务：UI 通过 provider 注入，不直接做本地文件 IO。
+class WatchLogExportService {
+  const WatchLogExportService();
+
+  /// 导出建议文件名（带时间戳）。
+  String get suggestedFileName => watchLogFileName();
+
+  /// 将日志文本写入应用文档目录，返回完整路径。
+  Future<String> save(String text) => writeWatchLogFileLocal(text);
+}
+
+/// 运行日志导出服务 provider。
+final watchLogExportProvider = Provider<WatchLogExportService>(
+  (ref) => const WatchLogExportService(),
+);

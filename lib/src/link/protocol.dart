@@ -3,16 +3,21 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../core/json_parse.dart';
+
 const int kLinkProtocolVersion = 2;
 
 const String kWatchLinkServiceUuid = 'f7a24b6c-9d3e-4f8a-b1c2-2e5d8a7f6b3a';
 
+/// XYW1 帧魔数（ASCII "XYW1"）。
 final Uint8List kFrameMagic = Uint8List.fromList([0x58, 0x59, 0x57, 0x31]);
 
 const int kFrameHeaderBytes = 14;
 
+/// 单帧载荷上限（超过后按 UTF-8 边界自动分片）。
 const int kMaxPayloadBytes = 4 * 1024;
 
+/// 联动协议消息类型常量（对应 XYW1 帧的 type 字节）。
 class LinkMsgType {
   static const int hello = 0x01;
   static const int bye = 0x02;
@@ -70,8 +75,10 @@ class LinkMsgType {
       t == cloudBind;
 }
 
+/// 播放模式：顺序 / 随机 / 单曲循环。
 enum LinkPlayMode { order, shuffle, one }
 
+/// 将协议字符串（order/shuffle/one）解析为 [LinkPlayMode]，未知值回落顺序。
 LinkPlayMode linkPlayModeFromString(String? s) {
   switch (s) {
     case 'shuffle':
@@ -83,6 +90,7 @@ LinkPlayMode linkPlayModeFromString(String? s) {
   }
 }
 
+/// 将 [LinkPlayMode] 编码为协议字符串。
 String linkPlayModeToString(LinkPlayMode m) {
   switch (m) {
     case LinkPlayMode.shuffle:
@@ -94,6 +102,7 @@ String linkPlayModeToString(LinkPlayMode m) {
   }
 }
 
+/// 联动控制命令动作常量（手表 → 手机）。
 class LinkCmdAction {
   static const String toggle = 'toggle';
   static const String next = 'next';
@@ -108,6 +117,7 @@ class LinkCmdAction {
   static const String fx = 'fx';
 }
 
+/// 联动协议消息：类型 + 可变载荷，提供各业务帧的构造辅助方法。
 class LinkMessage {
   LinkMessage(this.type, this.payload);
 
@@ -124,10 +134,7 @@ class LinkMessage {
       LinkMessage(LinkMsgType.hello, {'ver': ver, 'role': role, 'name': name});
 
   static LinkMessage authChallenge({required String nonce, String? grant}) =>
-      LinkMessage(LinkMsgType.authChallenge, {
-        'nonce': nonce,
-        'grant': ?grant,
-      });
+      LinkMessage(LinkMsgType.authChallenge, {'nonce': nonce, 'grant': ?grant});
 
   static LinkMessage authProof({required String proof, bool request = false}) =>
       LinkMessage(LinkMsgType.authProof, {
@@ -229,6 +236,7 @@ class LinkMessage {
       'LinkMessage(type=0x${type.toRadixString(16)}, payload=$payload)';
 }
 
+/// 计算 CRC16-CCITT-FALSE 校验值（用于 XYW1 帧尾校验）。
 int crc16CcittFalse(List<int> bytes) {
   var crc = 0xFFFF;
   for (final b in bytes) {
@@ -259,6 +267,7 @@ void _writeU32(Uint8List b, int o, int v) {
   b[o + 3] = v & 0xFF;
 }
 
+/// 将一条 [LinkMessage] 编码为若干 XYW1 帧；超大载荷按 UTF-8 边界分片。
 List<Uint8List> encodeFrames(
   LinkMessage msg, {
   required int Function() nextSeq,
@@ -316,8 +325,8 @@ Uint8List _encodeOne(int type, int seq, List<int> jsonBytes) {
   if (jsonBytes.length > kMaxPayloadBytes) {
     throw ArgumentError('payload too large: ${jsonBytes.length}');
   }
-  final frame = Uint8List(kFrameHeaderBytes + jsonBytes.length);
-  frame.setRange(0, 4, kFrameMagic);
+  final frame = Uint8List(kFrameHeaderBytes + jsonBytes.length)
+    ..setRange(0, 4, kFrameMagic);
   frame[4] = kLinkProtocolVersion;
   frame[5] = type;
   _writeU16(frame, 6, seq & 0xFFFF);
@@ -344,6 +353,7 @@ List<Uint8List> _splitUtf8Safe(Uint8List bytes, int maxChunk) {
   return out;
 }
 
+/// 流式帧解码器：缓存半包字节，按魔数重同步、校验 CRC 并重组分片消息。
 class FrameDecoder {
   final _buf = BytesBuffer();
   final _chunks = <int, _ChunkSession>{};
@@ -353,7 +363,7 @@ class FrameDecoder {
     final out = <LinkMessage>[];
     while (true) {
       final data = _buf.asBytes();
-      var magicIdx = _findMagic(data);
+      final magicIdx = _findMagic(data);
       if (magicIdx < 0) {
         final keep = data.length < 4 ? data.length : 3;
         _buf.clear();
@@ -362,21 +372,24 @@ class FrameDecoder {
       }
       if (magicIdx > 0) {
         final rest = data.sublist(magicIdx);
-        _buf.clear();
-        _buf.add(rest);
+        _buf
+          ..clear()
+          ..add(rest);
         continue;
       }
       if (data.length < kFrameHeaderBytes) break;
       final len = _readU32(data, 8);
       if (len > kMaxPayloadBytes) {
-        _buf.clear();
-        _buf.add(data.sublist(4));
+        _buf
+          ..clear()
+          ..add(data.sublist(4));
         continue;
       }
       if (data.length < kFrameHeaderBytes + len) break;
       final frame = data.sublist(0, kFrameHeaderBytes + len);
-      _buf.clear();
-      _buf.add(data.sublist(kFrameHeaderBytes + len));
+      _buf
+        ..clear()
+        ..add(data.sublist(kFrameHeaderBytes + len));
 
       final msg = _decodeFrame(frame);
       if (msg != null) out.add(msg);
@@ -407,11 +420,11 @@ class FrameDecoder {
       allowMalformed: false,
     );
     if (type == LinkMsgType.chunk) return _reassembleChunk(payload);
-    return LinkMessage(type, jsonDecode(payload) as Map<String, dynamic>);
+    return LinkMessage(type, decodeJsonMap(payload));
   }
 
   LinkMessage? _reassembleChunk(String payload) {
-    final map = jsonDecode(payload) as Map<String, dynamic>;
+    final map = decodeJsonMap(payload);
     final cid = map['cid'] as int;
     final total = map['total'] as int;
     final idx = map['idx'] as int;
@@ -431,10 +444,7 @@ class FrameDecoder {
       _chunks.remove(cid);
       final joined = session.parts.keys.toList()..sort();
       final full = joined.map((i) => session.parts[i]!).join();
-      return LinkMessage(
-        session.innerType,
-        jsonDecode(full) as Map<String, dynamic>,
-      );
+      return LinkMessage(session.innerType, decodeJsonMap(full));
     }
     return null;
   }
@@ -458,6 +468,7 @@ class _ChunkSession {
   final Map<int, String> parts = {};
 }
 
+/// 轻量可增长字节缓冲区，支持写入多字节整数与按区间读取。
 class BytesBuffer {
   final List<int> _data = [];
 
@@ -470,10 +481,8 @@ class BytesBuffer {
   int get length => _data.length;
 }
 
+/// 创建 16 位回绕递增序号生成器（每帧占用一个序号）。
 int Function() makeSeqGenerator() {
   var seq = 0;
-  return () {
-    seq = (seq + 1) & 0xFFFF;
-    return seq;
-  };
+  return () => seq = (seq + 1) & 0xFFFF;
 }

@@ -5,8 +5,9 @@ extension PlayerNotifierQueue on PlayerNotifier {
     if (items.isEmpty) return;
     // 防御钳制：调用方传入越界索引时 items[startIndex] 会 RangeError
     // 崩 UI 线程（try 只包到 _playAt），非法索引回落 0
-    final start =
-        (startIndex < 0 || startIndex >= items.length) ? 0 : startIndex;
+    final start = (startIndex < 0 || startIndex >= items.length)
+        ? 0
+        : startIndex;
     _shuffleHistory.clear();
     _shuffleFuture.clear();
     state = state.copyWith(

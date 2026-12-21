@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../sync/settings_sync.dart';
 import 'settings_backend.dart';
 
+/// 本地曲库扫描支持的音频格式（与桌面/移动端保持一致）。
 const kSupportedScanFormats = [
   'flac',
   'mp3',
@@ -74,6 +75,11 @@ List<String> normalizeHubEntryOrder(List<String>? saved) {
   return result;
 }
 
+/// 腕上端持久化设置模型。
+///
+/// 所有字段均带默认值，可在未加载持久化数据时作为安全兜底；字段通过
+/// [copyWith] 做不可变更新，由 [SettingsNotifier] 串行落盘并镜像到 Rust
+/// 统一设置后端、云同步与备份。
 class AppSettings {
   const AppSettings({
     this.volume = 1.0,
@@ -133,6 +139,7 @@ class AppSettings {
   /// 功能页（独立模式首页）入口显示顺序，元素为 kDefaultHubEntryOrder 的 id
   final List<String> hubEntryOrder;
 
+  /// 返回替换部分字段后的新设置对象（其余字段保持当前值）。
   AppSettings copyWith({
     double? volume,
     int? playMode,
@@ -160,8 +167,7 @@ class AppSettings {
       keepScreenOn: keepScreenOn ?? this.keepScreenOn,
       libraryMinDurationSeconds:
           libraryMinDurationSeconds ?? this.libraryMinDurationSeconds,
-      libraryMinFileSizeMb:
-          libraryMinFileSizeMb ?? this.libraryMinFileSizeMb,
+      libraryMinFileSizeMb: libraryMinFileSizeMb ?? this.libraryMinFileSizeMb,
       scanFormats: scanFormats ?? this.scanFormats,
       watchLinkageEnabled: watchLinkageEnabled ?? this.watchLinkageEnabled,
       onlineQuality: onlineQuality ?? this.onlineQuality,
@@ -174,14 +180,15 @@ class AppSettings {
       streamCacheSizeMB: streamCacheSizeMB ?? this.streamCacheSizeMB,
       autoResumeAfterInterruption:
           autoResumeAfterInterruption ?? this.autoResumeAfterInterruption,
-      showRealQualitySizes:
-          showRealQualitySizes ?? this.showRealQualitySizes,
+      showRealQualitySizes: showRealQualitySizes ?? this.showRealQualitySizes,
       language: language ?? this.language,
       hubEntryOrder: hubEntryOrder ?? this.hubEntryOrder,
     );
   }
 }
 
+/// 设置状态管理：启动时从统一后端或本端 SharedPreferences 读取，所有
+/// 写入经串行队列落盘并同步到 Rust 后端，避免并发写丢失更新。
 class SettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<AppSettings>? _buildFuture;
 
@@ -233,8 +240,7 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
           r.getBool('autoResumeAfterInterruption') ?? true,
       showRealQualitySizes: r.getBool('showRealQualitySizes') ?? false,
       language: r.getString('language') ?? 'system',
-      hubEntryOrder:
-          normalizeHubEntryOrder(r.getStringList('hubEntryOrder')),
+      hubEntryOrder: normalizeHubEntryOrder(r.getStringList('hubEntryOrder')),
     );
   }
 
@@ -280,8 +286,10 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
       prefs.setInt('lyricOffsetMs', next.lyricOffsetMs),
       prefs.setString('onlineFailureBehavior', next.onlineFailureBehavior),
       prefs.setInt('streamCacheSizeMB', next.streamCacheSizeMB),
-      prefs.setBool('autoResumeAfterInterruption',
-          next.autoResumeAfterInterruption),
+      prefs.setBool(
+        'autoResumeAfterInterruption',
+        next.autoResumeAfterInterruption,
+      ),
       prefs.setBool('showRealQualitySizes', next.showRealQualitySizes),
       prefs.setString('language', next.language),
       prefs.setStringList('hubEntryOrder', next.hubEntryOrder),
@@ -296,6 +304,7 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     }
   }
 
+  /// 以下 setter 均为用户级变更入口：串行落盘并标记本地变更时间戳。
   Future<void> setVolume(double v) =>
       _update((s) => s.copyWith(volume: v.clamp(0.0, 1.0)));
   Future<void> setPlayMode(int m) =>
@@ -331,8 +340,7 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setShowRealQualitySizes(bool v) =>
       _update((s) => s.copyWith(showRealQualitySizes: v));
 
-  Future<void> setLanguage(String v) =>
-      _update((s) => s.copyWith(language: v));
+  Future<void> setLanguage(String v) => _update((s) => s.copyWith(language: v));
 
   Future<void> setHubEntryOrder(List<String> v) =>
       _update((s) => s.copyWith(hubEntryOrder: v));

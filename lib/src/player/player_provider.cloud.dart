@@ -31,25 +31,28 @@ class CloudPlayContext {
   String get path =>
       'cloud://$provider/$accountId/${Uri.encodeComponent(jsonEncode(file.toJson()))}';
 
-  Map<String, dynamic> toJson() => {
-        'provider': provider,
-        'accountId': accountId,
-        'file': file.toJson(),
-        if (share != null)
-          'share': {
-            'providerId': share!.providerId,
-            'shareId': share!.shareId,
-            'shareToken': share!.shareToken,
-            'passcode': share!.passcode,
-            'directPlayable': share!.directPlayable,
-            'files': share!.files.map((f) => f.toJson()).toList(),
-          },
-      };
+  Map<String, dynamic> toJson() {
+    final share = this.share;
+    return {
+      'provider': provider,
+      'accountId': accountId,
+      'file': file.toJson(),
+      if (share != null)
+        'share': {
+          'providerId': share.providerId,
+          'shareId': share.shareId,
+          'shareToken': share.shareToken,
+          'passcode': share.passcode,
+          'directPlayable': share.directPlayable,
+          'files': share.files.map((f) => f.toJson()).toList(),
+        },
+    };
+  }
 
   static CloudPlayContext? tryParse(String? raw) {
     if (raw == null || raw.isEmpty) return null;
     try {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final j = decodeJsonMap(raw);
       final shareJson = j['share'];
       return CloudPlayContext(
         provider: (j['provider'] ?? '').toString(),
@@ -64,7 +67,8 @@ class CloudPlayContext {
                 shareToken: shareJson['shareToken']?.toString(),
                 passcode: shareJson['passcode']?.toString(),
                 directPlayable: shareJson['directPlayable'] == true,
-                files: (shareJson['files'] as List?)
+                files:
+                    (shareJson['files'] as List?)
                         ?.whereType<Map<String, dynamic>>()
                         .map(CloudFile.fromJson)
                         .toList() ??
@@ -92,8 +96,7 @@ class CloudPlayContext {
         provider: rest.substring(0, p1),
         accountId: rest.substring(p1 + 1, p2),
         file: CloudFile.fromJson(
-          jsonDecode(Uri.decodeComponent(rest.substring(p2 + 1)))
-              as Map<String, dynamic>,
+          decodeJsonMap(Uri.decodeComponent(rest.substring(p2 + 1))),
         ),
       );
     } catch (_) {
@@ -108,16 +111,15 @@ QueueItem cloudPlayQueueItem(
   String? title,
   String? artist,
   String? coverUrl,
-}) =>
-    QueueItem(
-      path: ctx.path,
-      title: title ?? ctx.file.name,
-      artist: artist ?? '',
-      album: '',
-      coverUrl: coverUrl,
-      source: 'cloud:${ctx.provider}',
-      cloudInfoJson: jsonEncode(ctx.toJson()),
-    );
+}) => QueueItem(
+  path: ctx.path,
+  title: title ?? ctx.file.name,
+  artist: artist ?? '',
+  album: '',
+  coverUrl: coverUrl,
+  source: 'cloud:${ctx.provider}',
+  cloudInfoJson: jsonEncode(ctx.toJson()),
+);
 
 extension PlayerNotifierCloud on PlayerNotifier {
   /// 网盘曲目播放：直链缓存 → getDirectLink/getShareDirectLink → 在线管线。
@@ -130,17 +132,20 @@ extension PlayerNotifierCloud on PlayerNotifier {
     // 凭据：先按绑定的 accountId 精确取，再退该盘单账号便捷读取
     var cred = ctx.accountId == '_' || ctx.accountId.isEmpty
         ? null
-        : await CloudCredentialsStore.instance
-            .credFor(provider.id, ctx.accountId);
+        : await CloudCredentialsStore.instance.credFor(
+            provider.id,
+            ctx.accountId,
+          );
     cred ??= await CloudCredentialsStore.instance.soleCredFor(provider.id);
 
-    final fromShare = ctx.share != null && ctx.share!.directPlayable;
+    final share = ctx.share;
+    final fromShare = share != null && share.directPlayable;
     if (cred == null && !fromShare) {
       throw StateError(tr('网盘账号未绑定或已失效'));
     }
 
-    Future<CloudDirectLink> resolve() => fromShare
-        ? provider.getShareDirectLink(cred, ctx.share!, ctx.file)
+    Future<CloudDirectLink> resolve() => share != null && share.directPlayable
+        ? provider.getShareDirectLink(cred, share, ctx.file)
         : provider.getDirectLink(cred ?? const <String, String>{}, ctx.file);
 
     final key = item.path;
@@ -177,8 +182,10 @@ extension PlayerNotifierCloud on PlayerNotifier {
     StreamCache.instance.budgetMB =
         _ref.read(settingsProvider).valueOrNull?.streamCacheSizeMB ?? 200;
     unawaited(StreamCache.instance.settle());
-    final cacheSource =
-        await StreamCache.instance.sourceFor(cleaned, headers: h);
+    final cacheSource = await StreamCache.instance.sourceFor(
+      cleaned,
+      headers: h,
+    );
     if (cacheSource != null) {
       try {
         await _player.setAudioSource(cacheSource);

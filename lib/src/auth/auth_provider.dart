@@ -8,7 +8,9 @@ import '../cloud/cloud_credentials_store.dart';
 import '../core/app_http.dart' show appGet;
 import '../core/application_logger.dart';
 import '../core/db_path.dart';
-import '../core/secure_store.dart' show kTokenSealPrefix, sealToken, unsealToken;
+import '../core/json_parse.dart';
+import '../core/secure_store.dart'
+    show kTokenSealPrefix, sealToken, unsealToken;
 import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 
@@ -182,7 +184,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       // 自建服务器用户保存的自定义值不会被启动覆盖
       final credsJson = await rust.authGetCredentials(dataDir: dir);
       if (credsJson.trim().isNotEmpty && credsJson != 'null') {
-        final j = jsonDecode(credsJson) as Map<String, dynamic>;
+        final j = decodeJsonMap(credsJson);
         final stored = (j['token'] as String?) ?? '';
         final userJson = j['user'];
         AuthUser? user;
@@ -242,7 +244,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       action: action,
       bodyJson: jsonEncode(finalBody),
     );
-    final j = jsonDecode(res) as Map<String, dynamic>;
+    final j = decodeJsonMap(res);
     final code = (j['code'] as num?)?.toInt() ?? -1;
     final msg = (j['msg'] as String?) ?? '';
     if (code == 401 &&
@@ -397,19 +399,22 @@ class AuthNotifier extends StateNotifier<AuthState> {
     return null;
   }
 
-  Future<String> _ipLocation() => _ipLocationInner()
-      .timeout(const Duration(milliseconds: 1500), onTimeout: () => '手表');
+  Future<String> _ipLocation() => _ipLocationInner().timeout(
+    const Duration(milliseconds: 1500),
+    onTimeout: () => '手表',
+  );
 
   Future<String> _ipLocationInner() async {
     try {
-      final res = await appGet(Uri.parse('https://ipapi.co/json/'))
-          .timeout(const Duration(milliseconds: 1200));
+      final res = await appGet(
+        Uri.parse('https://ipapi.co/json/'),
+      ).timeout(const Duration(milliseconds: 1200));
       if (res.statusCode == 200) {
         final body = await res
             .transform(utf8.decoder)
             .join()
             .timeout(const Duration(milliseconds: 1200));
-        final j = jsonDecode(body) as Map<String, dynamic>;
+        final j = decodeJsonMap(body);
         final parts = [
           j['city'],
           j['region'],
@@ -453,8 +458,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// 拉取服务端下发的腕上关于页配置（watch 平台）。
   Future<WatchAboutConfig> fetchAboutConfig() async {
     try {
-      final data = await requestAction(
-          'get_about_config', {'platform': 'watch'});
+      final data = await requestAction('get_about_config', {
+        'platform': 'watch',
+      });
       return WatchAboutConfig.fromJson(data);
     } catch (e) {
       AppLog.warn('auth', '获取关于页配置失败: $e');
@@ -528,7 +534,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   /// 解析并验签一份 check_beta_access 响应。不可信返回 null。
   Future<(bool, bool)?> _parseSignedBetaAccess(
-      Map<String, dynamic> payload, String deviceId) async {
+    Map<String, dynamic> payload,
+    String deviceId,
+  ) async {
     final payloadDevice = (payload['device_id'] ?? '').toString().trim();
     if (payloadDevice.isEmpty || payloadDevice != deviceId) return null;
     final exp = (payload['exp'] as num?)?.toInt() ?? 0;
@@ -560,7 +568,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
       return await _parseSignedBetaAccess(
-          Map<String, dynamic>.from(decoded), deviceId);
+        Map<String, dynamic>.from(decoded),
+        deviceId,
+      );
     } catch (e) {
       AppLog.warn('auth', '读取内测资格缓存失败: $e');
       return null;
@@ -569,7 +579,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>(
-  (ref) => AuthNotifier(ref),
+  AuthNotifier.new,
 );
 
 class AboutAck {
@@ -577,9 +587,9 @@ class AboutAck {
   final String url;
   const AboutAck({required this.name, this.url = ''});
   factory AboutAck.fromJson(Map<String, dynamic> j) => AboutAck(
-        name: (j['name'] ?? '').toString(),
-        url: (j['url'] ?? '').toString(),
-      );
+    name: (j['name'] ?? '').toString(),
+    url: (j['url'] ?? '').toString(),
+  );
 }
 
 /// 服务端下发的腕上关于页配置
@@ -598,30 +608,28 @@ class WatchAboutConfig {
     this.referenceProjects = const [],
     this.acknowledgements = const [],
   });
-  factory WatchAboutConfig.fromJson(Map<String, dynamic> j) =>
-      WatchAboutConfig(
-        officialSiteUrl: (j['officialSiteUrl'] ?? 'https://xianyumusic.cn')
-            .toString(),
-        updateEnabled: (j['updateEnabled'] as bool?) ?? true,
-        projectUrl: (j['projectUrl'] ?? '').toString(),
-        joinGroupUrl: (j['joinGroupUrl'] ?? '').toString(),
-        referenceProjects: (j['referenceProjects'] as List?)
-                ?.map((e) => AboutAck.fromJson(
-                    Map<String, dynamic>.from(e as Map)))
-                .toList() ??
-            const [],
-        acknowledgements: (j['acknowledgements'] as List?)
-                ?.map((e) => AboutAck.fromJson(
-                    Map<String, dynamic>.from(e as Map)))
-                .toList() ??
-            const [],
-      );
+  factory WatchAboutConfig.fromJson(Map<String, dynamic> j) => WatchAboutConfig(
+    officialSiteUrl: (j['officialSiteUrl'] ?? 'https://xianyumusic.cn')
+        .toString(),
+    updateEnabled: (j['updateEnabled'] as bool?) ?? true,
+    projectUrl: (j['projectUrl'] ?? '').toString(),
+    joinGroupUrl: (j['joinGroupUrl'] ?? '').toString(),
+    referenceProjects:
+        (j['referenceProjects'] as List?)
+            ?.map((e) => AboutAck.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList() ??
+        const [],
+    acknowledgements:
+        (j['acknowledgements'] as List?)
+            ?.map((e) => AboutAck.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList() ??
+        const [],
+  );
 }
 
-final aboutConfigProvider =
-    FutureProvider<WatchAboutConfig>((ref) => ref
-        .read(authProvider.notifier)
-        .fetchAboutConfig());
+final aboutConfigProvider = FutureProvider<WatchAboutConfig>(
+  (ref) => ref.read(authProvider.notifier).fetchAboutConfig(),
+);
 
 /// 服务端下发的腕上端最新版本信息。
 class LatestVersion {
@@ -639,10 +647,10 @@ class LatestVersion {
   });
 
   factory LatestVersion.fromJson(Map<String, dynamic> j) => LatestVersion(
-        appName: (j['app_name'] ?? j['appName'] ?? '').toString(),
-        version: (j['version'] ?? '').toString(),
-        content: (j['content'] ?? '').toString(),
-        downloadUrl: (j['download_url'] ?? j['downloadUrl'] ?? '').toString(),
-        fileSize: (j['file_size'] as num?)?.toInt() ?? 0,
-      );
+    appName: (j['app_name'] ?? j['appName'] ?? '').toString(),
+    version: (j['version'] ?? '').toString(),
+    content: (j['content'] ?? '').toString(),
+    downloadUrl: (j['download_url'] ?? j['downloadUrl'] ?? '').toString(),
+    fileSize: (j['file_size'] as num?)?.toInt() ?? 0,
+  );
 }

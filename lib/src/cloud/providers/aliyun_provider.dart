@@ -4,8 +4,7 @@
 // 关键点：refresh_token 单次有效，rust 刷新后的轮换凭据经响应
 // rotated_cred 带回、由 cloud_remote 统一回写本地凭据存储。
 
-import 'dart:convert';
-
+import '../../core/json_parse.dart';
 import '../cloud_provider.dart';
 import '../cloud_remote.dart';
 import '../cloud_types.dart';
@@ -31,18 +30,22 @@ class AliyunProvider extends CloudProvider {
   Duration get directLinkTtl => const Duration(hours: 4);
 
   @override
-  String get webviewLoginUrl =>
-      'https://auth.aliyundrive.com/v2/oauth/authorize?login_type=custom'
-      '&response_type=code'
-      '&redirect_uri=${Uri.encodeQueryComponent('https://www.aliyundrive.com/sign/callback')}'
-      '&client_id=$_clientId'
-      '&state=${Uri.encodeQueryComponent('{"origin":"*"}')}#/login';
+  String get webviewLoginUrl {
+    final redirect = Uri.encodeQueryComponent(
+      'https://www.aliyundrive.com/sign/callback',
+    );
+    return 'https://auth.aliyundrive.com/v2/oauth/authorize?login_type=custom'
+        '&response_type=code'
+        '&redirect_uri=$redirect'
+        '&client_id=$_clientId'
+        '&state=${Uri.encodeQueryComponent('{"origin":"*"}')}#/login';
+  }
 
   /// 轮询脚本：必须是返回字符串的 JS 表达式（IIFE）。
   /// 遍历 localStorage/sessionStorage 找 refresh_token（键名兼容多种）。
   @override
   CloudCaptureRule? get captureRule => const CloudCaptureRule(
-        pollScript: '''
+    pollScript: '''
 (() => {
   var keys = ['token','TOKEN','loginToken','login_token','auth_token',
               'aliyundrive_token','alipan_token','accountToken'];
@@ -50,10 +53,10 @@ class AliyunProvider extends CloudProvider {
   for (var s = 0; s < stores.length; s++) {
     for (var i = 0; i < keys.length; i++) {
       var raw = null;
-      try { raw = stores[s].getItem(keys[i]); } catch (e) {}
+      try { raw = stores[s].getItem(keys[i]); } catch (e) { raw = null; }
       if (!raw) continue;
       var obj = raw;
-      try { obj = JSON.parse(raw); } catch (e) {}
+      try { obj = JSON.parse(raw); } catch (e) { obj = raw; }
       var rt = '', uid = '', nick = '';
       var found = (function scan(o, depth) {
         if (!o || typeof o !== 'object' || depth > 3) return false;
@@ -74,8 +77,7 @@ class AliyunProvider extends CloudProvider {
   }
   return "";
 })()''',
-        pollIntervalMs: 500,
-      );
+  );
 
   // ── 登录 ──────────────────────────────────────────────
 
@@ -87,7 +89,7 @@ class AliyunProvider extends CloudProvider {
     }
     Map<String, dynamic> parsed;
     try {
-      parsed = jsonDecode(raw) as Map<String, dynamic>;
+      parsed = decodeJsonMap(raw);
     } catch (_) {
       throw const CloudException('登录凭据解析失败，请重新登录');
     }
@@ -124,8 +126,7 @@ class AliyunProvider extends CloudProvider {
     Map<String, String> cred,
     String path, {
     String? cursor,
-  }) =>
-      rustListDir(id, cred, path, cursor: cursor);
+  }) => rustListDir(id, cred, path, cursor: cursor);
 
   @override
   Future<CloudShareParse> parseShareLink(String url, String? pwd) =>
@@ -135,11 +136,11 @@ class AliyunProvider extends CloudProvider {
   Future<List<CloudFile>> transferShareFiles(
     Map<String, String> cred,
     CloudShareParse share,
-  ) =>
-      rustTransferShare(id, cred, share);
+  ) => rustTransferShare(id, cred, share);
 
   @override
   Future<CloudDirectLink> getDirectLink(
-          Map<String, String> cred, CloudFile file) =>
-      rustDirectLink(id, cred, file);
+    Map<String, String> cred,
+    CloudFile file,
+  ) => rustDirectLink(id, cred, file);
 }

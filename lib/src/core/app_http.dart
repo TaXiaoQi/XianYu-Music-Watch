@@ -42,7 +42,9 @@ bool isPrivateHost(String host) {
         inner.startsWith('feb')) {
       return true; // 链路本地 fe80::/10
     }
-    if (inner.startsWith('fc') || inner.startsWith('fd')) return true; // ULA fc00::/7
+    if (inner.startsWith('fc') || inner.startsWith('fd')) {
+      return true; // ULA fc00::/7
+    }
     return false;
   }
   final parts = h.split('.');
@@ -57,7 +59,9 @@ bool isPrivateHost(String host) {
     if (octets[0] == 192 && octets[1] == 168) return true;
     if (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31) return true;
     if (octets[0] == 169 && octets[1] == 254) return true; // 链路本地
-    if (octets[0] == 100 && octets[1] >= 64 && octets[1] <= 127) return true; // CGNAT
+    if (octets[0] == 100 && octets[1] >= 64 && octets[1] <= 127) {
+      return true; // CGNAT
+    }
     return false;
   }
   return false; // 域名：由 DNS 解析结果判定
@@ -95,7 +99,8 @@ Future<void> validateHop(Uri uri, bool allowPrivateHost) async {
   if (isPrivateHost(host)) {
     throw HttpException('拒绝访问私网地址: $host', uri: uri);
   }
-  final isV4Literal = host.split('.').length == 4 &&
+  final isV4Literal =
+      host.split('.').length == 4 &&
       host.split('.').every((p) => int.tryParse(p) != null);
   final isV6Literal = host.startsWith('[');
   if (!isV4Literal && !isV6Literal && await hostResolvesPrivate(host)) {
@@ -125,9 +130,9 @@ Future<HttpClientResponse> appRequest(
   var m = method.toUpperCase();
   for (var hop = 0; hop <= maxRedirects; hop++) {
     await validateHop(current, allowPrivateHost);
-    final req = await sharedHttpClient.openUrl(m, current);
-    req.followRedirects = false;
-    req.maxRedirects = 0;
+    final req = (await sharedHttpClient.openUrl(m, current))
+      ..followRedirects = false
+      ..maxRedirects = 0;
     headers?.forEach(req.headers.set);
     if (bodyBytes != null) {
       req.add(bodyBytes);
@@ -165,11 +170,10 @@ Future<HttpClientResponse> appGet(
   Map<String, String>? headers,
   bool allowPrivateHost = false,
   int maxRedirects = 5,
-}) =>
-    appRequest(
-      'GET',
-      uri,
-      headers: headers,
-      allowPrivateHost: allowPrivateHost,
-      maxRedirects: maxRedirects,
-    );
+}) => appRequest(
+  'GET',
+  uri,
+  headers: headers,
+  allowPrivateHost: allowPrivateHost,
+  maxRedirects: maxRedirects,
+);

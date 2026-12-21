@@ -90,7 +90,7 @@ class RotaryScroller {
   }
 
   void dispose() {
-    _sub?.cancel();
+    unawaited(_sub?.cancel());
     _sub = null;
   }
 }

@@ -1,8 +1,9 @@
-import '../../player/player_provider.dart';
-import '../../player/online_quality_probe.dart';
 import '../../link/link_provider.dart';
 import '../../link/protocol.dart';
+import '../../player/online_quality_probe.dart';
+import '../../player/player_provider.dart';
 
+/// 封面引用：本地文件路径或网络 URL 二选一。
 class CoverRef {
   final String? filePath;
   final String? url;
@@ -13,6 +14,8 @@ class CoverRef {
       (filePath == null || filePath!.isEmpty) && (url == null || url!.isEmpty);
 }
 
+/// 播放页视图数据源抽象：屏蔽本地播放器、联动远程手机两种后端的差异，
+/// 页面只依赖本接口读取曲目信息/进度/音量并提供播放控制。
 abstract class PlayerViewSource {
   bool get hasTrack;
 
@@ -56,8 +59,7 @@ abstract class PlayerViewSource {
   Future<List<String>> qualityOptions() => Future.value(const []);
 
   /// 查询各档位体积（URL HEAD / 元数据兜底）
-  Future<Map<String, QualitySizeInfo>> qualitySizes() =>
-      Future.value(const {});
+  Future<Map<String, QualitySizeInfo>> qualitySizes() => Future.value(const {});
 
   /// MV 加载进度提示（联动源才有）；null = 无 MV 活动态。
   String? get mvPhase => null;
@@ -79,6 +81,7 @@ abstract class PlayerViewSource {
   Future<bool> switchQuality(String quality) => Future.value(false);
 }
 
+/// 联动模式数据源：把手机端通过蓝牙/云中继推送的 [LinkState] 适配为播放页视图。
 class LinkPlayerSource implements PlayerViewSource {
   LinkPlayerSource(this._link, this._ctrl);
 
@@ -150,8 +153,7 @@ class LinkPlayerSource implements PlayerViewSource {
   Future<List<String>> qualityOptions() => Future.value(const []);
 
   @override
-  Future<Map<String, QualitySizeInfo>> qualitySizes() =>
-      Future.value(const {});
+  Future<Map<String, QualitySizeInfo>> qualitySizes() => Future.value(const {});
 
   @override
   Future<bool> switchQuality(String quality) => Future.value(false);
@@ -195,6 +197,7 @@ class LinkPlayerSource implements PlayerViewSource {
   void setVolume(double v) => _ctrl.setVolume(v);
 }
 
+/// 独立模式数据源：把本地 [PlaybackState] 与播放器控制器适配为播放页视图。
 class LocalPlayerSource implements PlayerViewSource {
   LocalPlayerSource(this._st, this._ctrl, this._volume, this._liked);
 
@@ -263,8 +266,7 @@ class LocalPlayerSource implements PlayerViewSource {
   Future<List<String>> qualityOptions() => _ctrl.qualityOptions();
 
   @override
-  Future<Map<String, QualitySizeInfo>> qualitySizes() =>
-      _ctrl.qualitySizes();
+  Future<Map<String, QualitySizeInfo>> qualitySizes() => _ctrl.qualitySizes();
 
   @override
   Future<bool> switchQuality(String quality) => _ctrl.switchQuality(quality);

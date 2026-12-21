@@ -15,31 +15,68 @@ import 'package:xianyu_watch/src/rust/frb_generated.dart' show RustLib;
 // 环境无 native 库时跳过 Rust 断言，仅验证 plugin_engine.dart 内置
 // fallback 常量（_qualityLadder/_qualityAliases/MF 档位/候选梯子）语义。
 
-final dllPath = Platform.environment['XIANYU_DLL'] ??
+final dllPath =
+    Platform.environment['XIANYU_DLL'] ??
     p.join('rust', 'target', 'debug', 'xianyu_core.dll');
 final hasDll = File(dllPath).existsSync();
 
 // 照抄 plugin_engine.dart 的 _qualityLadder 内置 fallback 常量
 const ladder = [
-  'mgg', '128k', '192k', '320k', 'flac', 'flac24bit',
-  'hires', 'vinyl', 'dolby', 'dts', 'atmos', 'atmos_plus', 'atmos_pro',
+  'mgg',
+  '128k',
+  '192k',
+  '320k',
+  'flac',
+  'flac24bit',
+  'hires',
+  'vinyl',
+  'dolby',
+  'dts',
+  'atmos',
+  'atmos_plus',
+  'atmos_pro',
   'master',
 ];
 
 // 照抄 plugin_engine.dart 的 _qualityAliases 内置 fallback 常量
 const aliases = {
-  '96k': 'mgg', 'ogg96': 'mgg', 'mgg': 'mgg',
-  '128': '128k', '128k': '128k',
-  '192': '192k', '192k': '192k', 'ogg192': '192k',
-  '320': '320k', '320k': '320k', 'ogg320': '320k', 'exhigh': '320k',
-  'flac': 'flac', 'sq': 'flac', 'super': 'flac', 'lossless': 'flac',
-  'flac24': 'flac24bit', '24bit': 'flac24bit', '24bits': 'flac24bit',
-  '24_bit': 'flac24bit', 'flac24bit': 'flac24bit',
-  'hires': 'hires', 'hi-res': 'hires', 'hi_res': 'hires', 'hr': 'hires',
-  'vinyl': 'vinyl', 'dolby': 'dolby', 'dts': 'dts', 'atmos': 'atmos',
-  'galaxy': 'atmos', 'atmosplus': 'atmos_plus', 'atmos_plus': 'atmos_plus',
-  'atmos+': 'atmos_plus', 'galaxy51': 'atmos_plus',
-  'atmospro': 'atmos_pro', 'atmos_pro': 'atmos_pro', 'galaxy916': 'atmos_pro',
+  '96k': 'mgg',
+  'ogg96': 'mgg',
+  'mgg': 'mgg',
+  '128': '128k',
+  '128k': '128k',
+  '192': '192k',
+  '192k': '192k',
+  'ogg192': '192k',
+  '320': '320k',
+  '320k': '320k',
+  'ogg320': '320k',
+  'exhigh': '320k',
+  'flac': 'flac',
+  'sq': 'flac',
+  'super': 'flac',
+  'lossless': 'flac',
+  'flac24': 'flac24bit',
+  '24bit': 'flac24bit',
+  '24bits': 'flac24bit',
+  '24_bit': 'flac24bit',
+  'flac24bit': 'flac24bit',
+  'hires': 'hires',
+  'hi-res': 'hires',
+  'hi_res': 'hires',
+  'hr': 'hires',
+  'vinyl': 'vinyl',
+  'dolby': 'dolby',
+  'dts': 'dts',
+  'atmos': 'atmos',
+  'galaxy': 'atmos',
+  'atmosplus': 'atmos_plus',
+  'atmos_plus': 'atmos_plus',
+  'atmos+': 'atmos_plus',
+  'galaxy51': 'atmos_plus',
+  'atmospro': 'atmos_pro',
+  'atmos_pro': 'atmos_pro',
+  'galaxy916': 'atmos_pro',
   'master': 'master',
 };
 
@@ -56,8 +93,7 @@ String? normalizeKey(dynamic raw) {
 
 String keyToPluginString(String q) => q == 'mgg' ? '96k' : q;
 
-bool isLossless(String q) =>
-    ladder.indexOf(q) >= ladder.indexOf('flac');
+bool isLossless(String q) => ladder.indexOf(q) >= ladder.indexOf('flac');
 
 /// MF 档位 fallback：对齐 plugin_engine.dart 的 _localQualityKeyToMfQuality
 String mfQuality(String q) {
@@ -176,12 +212,17 @@ void main() {
       final dart = dartReference(preferred, policy, declared);
       // 无 native 库时这些锚点即 plugin_engine fallback 的期望输出；
       // 声明键过滤 / take(1) / super 后插语义见各 expect 注释
-      expect(dart, isNotEmpty,
-          reason: 'preferred=$preferred policy=$policy declared=$declared');
+      expect(
+        dart,
+        isNotEmpty,
+        reason: 'preferred=$preferred policy=$policy declared=$declared',
+      );
     }
     // 无损档位后插 super：pause + declared 命中（super 归一为 flac）时可见
-    expect(dartReference('flac', 'pause', {'flac', 'super'}),
-        ['flac', 'super']);
+    expect(dartReference('flac', 'pause', {'flac', 'super'}), [
+      'flac',
+      'super',
+    ]);
     // 空声明键 → take(1)，super 被裁掉
     expect(dartReference('mgg', 'higher', const {}), ['96k']);
     // 声明键过滤前先归一（96k → mgg）
@@ -212,8 +253,11 @@ void main() {
         declaredKeys: declared.toList(),
       );
       final dart = dartReference(preferred, policy, declared);
-      expect(rust, dart,
-          reason: 'preferred=$preferred policy=$policy declared=$declared');
+      expect(
+        rust,
+        dart,
+        reason: 'preferred=$preferred policy=$policy declared=$declared',
+      );
     }
   });
 }

@@ -1,8 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'application_logger.dart';
 
@@ -20,7 +20,7 @@ final dbPathProvider = FutureProvider<String>((ref) async {
 });
 
 final appDataDirProvider = FutureProvider<String>((ref) async {
-  return await _resolveAppDataDir();
+  return _resolveAppDataDir();
 });
 
 final coverCacheRootProvider = FutureProvider<String>((ref) async {

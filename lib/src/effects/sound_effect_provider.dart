@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../i18n/i18n.dart';
 
 final bool kDspPipelineSupported = !kIsWeb && Platform.isAndroid;
@@ -623,8 +625,8 @@ abstract interface class SoundEffectLinkHost {
 
 class SoundEffectManager extends StateNotifier<SoundEffectState> {
   SoundEffectManager()
-    : super(SoundEffectState(settings: const SoundEffectSettings())) {
-    _load();
+    : super(const SoundEffectState(settings: SoundEffectSettings())) {
+    unawaited(_load());
   }
 
   static const _key = 'xianyu_sound_effect_v1';
@@ -645,7 +647,7 @@ class SoundEffectManager extends StateNotifier<SoundEffectState> {
     } else if (_host != null) {
       _host = null;
       _dirty = false;
-      _load();
+      unawaited(_load());
     }
   }
 
@@ -664,7 +666,7 @@ class SoundEffectManager extends StateNotifier<SoundEffectState> {
       final raw = prefs.getString(_key);
       if (raw != null && raw.isNotEmpty) {
         if (_dirty) return;
-        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        final decoded = decodeJsonMap(raw);
         final settingsRaw = decoded.containsKey('settings')
             ? decoded['settings'] as Map<String, dynamic>
             : decoded;

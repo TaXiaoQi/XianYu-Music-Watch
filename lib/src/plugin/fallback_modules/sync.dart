@@ -25,7 +25,11 @@ var _syncing = false;
   final signature = raw['signature']?.toString().toLowerCase() ?? '';
   if (configJson.isEmpty || signature.isEmpty) return null;
   final keyId = raw['keyId']?.toString();
-  return (configJson, signature, (keyId == null || keyId.isEmpty) ? null : keyId);
+  return (
+    configJson,
+    signature,
+    (keyId == null || keyId.isEmpty) ? null : keyId,
+  );
 }
 
 Future<bool> syncFallbackModules(AuthNotifier api) async {
@@ -69,11 +73,13 @@ void _initFallbackModuleSync(AuthNotifier Function() auth) {
   configureFallbackModules(
     reportEvent: (eventType, detail) {
       try {
-        unawaited(auth().reportError(
-              errorType: eventType,
-              errorMessage: detail,
-              page: 'fallback_module',
-            ));
+        unawaited(
+          auth().reportError(
+            errorType: eventType,
+            errorMessage: detail,
+            page: 'fallback_module',
+          ),
+        );
       } catch (_) {
         // 上报层异常不影响兜底主流程
       }
@@ -101,5 +107,7 @@ Future<void> _legacyCacheCleanup() async {
       await prefs.remove(legacyKey);
       AppLog.info('plugin', '[FallbackConfig] 已清理旧版模块缓存');
     }
-  } catch (_) {}
+  } catch (e) {
+    AppLog.warn('plugin', '清理旧版模块配置失败: $e');
+  }
 }

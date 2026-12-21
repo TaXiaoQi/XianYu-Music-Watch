@@ -65,7 +65,7 @@ class WatchAudioHandler extends asrv.BaseAudioHandler with asrv.SeekHandler {
   void clearNowPlaying() {
     mediaItem.add(null);
     playbackState.add(asrv.PlaybackState());
-    stop();
+    unawaited(stop());
   }
 
   @override

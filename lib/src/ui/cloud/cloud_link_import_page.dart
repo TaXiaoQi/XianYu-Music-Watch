@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,10 +11,11 @@ import '../../cloud/cloud_types.dart';
 import '../../cloud/share_link_parser.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
-import '../common/stepped_list.dart';
-import '../local/local_music_hub.dart' show openHubPlayer;
 import '../../player/player_provider.dart';
+import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
+import '../local/local_music_hub.dart' show openHubPlayer;
 
 /// 分享链接导入页：粘贴链接 → 识别盘 → 解析文件列表 → 播放/转存播放。
 ///
@@ -38,7 +41,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
   @override
   void initState() {
     super.initState();
-    _readClipboard();
+    unawaited(_readClipboard());
   }
 
   @override
@@ -61,22 +64,16 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
     }
   }
 
-  void _toast(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 1)),
-    );
-  }
-
   Future<void> _parse() async {
     if (_parsing) return;
     final info = parseUrlToProvider(_urlCtrl.text);
     if (info == null) {
-      _toast(tr('未识别的分享链接'));
+      showWatchToast(context, tr('未识别的分享链接'));
       return;
     }
     final provider = cloudProviderById(info.providerId);
     if (provider == null) {
-      _toast(tr('该网盘暂未支持'));
+      showWatchToast(context, tr('该网盘暂未支持'));
       return;
     }
     setState(() {
@@ -87,11 +84,13 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
     });
     try {
       final pwd = _pwdCtrl.text.trim();
-      final share =
-          await provider.parseShareLink(info.url, pwd.isEmpty ? null : pwd);
+      final share = await provider.parseShareLink(
+        info.url,
+        pwd.isEmpty ? null : pwd,
+      );
       if (!mounted) return;
       if (share.files.isEmpty) {
-        _toast(tr('分享内没有文件'));
+        showWatchToast(context, tr('分享内没有文件'));
       }
       setState(() {
         _provider = provider;
@@ -100,7 +99,10 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
       });
     } catch (e) {
       if (!mounted) return;
-      _toast(e is CloudException ? tr(e.message) : tr('分享链接解析失败'));
+      showWatchToast(
+        context,
+        e is CloudException ? localizeMessage(e.message) : tr('分享链接解析失败'),
+      );
       setState(() {
         _provider = null;
         _share = null;
@@ -123,11 +125,15 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
     try {
       final List<CloudAccount> accounts;
       try {
-        accounts =
-            await CloudCredentialsStore.instance.accountsFor(provider.id);
+        accounts = await ref
+            .read(cloudCredentialsStoreProvider)
+            .accountsFor(provider.id);
       } catch (e) {
         if (!mounted) return;
-        _toast(tr('请先绑定{name}', {'name': tr(provider.displayName)}));
+        showWatchToast(
+          context,
+          tr('请先绑定{name}', {'name': tr(provider.displayName)}),
+        );
         return;
       }
       if (!mounted) return;
@@ -141,12 +147,12 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
           share: share,
         );
         try {
-          await ref.read(playerProvider.notifier).playQueue(
-              [cloudPlayQueueItem(ctx, artist: tr(provider.displayName))],
-              startIndex: 0);
+          await ref.read(playerProvider.notifier).playQueue([
+            cloudPlayQueueItem(ctx, artist: tr(provider.displayName)),
+          ]);
         } catch (e) {
           if (!mounted) return;
-          _toast(tr('播放失败：{e}', {'e': e}));
+          showWatchToast(context, tr('播放失败：{e}', {'e': localizeError(e)}));
           return;
         }
         if (!mounted) return;
@@ -156,18 +162,23 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
 
       // 需转存：必须已绑定。
       if (accounts.isEmpty) {
-        _toast(tr('请先绑定{name}', {'name': tr(provider.displayName)}));
+        showWatchToast(
+          context,
+          tr('请先绑定{name}', {'name': tr(provider.displayName)}),
+        );
         return;
       }
       final account = accounts.first;
       setState(() => _transferring = true);
       try {
-        final transferred =
-            await provider.transferShareFiles(account.cred, share);
+        final transferred = await provider.transferShareFiles(
+          account.cred,
+          share,
+        );
         if (!mounted) return;
         final audioFiles = transferred.where((x) => x.isAudio).toList();
         if (audioFiles.isEmpty) {
-          _toast(tr('分享内没有音频文件'));
+          showWatchToast(context, tr('分享内没有音频文件'));
           return;
         }
         var start = audioFiles.indexWhere((x) => x.name == f.name);
@@ -190,7 +201,10 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
         openHubPlayer(context);
       } catch (e) {
         if (!mounted) return;
-        _toast(e is CloudException ? tr(e.message) : tr('转存失败，请重试'));
+        showWatchToast(
+          context,
+          e is CloudException ? localizeMessage(e.message) : tr('转存失败，请重试'),
+        );
       } finally {
         if (mounted) setState(() => _transferring = false);
       }
@@ -214,8 +228,10 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
             hintText: tr('粘贴网盘分享链接'),
             isDense: true,
             border: InputBorder.none,
-            contentPadding:
-                EdgeInsets.symmetric(vertical: 8 * s, horizontal: 2 * s),
+            contentPadding: EdgeInsets.symmetric(
+              vertical: 8 * s,
+              horizontal: 2 * s,
+            ),
           ),
         ),
       ),
@@ -232,8 +248,10 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
                   hintText: tr('提取码（选填）'),
                   isDense: true,
                   border: InputBorder.none,
-                  contentPadding:
-                      EdgeInsets.symmetric(vertical: 8 * s, horizontal: 2 * s),
+                  contentPadding: EdgeInsets.symmetric(
+                    vertical: 8 * s,
+                    horizontal: 2 * s,
+                  ),
                 ),
               ),
             ),
@@ -254,10 +272,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
                     )
                   : Text(
                       tr('解析'),
-                      style: TextStyle(
-                        fontSize: 12 * s,
-                        color: kAccentSoft,
-                      ),
+                      style: TextStyle(fontSize: 12 * s, color: kAccentSoft),
                     ),
             ),
           ],
@@ -301,10 +316,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
           children: [
             Text(
               tr(provider.displayName),
-              style: TextStyle(
-                fontSize: 12.5 * s,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(fontSize: 12.5 * s, fontWeight: FontWeight.w600),
             ),
             SizedBox(width: 8 * s),
             Text(
@@ -319,8 +331,7 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
           ],
         ),
       ),
-      for (final f in share.files)
-        _fileRow(s, f),
+      for (final f in share.files) _fileRow(s, f),
     ];
   }
 
@@ -333,8 +344,8 @@ class _CloudLinkImportPageState extends ConsumerState<CloudLinkImportPage> {
             f.isDir
                 ? Icons.folder_rounded
                 : (f.isAudio
-                    ? Icons.music_note_rounded
-                    : Icons.insert_drive_file_rounded),
+                      ? Icons.music_note_rounded
+                      : Icons.insert_drive_file_rounded),
             size: 16 * s,
             color: f.isAudio
                 ? kAccentSoft

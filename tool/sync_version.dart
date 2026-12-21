@@ -26,8 +26,9 @@ void main(List<String> args) {
 
   // 1) 从 version.ts 读取 APP_VERSION
   final tsContent = versionTs.readAsStringSync();
-  final match =
-      RegExp(r'''APP_VERSION\s*=\s*['"]([^'"]+)['"]''').firstMatch(tsContent);
+  final match = RegExp(
+    r'''APP_VERSION\s*=\s*['"]([^'"]+)['"]''',
+  ).firstMatch(tsContent);
   if (match == null) {
     stderr.writeln('ERROR: 未在 version.ts 中找到 APP_VERSION');
     exit(1);
@@ -40,13 +41,14 @@ void main(List<String> args) {
   }
 
   // 2) 同步 lib/src/core/app_version.dart 的 kAppVersion（生成文件，勿手改）
-  final genHeader = '''// 该文件由 tool/sync_version.dart 自动生成，请勿手动修改。
+  final genHeader =
+      '''// 该文件由 tool/sync_version.dart 自动生成，请勿手动修改。
 // 版本号唯一源头：项目根 version.ts 的 APP_VERSION。
 
 const String kAppVersion = '$version';
 ''';
-  final genUpdated = !appVersion.existsSync() ||
-      appVersion.readAsStringSync() != genHeader;
+  final genUpdated =
+      !appVersion.existsSync() || appVersion.readAsStringSync() != genHeader;
   if (genUpdated) appVersion.writeAsStringSync(genHeader);
 
   // 3) 同步 pubspec.yaml 的 version（+build 段 = deriveVersionCode 推导结果）
@@ -67,8 +69,10 @@ const String kAppVersion = '$version';
   // 降级拦截；跨数字版本推导值天然更高，不受影响。
   final pubContent = pubspec.readAsStringSync();
   var pubUpdated = false;
-  final pubMatch =
-      RegExp(r'^version\s*:[^\n]*', multiLine: true).firstMatch(pubContent);
+  final pubMatch = RegExp(
+    r'^version\s*:[^\n]*',
+    multiLine: true,
+  ).firstMatch(pubContent);
   if (pubMatch != null) {
     final oldLine = pubMatch.group(0)!;
     final hasCr = oldLine.endsWith('\r');
@@ -77,10 +81,12 @@ const String kAppVersion = '$version';
     // 行内注释，不能用「行尾 +数字」匹配，否则注释会令解析失败、单调保护失效。
     final oldToken =
         RegExp(r'^version\s*:\s*([^\s#]+)').firstMatch(bareOld)?.group(1) ?? '';
-    final oldCode =
-        int.tryParse(RegExp(r'\+(\d+)$').firstMatch(oldToken)?.group(1) ?? '');
-    final derived =
-        version.contains('+') ? null : int.tryParse(deriveVersionCode(version));
+    final oldCode = int.tryParse(
+      RegExp(r'\+(\d+)$').firstMatch(oldToken)?.group(1) ?? '',
+    );
+    final derived = version.contains('+')
+        ? null
+        : int.tryParse(deriveVersionCode(version));
     var targetCode = derived;
     if (derived != null && oldCode != null && derived < oldCode) {
       targetCode = oldCode;
@@ -94,14 +100,18 @@ const String kAppVersion = '$version';
         : 'version: $version+$targetCode';
     final newLine = newBare + (hasCr ? '\r' : '');
     pubUpdated = bareOld != newBare;
-    if (pubUpdated) pubspec.writeAsStringSync(pubContent.replaceFirst(oldLine, newLine));
+    if (pubUpdated) {
+      pubspec.writeAsStringSync(pubContent.replaceFirst(oldLine, newLine));
+    }
   } else {
     stderr.writeln('WARNING: pubspec.yaml 中未找到 version 行');
   }
 
   // 4) 输出结果
   print('Synchronized version $version (source: version.ts)');
-  print('- lib/src/core/app_version.dart${genUpdated ? '' : ' (already up to date)'}');
+  print(
+    '- lib/src/core/app_version.dart${genUpdated ? '' : ' (already up to date)'}',
+  );
   print('- pubspec.yaml${pubUpdated ? '' : ' (already up to date)'}');
 }
 

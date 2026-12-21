@@ -1,10 +1,12 @@
-
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../core/application_logger.dart';
 
+/// 在线音频流缓存：按 URL 哈希落盘缓存片段，支持容量上限淘汰、清理与
+/// 大小统计；[instance] 由 [streamCacheProvider] 注入给 UI 使用。
 class StreamCache {
   StreamCache._();
 
@@ -61,7 +63,7 @@ class StreamCache {
     if (root == null) return;
     try {
       final f = File('${root.path}/${_keyOf(url)}.audio');
-      if (await f.exists()) {
+      if (f.existsSync()) {
         if (_activeFile?.path == f.path) _activeFile = null;
         await f.delete();
       }
@@ -78,7 +80,7 @@ class StreamCache {
     await for (final e in root.list()) {
       if (e is! File || !e.path.endsWith('.audio')) continue;
       try {
-        final stat = await e.stat();
+        final stat = e.statSync();
         entries.add((e, stat.size, stat.modified));
       } catch (err) {
         AppLog.debug('cache', '读取缓存文件信息失败: $err');
@@ -106,7 +108,7 @@ class StreamCache {
     await for (final e in root.list()) {
       if (e is! File || !e.path.endsWith('.audio')) continue;
       try {
-        total += (await e.stat()).size;
+        total += e.statSync().size;
       } catch (err) {
         AppLog.debug('cache', '统计缓存文件大小失败: $err');
       }
@@ -137,3 +139,8 @@ class StreamCache {
     return '${hash.toRadixString(16).padLeft(8, '0')}-${url.length}';
   }
 }
+
+/// 流缓存服务 provider：设置页等 UI 通过注入读取，避免直接依赖单例。
+final streamCacheProvider = Provider<StreamCache>(
+  (ref) => StreamCache.instance,
+);

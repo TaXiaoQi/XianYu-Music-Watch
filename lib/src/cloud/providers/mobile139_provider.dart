@@ -27,6 +27,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../../core/application_logger.dart';
 import '../cloud_http.dart';
 import '../cloud_provider.dart';
 import '../cloud_remote.dart';
@@ -52,18 +53,18 @@ class Mobile139Provider extends CloudProvider {
 
   @override
   List<CloudLoginField> get loginFields => const [
-        CloudLoginField(key: 'phone', label: '手机号', isPhone: true),
-        // 默认短信登录（发码+公共弹窗收码）；点切换展开服务密码框走
-        // passPwd 通道，可随时切回。
-        CloudLoginField(
-          key: 'password',
-          label: '服务密码',
-          obscure: true,
-          optional: true,
-          switchLabel: '使用服务密码登录',
-          collapseLabel: '使用短信验证码登录',
-        ),
-      ];
+    CloudLoginField(key: 'phone', label: '手机号', isPhone: true),
+    // 默认短信登录（发码+公共弹窗收码）；点切换展开服务密码框走
+    // passPwd 通道，可随时切回。
+    CloudLoginField(
+      key: 'password',
+      label: '服务密码',
+      obscure: true,
+      optional: true,
+      switchLabel: '使用服务密码登录',
+      collapseLabel: '使用短信验证码登录',
+    ),
+  ];
 
   @override
   // 直达网页版登录页：yun.139.com/w/ 的 SPA 路由 / 即登录页
@@ -76,20 +77,20 @@ class Mobile139Provider extends CloudProvider {
   String get webviewUserAgent => CloudProvider.desktopWebviewUa;
 
   @override
-  CloudCaptureRule? get captureRule => CloudCaptureRule(
-        // 全收（cookieNames 空 = 非空即采，document.cookie 通道）留档旧
-        // 转存接口；完成判定全权交给 pollScript（authorization Cookie 或
-        // MCloudVM auth 状态）。pollScript 存在时页面 URL 判定路径不再
-        // 参与（onPageEvent 直接转轮询），无早采风险。
-        cookieDomains: ['yun.139.com'],
-        pollScript: r'''
+  CloudCaptureRule? get captureRule => const CloudCaptureRule(
+    // 全收（cookieNames 空 = 非空即采，document.cookie 通道）留档旧
+    // 转存接口；完成判定全权交给 pollScript（authorization Cookie 或
+    // MCloudVM auth 状态）。pollScript 存在时页面 URL 判定路径不再
+    // 参与（onPageEvent 直接转轮询），无早采风险。
+    cookieDomains: ['yun.139.com'],
+    pollScript: r'''
 (() => {
   try {
     var m = document.cookie.match(/(?:^|;\s*)authorization=([^;]*)/);
     if (m) {
       var v = String(m[1]);
       if (v.indexOf('Basic ') !== 0) {
-        try { v = decodeURIComponent(v); } catch (e0) {}
+        try { v = decodeURIComponent(v); } catch (e0) { /* keep raw cookie value */ }
       }
       if (okBasic(v)) return JSON.stringify({ auth: v });
     }
@@ -115,8 +116,7 @@ class Mobile139Provider extends CloudProvider {
     } catch (e) { return false; }
   }
 })()''',
-        pollIntervalMs: 500,
-      );
+  );
 
   // ── 登录（smsPassword 主通道）──────────────────────────
 
@@ -333,7 +333,9 @@ class Mobile139Provider extends CloudProvider {
         final p = seg[1];
         nick = '${p.substring(0, 3)}****${p.substring(p.length - 4)}';
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug('cloud', '解析移动云盘 authorization 账号信息失败: $e');
+    }
     return CloudAccount(
       provider: id,
       accountId: md5Hex(authorization).substring(0, 12),
@@ -374,7 +376,9 @@ class Mobile139Provider extends CloudProvider {
         final p = seg[1];
         nick = '${p.substring(0, 3)}****${p.substring(p.length - 4)}';
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLog.debug('cloud', '解析移动云盘 authorization 账号信息失败: $e');
+    }
     return CloudAccount(
       provider: id,
       accountId: md5Hex(authorization).substring(0, 12),
@@ -393,7 +397,9 @@ class Mobile139Provider extends CloudProvider {
     try {
       final j = jsonDecode(raw);
       if (j is Map<String, dynamic>) return j;
-    } catch (_) {}
+    } on FormatException catch (e) {
+      AppLog.debug('cloud', '移动云盘 auth JSON 解析失败，尝试还原转义: $e');
+    }
     if (raw.contains(r'\"')) {
       try {
         final dec = jsonDecode('"$raw"');
@@ -401,7 +407,9 @@ class Mobile139Provider extends CloudProvider {
           final j = jsonDecode(dec);
           if (j is Map<String, dynamic>) return j;
         }
-      } catch (_) {}
+      } on FormatException catch (e) {
+        AppLog.debug('cloud', '移动云盘转义 auth JSON 还原失败: $e');
+      }
     }
     return null;
   }
@@ -430,8 +438,7 @@ class Mobile139Provider extends CloudProvider {
     Map<String, String> cred,
     String path, {
     String? cursor,
-  }) =>
-      rustListDir(id, cred, path, cursor: cursor);
+  }) => rustListDir(id, cred, path, cursor: cursor);
 
   @override
   Future<CloudShareParse> parseShareLink(String url, String? pwd) =>
@@ -442,20 +449,19 @@ class Mobile139Provider extends CloudProvider {
     Map<String, String>? cred,
     CloudShareParse share,
     CloudFile file,
-  ) =>
-      rustShareDirectLink(id, cred, share, file);
+  ) => rustShareDirectLink(id, cred, share, file);
 
   @override
   Future<List<CloudFile>> transferShareFiles(
     Map<String, String> cred,
     CloudShareParse share,
-  ) =>
-      rustTransferShare(id, cred, share);
+  ) => rustTransferShare(id, cred, share);
 
   @override
   Future<CloudDirectLink> getDirectLink(
-          Map<String, String> cred, CloudFile file) =>
-      rustDirectLink(id, cred, file);
+    Map<String, String> cred,
+    CloudFile file,
+  ) => rustDirectLink(id, cred, file);
 }
 
 /// 139 自绘短信登录会话（AESKey + mcloud-skey + 发码回传 random）。

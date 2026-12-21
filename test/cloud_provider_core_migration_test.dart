@@ -83,8 +83,9 @@ void main() {
     });
 
     test('123 盘新域名 {uid}.share.123pan.cn/123pan/{key}（连字符整段）', () {
-      final info =
-          parseUrlToProvider('https://123456.share.123pan.cn/123pan/ab-cd-ef');
+      final info = parseUrlToProvider(
+        'https://123456.share.123pan.cn/123pan/ab-cd-ef',
+      );
       expect(info!.providerId, 'pan123');
       expect(info.shareId, 'ab-cd-ef');
     });

@@ -7,7 +7,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 import '../rust/frb_generated.dart' as frb;
 
 final rustInitProvider = FutureProvider<void>((ref) async {
-  final knownPlatform = !kIsWeb &&
+  final knownPlatform =
+      !kIsWeb &&
       (Platform.isAndroid ||
           Platform.isWindows ||
           Platform.isIOS ||

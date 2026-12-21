@@ -18,13 +18,13 @@ import '../cloud/cloud_credentials_store.dart';
 import '../cloud/cloud_registry.dart';
 import '../cloud/cloud_types.dart';
 import '../cloud/direct_link_cache.dart';
+import '../core/application_logger.dart';
+import '../core/db_path.dart';
+import '../core/json_parse.dart';
+import '../core/settings.dart';
 import '../effects/sound_effect_provider.dart';
 import '../favorites/favorites_provider.dart';
 import '../i18n/i18n.dart';
-
-import '../core/db_path.dart';
-import '../core/application_logger.dart';
-import '../core/settings.dart';
 import '../plugin/baka_plugin_manager.dart';
 import '../plugin/plugin_catalog.dart';
 import '../plugin/plugin_dispatch.dart';
@@ -38,15 +38,15 @@ import 'media_url.dart';
 import 'online_quality_probe.dart';
 import 'stream_cache.dart';
 
+part 'player_provider.audio_chain.dart';
+part 'player_provider.cloud.dart';
+part 'player_provider.media_handler.dart';
+part 'player_provider.online.dart';
+part 'player_provider.quality.dart';
 part 'player_provider.queue.dart';
 part 'player_provider.session.dart';
-part 'player_provider.audio_chain.dart';
-part 'player_provider.quality.dart';
-part 'player_provider.online.dart';
 part 'player_provider.source.dart';
-part 'player_provider.cloud.dart';
 part 'player_provider.types.dart';
-part 'player_provider.media_handler.dart';
 
 class PlayerNotifier extends StateNotifier<PlaybackState>
     with WidgetsBindingObserver {
@@ -54,7 +54,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     WidgetsBinding.instance.addObserver(this);
     activePlayerNotifier = this;
     audioHandler?.bindNotifier(this);
-    _init();
+    unawaited(_init());
   }
 
   final Ref _ref;
@@ -108,7 +108,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      _persistSession();
+      unawaited(_persistSession());
     }
   }
 
@@ -132,17 +132,17 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     });
     _procSub = _player.processingStateStream.listen((ps) {
       if (ps == ProcessingState.completed) {
-        _onTrackEnd();
+        unawaited(_onTrackEnd());
       }
     });
     _errSub = _player.playbackEventStream.listen(
       (_) {},
       onError: (Object e, StackTrace st) {
-        _onPlaybackError(e);
+        unawaited(_onPlaybackError(e));
       },
     );
     _ref.listen(soundEffectProvider.select((s) => s.settings), (_, s) {
-      _applyEffectSpeedPitch(s);
+      unawaited(_applyEffectSpeedPitch(s));
       _syncDspEffects(s);
     });
     unawaited(() async {
@@ -199,10 +199,9 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
           await _tryStartDspPipeline(item.path, startAtSecs: startAtSecs)) {
         if (epoch != _playEpoch) return false;
         _skipDepth = 0;
-        state = state.copyWith(
-            isPlaying: true, error: null, resolving: false);
+        state = state.copyWith(isPlaying: true, error: null, resolving: false);
         _syncPlaybackState();
-        _persistSession();
+        unawaited(_persistSession());
         return true;
       }
       await _loadItemSource(item);
@@ -227,17 +226,18 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
       await _player.play();
       if (epoch != _playEpoch) return false;
       _skipDepth = 0;
-      state = state.copyWith(
-          isPlaying: true, error: null, resolving: false);
-      _persistSession();
+      state = state.copyWith(isPlaying: true, error: null, resolving: false);
+      unawaited(_persistSession());
       return true;
     } catch (e) {
       if (epoch != _playEpoch) return false;
       if ((item.onlineSongJson != null && item.onlineSongJson!.isNotEmpty) ||
           (item.cloudInfoJson != null && item.cloudInfoJson!.isNotEmpty)) {
         if (await _autoSwitchSource(item, index: index)) return true;
-        final behavior =
-            _ref.read(settingsProvider).valueOrNull?.onlineFailureBehavior;
+        final behavior = _ref
+            .read(settingsProvider)
+            .valueOrNull
+            ?.onlineFailureBehavior;
         if (behavior == 'skip' && _skipDepth < state.queue.length) {
           _skipDepth++;
           final next = _pickNextIndex();
@@ -246,8 +246,11 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
         }
       }
       state = state.copyWith(
-          isPlaying: false, error: '播放失败：$e', resolving: false);
-      _persistSession();
+        isPlaying: false,
+        error: '播放失败：$e',
+        resolving: false,
+      );
+      unawaited(_persistSession());
       return false;
     } finally {
       if (epoch == _playEpoch) _switchingSource = false;
@@ -270,23 +273,29 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
   /// 候选链解析直链（并发 3 槽 + 蝰蛇流过滤 + 实际档位归一），命中后沿用
   /// StreamCache 缓存伺服链起播；解析全败抛错走 _autoSwitchSource 换源。
   Future<Duration?> _playOnline(QueueItem item, String json) async {
-    final songJson = jsonDecode(json) as Map<String, dynamic>;
+    final songJson = decodeJsonMap(json);
     final pluginId = songJson['pluginId'] as String? ?? '';
     if (pluginId.isEmpty) throw StateError('插件信息缺失');
     final s0 = _ref.read(settingsProvider).valueOrNull;
-    final preferred = _sessionQualityOverride ??
+    final preferred =
+        _sessionQualityOverride ??
         s0?.onlineQuality ??
         item.onlineQuality ??
         '320k';
     // 腕上端无降级方向设置，固定向下降级链（对齐移动端默认 lower）
     final candidates = _qualityCandidates(preferred);
-    AppLog.info('play', '[playOnline] ${item.title} pluginId=$pluginId '
-        'format=${songJson['format']} preferred=$preferred '
-        'candidates=$candidates');
+    AppLog.info(
+      'play',
+      '[playOnline] ${item.title} pluginId=$pluginId '
+          'format=${songJson['format']} preferred=$preferred '
+          'candidates=$candidates',
+    );
 
     final key = _songProbeKey(songJson, item);
     final probe = onlineQualityProbeRegistry.ensure(
-        key, _buildResolveCallback(songJson, item));
+      key,
+      _buildResolveCallback(songJson, item),
+    );
     _activeProbeKey = key;
     // 切歌中止（桌面端 qualitySharedProbe abort 同款）：废弃其它在途
     // 探针——快速连续切歌时不堆积无用的插件解析请求
@@ -298,11 +307,14 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     if (start == null) {
       final reason = probe.lastFailureReason;
       throw StateError(
-          reason == null ? '无法获取播放链接' : _shortResolveReason(reason));
+        reason == null ? '无法获取播放链接' : _shortResolveReason(reason),
+      );
     }
-    AppLog.info('play',
-        '[playOnline] startBest q=${start.quality} '
-        'available=${probe.availableQualities} probing=${probe.probing}');
+    AppLog.info(
+      'play',
+      '[playOnline] startBest q=${start.quality} '
+          'available=${probe.availableQualities} probing=${probe.probing}',
+    );
     state = state.copyWith(currentQuality: start.quality);
     _refreshQualityMenuState(probe);
     unawaited(_prewarmOnlineSizes(item));
@@ -318,12 +330,18 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     // seek/volume/play 由 _playAt 统一接续。
     if ((start.ekey != null && start.ekey!.isNotEmpty) ||
         (start.cek != null && start.cek!.isNotEmpty)) {
-      final plainPath = await _decryptUrlToTemp(cleaned, headers,
-          ekey: start.ekey, cek: start.cek);
+      final plainPath = await _decryptUrlToTemp(
+        cleaned,
+        headers,
+        ekey: start.ekey,
+        cek: start.cek,
+      );
       await _player.setFilePath(plainPath);
-      AppLog.info('play',
-          '[playOnline] 加密流解密起播 q=${start.quality} '
-          'isCenc=${start.ekey == null}');
+      AppLog.info(
+        'play',
+        '[playOnline] 加密流解密起播 q=${start.quality} '
+            'isCenc=${start.ekey == null}',
+      );
       return null;
     }
     StreamCache.instance.budgetMB =
@@ -404,7 +422,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
         state = state.copyWith(isPlaying: true);
       }
       _syncPlaybackState();
-      _persistSession();
+      unawaited(_persistSession());
       return;
     }
     if (state.isPlaying) {
@@ -412,7 +430,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     } else {
       await _player.play();
     }
-    _persistSession();
+    unawaited(_persistSession());
   }
 
   Future<void> resumeFromSystem() async {
@@ -423,34 +441,41 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
   /// 音频焦点：声明音乐媒体会话并监听打断。被其他应用占用输出时暂停当前
   /// 出声主体（DSP 管线必须走 Pause 命令，_player 只控制 ExoPlayer）。
   void _initAudioFocus() {
-    AudioSession.instance.then((session) async {
-      try {
-        await session.configure(const AudioSessionConfiguration.music());
-      } catch (e) {
-        AppLog.warn('audio_session', 'configure failed: $e');
-      }
-      _interruptionSub = session.interruptionEventStream.listen((event) async {
-        if (!event.begin) {
-          // 临时打断（来电/导航语音）结束：仅当打断期间暂停过且设置允许时
-          // 自动恢复。永久焦点丢失（type=unknown）不会有结束事件。
-          if (_interruptedByInterruption) {
-            _interruptedByInterruption = false;
-            final auto = _ref.read(settingsProvider).valueOrNull
-                    ?.autoResumeAfterInterruption ??
-                true;
-            if (auto && !state.isPlaying && state.current != null) {
-              await _resumeAfterInterruption();
+    unawaited(
+      AudioSession.instance.then((session) async {
+        try {
+          await session.configure(const AudioSessionConfiguration.music());
+        } catch (e) {
+          AppLog.warn('audio_session', 'configure failed: $e');
+        }
+        _interruptionSub = session.interruptionEventStream.listen((
+          event,
+        ) async {
+          if (!event.begin) {
+            // 临时打断（来电/导航语音）结束：仅当打断期间暂停过且设置允许时
+            // 自动恢复。永久焦点丢失（type=unknown）不会有结束事件。
+            if (_interruptedByInterruption) {
+              _interruptedByInterruption = false;
+              final auto =
+                  _ref
+                      .read(settingsProvider)
+                      .valueOrNull
+                      ?.autoResumeAfterInterruption ??
+                  true;
+              if (auto && !state.isPlaying && state.current != null) {
+                await _resumeAfterInterruption();
+              }
             }
+            return;
           }
-          return;
-        }
-        if (event.type == AudioInterruptionType.duck) return;
-        if (state.isPlaying) {
-          _interruptedByInterruption = true;
-          await _pauseForInterruption();
-        }
-      });
-    });
+          if (event.type == AudioInterruptionType.duck) return;
+          if (state.isPlaying) {
+            _interruptedByInterruption = true;
+            await _pauseForInterruption();
+          }
+        });
+      }),
+    );
   }
 
   Future<void> _pauseForInterruption() async {
@@ -465,7 +490,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     } catch (e) {
       AppLog.warn('playgate', 'interruption pause failed: $e');
     }
-    _persistSession();
+    unawaited(_persistSession());
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       _notifyInterrupted();
     }
@@ -484,16 +509,18 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
       AppLog.warn('playgate', 'interruption resume failed: $e');
       return;
     }
-    _persistSession();
+    unawaited(_persistSession());
   }
 
   void _notifyInterrupted() {
     final ctx = appNavKey.currentState?.context;
     if (ctx == null || !ctx.mounted) return;
-    ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
-      content: Text(tr('音频输出被其他应用占用，已暂停')),
-      duration: const Duration(seconds: 2),
-    ));
+    ScaffoldMessenger.of(ctx).showSnackBar(
+      SnackBar(
+        content: Text(tr('音频输出被其他应用占用，已暂停')),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   Future<void> pauseFromSystem() async {
@@ -622,8 +649,10 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
         await StreamCache.instance.evict(url);
       }
       if (await _autoSwitchSource(item, index: state.queueIndex)) return;
-      final behavior =
-          _ref.read(settingsProvider).valueOrNull?.onlineFailureBehavior;
+      final behavior = _ref
+          .read(settingsProvider)
+          .valueOrNull
+          ?.onlineFailureBehavior;
       if (behavior == 'skip' && _skipDepth < state.queue.length) {
         _skipDepth++;
         final next = _pickNextIndex();
@@ -649,7 +678,10 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
       }
     }
     state = state.copyWith(
-        isPlaying: false, error: '播放中断：$e', resolving: false);
+      isPlaying: false,
+      error: '播放中断：$e',
+      resolving: false,
+    );
   }
 
   Future<bool?> toggleFavorite() async {
@@ -699,16 +731,16 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _posSub?.cancel();
-    _durSub?.cancel();
-    _stateSub?.cancel();
-    _procSub?.cancel();
-    _errSub?.cancel();
-    _interruptionSub?.cancel();
+    unawaited(_posSub?.cancel());
+    unawaited(_durSub?.cancel());
+    unawaited(_stateSub?.cancel());
+    unawaited(_procSub?.cancel());
+    unawaited(_errSub?.cancel());
+    unawaited(_interruptionSub?.cancel());
     _stopDspPolling();
     _sfxSyncTimer?.cancel();
     unawaited(_stopDsp());
-    _player.dispose();
+    unawaited(_player.dispose());
     super.dispose();
   }
 }
@@ -719,7 +751,7 @@ final volumeProvider = Provider<double>((ref) {
 });
 
 final playerProvider = StateNotifierProvider<PlayerNotifier, PlaybackState>(
-  (ref) => PlayerNotifier(ref),
+  PlayerNotifier.new,
 );
 
 WatchAudioHandler? audioHandler;

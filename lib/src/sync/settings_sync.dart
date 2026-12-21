@@ -42,28 +42,31 @@ double? _dOf(Object? v) => v is num ? v.toDouble() : null;
 
 /// 腕上端可同步字段 → 公共载荷（键名 canonical）
 Map<String, dynamic> watchCommonToSyncMap(AppSettings s) => {
-      'volume': s.volume,
-      'playMode': s.playMode,
-      'keepScreenOn': s.keepScreenOn,
-      'onlineQuality': s.onlineQuality,
-      'libraryMinDurationSeconds': s.libraryMinDurationSeconds,
-      'libraryMinFileSizeMb': s.libraryMinFileSizeMb,
-      'showLyricsTranslation': s.showLyricsTranslation,
-      'lyricFontSize': s.lyricFontSize,
-      'lyricOffsetMs': s.lyricOffsetMs,
-      'streamCacheSizeMB': s.streamCacheSizeMB,
-      'autoResumeAfterInterruption': s.autoResumeAfterInterruption,
-      'showRealQualitySizes': s.showRealQualitySizes,
-    };
+  'volume': s.volume,
+  'playMode': s.playMode,
+  'keepScreenOn': s.keepScreenOn,
+  'onlineQuality': s.onlineQuality,
+  'libraryMinDurationSeconds': s.libraryMinDurationSeconds,
+  'libraryMinFileSizeMb': s.libraryMinFileSizeMb,
+  'showLyricsTranslation': s.showLyricsTranslation,
+  'lyricFontSize': s.lyricFontSize,
+  'lyricOffsetMs': s.lyricOffsetMs,
+  'streamCacheSizeMB': s.streamCacheSizeMB,
+  'autoResumeAfterInterruption': s.autoResumeAfterInterruption,
+  'showRealQualitySizes': s.showRealQualitySizes,
+};
 
 /// 平台层载荷（腕上端特有：功能页顺序）
 Map<String, dynamic> watchPlatformToSyncMap(AppSettings s) => {
-      'hubEntryOrder': s.hubEntryOrder,
-    };
+  'hubEntryOrder': s.hubEntryOrder,
+};
 
 /// 公共字段（云端载荷 → 本地设置）；缺失/非法字段回落本地值，数值按
 /// 加载器同款 clamp 收紧
-AppSettings applyWatchCommonSettings(AppSettings local, Map<String, dynamic> cloud) {
+AppSettings applyWatchCommonSettings(
+  AppSettings local,
+  Map<String, dynamic> cloud,
+) {
   return local.copyWith(
     volume: _dOf(cloud['volume']) ?? local.volume,
     playMode: _iOf(cloud['playMode']) ?? local.playMode,
@@ -72,26 +75,32 @@ AppSettings applyWatchCommonSettings(AppSettings local, Map<String, dynamic> clo
         ? cloud['onlineQuality'] as String
         : local.onlineQuality,
     libraryMinDurationSeconds:
-        _iOf(cloud['libraryMinDurationSeconds']) ?? local.libraryMinDurationSeconds,
+        _iOf(cloud['libraryMinDurationSeconds']) ??
+        local.libraryMinDurationSeconds,
     libraryMinFileSizeMb:
         _dOf(cloud['libraryMinFileSizeMb']) ?? local.libraryMinFileSizeMb,
     showLyricsTranslation:
         _bOf(cloud['showLyricsTranslation']) ?? local.showLyricsTranslation,
-    lyricFontSize: _iOf(cloud['lyricFontSize'])?.clamp(0, 3) ?? local.lyricFontSize,
+    lyricFontSize:
+        _iOf(cloud['lyricFontSize'])?.clamp(0, 3) ?? local.lyricFontSize,
     lyricOffsetMs:
         _iOf(cloud['lyricOffsetMs'])?.clamp(-100, 100) ?? local.lyricOffsetMs,
     streamCacheSizeMB:
-        _iOf(cloud['streamCacheSizeMB'])?.clamp(0, 2000) ?? local.streamCacheSizeMB,
+        _iOf(cloud['streamCacheSizeMB'])?.clamp(0, 2000) ??
+        local.streamCacheSizeMB,
     autoResumeAfterInterruption:
-        _bOf(cloud['autoResumeAfterInterruption']) ?? local.autoResumeAfterInterruption,
+        _bOf(cloud['autoResumeAfterInterruption']) ??
+        local.autoResumeAfterInterruption,
     showRealQualitySizes:
         _bOf(cloud['showRealQualitySizes']) ?? local.showRealQualitySizes,
   );
-
 }
 
 /// 平台层（云端载荷 → 本地设置）
-AppSettings applyWatchPlatformSettings(AppSettings local, Map<String, dynamic> cloud) {
+AppSettings applyWatchPlatformSettings(
+  AppSettings local,
+  Map<String, dynamic> cloud,
+) {
   final order = cloud['hubEntryOrder'];
   return local.copyWith(
     hubEntryOrder: order is List
@@ -107,14 +116,18 @@ List<String> watchCommonChangedKeys(AppSettings prev, AppSettings next) {
   bool sameValue(Object? x, Object? y) =>
       x is List && y is List ? jsonEncode(x) == jsonEncode(y) : x == y;
   return [
-    for (final e in a.entries) if (!sameValue(b[e.key], e.value)) e.key,
+    for (final e in a.entries)
+      if (!sameValue(b[e.key], e.value)) e.key,
   ];
 }
 
 /// 本地设置变更打点：公共字段逐个记时刻，平台字段（hubEntryOrder）记单节
 /// 时刻。供 SettingsNotifier._save 在每次用户侧提交后调用；云端合并/恢复
 /// 走 saveAll，不经过这里，避免把云端值误标成本地变更。
-Future<void> markWatchSettingsChanged(AppSettings prev, AppSettings next) async {
+Future<void> markWatchSettingsChanged(
+  AppSettings prev,
+  AppSettings next,
+) async {
   final now = DateTime.now().millisecondsSinceEpoch;
   final changed = watchCommonChangedKeys(prev, next);
   if (changed.isNotEmpty) {
@@ -124,7 +137,8 @@ Future<void> markWatchSettingsChanged(AppSettings prev, AppSettings next) async 
     }
     await writeWatchCommonTs(table);
   }
-  final orderChanged = jsonEncode(prev.hubEntryOrder) != jsonEncode(next.hubEntryOrder);
+  final orderChanged =
+      jsonEncode(prev.hubEntryOrder) != jsonEncode(next.hubEntryOrder);
   if (orderChanged) {
     await writeWatchPlatformTs(now);
   }

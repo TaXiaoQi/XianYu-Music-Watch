@@ -27,8 +27,11 @@ Future<void> _applyRotatedCred(
   if (rotated is! Map<String, dynamic> || rotated.isEmpty) return;
   final accountId = cred['accountId'] ?? '';
   if (accountId.isEmpty || accountId == '_') return;
-  await CloudCredentialsStore.instance
-      .updateCred(provider, accountId, rotated.map((k, v) => MapEntry(k, v.toString())));
+  await CloudCredentialsStore.instance.updateCred(
+    provider,
+    accountId,
+    rotated.map((k, v) => MapEntry(k, v.toString())),
+  );
 }
 
 /// 公共执行器：构造 reqJson → rust cloud_proxy → 解包出顶层载荷。
@@ -99,18 +102,20 @@ CloudDirectLink _directLinkFromJson(Map<String, dynamic> result) {
     headers: headers,
     fileName: result['fileName']?.toString(),
     size: (result['size'] as num?)?.toInt(),
-    expireAt:
-        expireMs == null ? null : DateTime.fromMillisecondsSinceEpoch(expireMs),
+    expireAt: expireMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(expireMs),
   );
 }
 
 /// 凭据有效性检查。
-Future<bool> rustValidate(
-  String provider,
-  Map<String, String> cred,
-) async {
-  final data =
-      await _callRust(provider, 'validate', cred, const <String, dynamic>{});
+Future<bool> rustValidate(String provider, Map<String, String> cred) async {
+  final data = await _callRust(
+    provider,
+    'validate',
+    cred,
+    const <String, dynamic>{},
+  );
   final result = data['result'];
   return result is Map<String, dynamic> && result['valid'] == true;
 }

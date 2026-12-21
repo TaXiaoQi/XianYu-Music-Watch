@@ -17,8 +17,8 @@ import '../plugin/plugin_subscriptions.dart';
 import '../plugin/plugin_sync_crypto.dart';
 import '../plugin/plugin_user_vars.dart';
 import '../rust/api.dart' as rust;
-import 'plugin_update_tombstones.dart';
 import 'playlist_store.dart';
+import 'plugin_update_tombstones.dart';
 import 'settings_sync.dart';
 
 class SyncState {
@@ -54,14 +54,14 @@ class SyncState {
 
 class SyncNotifier extends StateNotifier<SyncState> {
   SyncNotifier(this._ref) : super(const SyncState()) {
-    _init();
+    unawaited(_init());
     _ref.listen<AuthState>(authProvider, (prev, next) {
       final wasIn = prev?.isLoggedIn ?? false;
       if (!wasIn && next.isLoggedIn) {
-        syncOnLoginSuccess();
+        unawaited(syncOnLoginSuccess());
         _startAutoTimer();
       } else if (wasIn && !next.isLoggedIn) {
-        _onLogout();
+        unawaited(_onLogout());
       }
     });
     // 网盘凭据变更（绑定/解绑/轮换）→ 防抖后自动上传
@@ -176,7 +176,12 @@ class SyncNotifier extends StateNotifier<SyncState> {
         await run();
       } catch (e) {
         errors.add(
-          tr('{label}：{e}', {'label': label, 'e': e is AuthException ? e.message : e}),
+          tr('{label}：{e}', {
+            'label': label,
+            'e': e is AuthException
+                ? localizeMessage(e.message)
+                : localizeError(e),
+          }),
         );
       }
     }
@@ -184,13 +189,14 @@ class SyncNotifier extends StateNotifier<SyncState> {
     if (errors.isEmpty) {
       await prefs.setBool(_loginSyncedKey, true);
     }
+    final joiner = I18n.mode == I18nMode.en ? '; ' : '；';
     state = state.copyWith(
       syncing: false,
       lastSyncAt: DateTime.now(),
       lastSummary: errors.isEmpty
           ? doneLabel
-          : tr('部分完成（{e}）', {'e': errors.join('；')}),
-      error: errors.isEmpty ? null : errors.join('；'),
+          : tr('部分完成（{e}）', {'e': errors.join(joiner)}),
+      error: errors.isEmpty ? null : errors.join(joiner),
     );
   }
 
@@ -254,8 +260,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
     Iterable<String> keys,
   ) {
     final ledgerRaw = snapshot['__sectionTs__'];
-    final ledger =
-        ledgerRaw is Map ? sanitizeTsMap(ledgerRaw) : <String, int>{};
+    final ledger = ledgerRaw is Map
+        ? sanitizeTsMap(ledgerRaw)
+        : <String, int>{};
     return {for (final k in keys) k: ledger[k] ?? uploadedAtMs};
   }
 
@@ -271,7 +278,8 @@ class SyncNotifier extends StateNotifier<SyncState> {
     Map<String, int> cloudTs = {};
     if (fetched != null) {
       final (snapshot, at) = fetched;
-      cloudPayload = Map<String, dynamic>.from(snapshot)..remove('__sectionTs__');
+      cloudPayload = Map<String, dynamic>.from(snapshot)
+        ..remove('__sectionTs__');
       cloudTs = _cloudSectionTsOf(snapshot, at, kCommonSettingKeys);
     }
 
@@ -303,10 +311,7 @@ class SyncNotifier extends StateNotifier<SyncState> {
     await _action('settings_sync_upload', {
       'user_id': _ciyuanxiId,
       'platform': 'common',
-      'settings': {
-        ...uploadPayload,
-        '__sectionTs__': uploadTs,
-      },
+      'settings': {...uploadPayload, '__sectionTs__': uploadTs},
     });
   }
 
@@ -335,10 +340,10 @@ class SyncNotifier extends StateNotifier<SyncState> {
       return;
     }
     // 本端较新 / 云端无数据 / 持平但有差异 → 上传
-    final contentDiff = cloudPayload != null &&
+    final contentDiff =
+        cloudPayload != null &&
         cloudTs <= localTs &&
-        jsonEncode(watchPlatformToSyncMap(local)) !=
-            jsonEncode(cloudPayload);
+        jsonEncode(watchPlatformToSyncMap(local)) != jsonEncode(cloudPayload);
     if (localTs > cloudTs || cloudPayload == null || contentDiff) {
       final ts = localTs > cloudTs ? localTs : now;
       await _action('settings_sync_upload', {
@@ -393,7 +398,6 @@ class SyncNotifier extends StateNotifier<SyncState> {
     await CloudCredentialsStore.instance.importFromSync(sealed, uid);
   }
 
-
   // ─── 收藏 ───────────────────────────────────────────────
 
   Future<void> _syncFavoritesDownload() async {
@@ -429,6 +433,14 @@ class SyncNotifier extends StateNotifier<SyncState> {
       if (tracked.length != trackedBefore) {
         await prefs.setStringList(_syncedFavKey, tracked.toList());
       }
+    }
+    // 云端现有收藏记入同步账本：之后在本地删除它们才能在下次上传生成
+    // delete_paths，否则会被云端旧数据复活
+    final addedTracked = cloudPaths
+        .where((p) => !deletedPaths.contains(p) && tracked.add(p))
+        .toList();
+    if (addedTracked.isNotEmpty) {
+      await prefs.setStringList(_syncedFavKey, tracked.toList());
     }
     if (favs.isEmpty) return;
     final notifier = _ref.read(favoritesProvider.notifier);
@@ -470,7 +482,6 @@ class SyncNotifier extends StateNotifier<SyncState> {
 
   Future<void> _syncFavoritesUpload() async {
     final entries = _ref.read(favoritesProvider).entries;
-    if (entries.isEmpty) return;
     final payload = entries
         .map(
           (e) => {
@@ -493,6 +504,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
     final deletePaths = (prefs.getStringList(_syncedFavKey) ?? [])
         .where((p) => !currentPaths.contains(p))
         .toList();
+    // 收藏全部清空时仍需上传 delete_paths（不能因列表为空提前返回，
+    // 否则云端旧收藏会在下次下载时复活）
+    if (payload.isEmpty && deletePaths.isEmpty) return;
     await _action('favorites_sync_upload', {
       'user_id': _ciyuanxiId,
       'favorites': payload,
@@ -515,10 +529,10 @@ class SyncNotifier extends StateNotifier<SyncState> {
       'user_id': _ciyuanxiId,
     });
     // 云端删除广播裁剪：其他端删除的订阅链接先移除，避免随后合并又加回
-    final deletedSubUrls = ((data['deleted_subscription_urls'] as List?) ??
-            const [])
-        .whereType<String>()
-        .toSet();
+    final deletedSubUrls =
+        ((data['deleted_subscription_urls'] as List?) ?? const [])
+            .whereType<String>()
+            .toSet();
     if (deletedSubUrls.isNotEmpty) {
       await _ref
           .read(pluginSubscriptionsProvider.notifier)
@@ -635,7 +649,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
           final ciyuanxiId = _ciyuanxiId;
           if (ciyuanxiId != null && ciyuanxiId.isNotEmpty) {
             final values = PluginUserVarCrypto.decrypt(
-                ciyuanxiId, encBlock.cast<String, dynamic>());
+              ciyuanxiId,
+              encBlock.cast<String, dynamic>(),
+            );
             if (values != null && values.isNotEmpty) {
               await _ref
                   .read(pluginUserVarValuesProvider.notifier)
@@ -669,8 +685,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
       // 链接型插件源拉取失败：明确报错（不中断其他同步步骤，由
       // _runSteps 汇总为「部分完成」提示）
       throw Exception(
-        tr('链接型插件 {names} 源链接拉取失败（源可能已失效）',
-            {'names': linkFetchFailures.join('、')}),
+        tr('链接型插件 {names} 源链接拉取失败（源可能已失效）', {
+          'names': linkFetchFailures.join('、'),
+        }),
       );
     }
   }
@@ -722,8 +739,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
         // 用户变量加密上传（与桌面/移动同步协议一致）
         final ciyuanxiId = _ciyuanxiId;
         if (ciyuanxiId != null && ciyuanxiId.isNotEmpty) {
-          final userVars =
-              await _ref.read(pluginUserVarValuesProvider.notifier).valuesOf(p.id);
+          final userVars = await _ref
+              .read(pluginUserVarValuesProvider.notifier)
+              .valuesOf(p.id);
           if (userVars.isNotEmpty) {
             final block = PluginUserVarCrypto.encrypt(ciyuanxiId, userVars);
             if (block != null) plugin['userVariablesEncrypted'] = block;
@@ -818,5 +836,5 @@ String? _lxSongmidOf(String path) {
 }
 
 final syncProvider = StateNotifierProvider<SyncNotifier, SyncState>(
-  (ref) => SyncNotifier(ref),
+  SyncNotifier.new,
 );

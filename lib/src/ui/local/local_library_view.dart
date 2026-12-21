@@ -11,6 +11,7 @@ import '../../library/library_provider.dart';
 import '../../library/scan_settings_provider.dart';
 import '../common/full_dialog.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 import '../online/search_page.dart';
 import 'local_music_hub.dart';
 
@@ -97,7 +98,7 @@ class _LocalLibraryViewState extends ConsumerState<LocalLibraryView> {
         await showFullConfirm(
           context,
           title: tr('扫描失败'),
-          message: '$e',
+          message: localizeError(e),
           okOnly: true,
         );
       }
@@ -141,7 +142,7 @@ class _LocalLibraryViewState extends ConsumerState<LocalLibraryView> {
         await showFullConfirm(
           context,
           title: tr('扫描失败'),
-          message: '$e',
+          message: localizeError(e),
           okOnly: true,
         );
       }
@@ -168,13 +169,13 @@ class _LocalLibraryViewState extends ConsumerState<LocalLibraryView> {
       backgroundColor: Colors.black,
       body: SafeArea(
         child: SteppedListView(
-          header: PageTitleHeader(tr('本地音乐'), showBack: false),
+          header: PageTitleHeader(tr('本地音乐')),
           itemCount: songs.length + 1,
           itemBuilder: (context, i) {
             if (i == 0) {
               return SteppedTile(
                 leading: SteppedLeadCircle(
-                  color: const Color(0xFF4A90D9),
+                  color: kBlue,
                   child: Icon(
                     Icons.travel_explore_rounded,
                     size: 22 * s,
@@ -215,7 +216,7 @@ class _LocalLibraryViewState extends ConsumerState<LocalLibraryView> {
                   if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(tr('播放失败：{e}', {'e': e})),
+                      content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
                       duration: const Duration(seconds: 2),
                     ),
                   );
@@ -247,7 +248,6 @@ class _EmptyView extends StatelessWidget {
         padding: EdgeInsets.all(24 * s),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Icon(
               Icons.library_music_rounded,
@@ -293,8 +293,8 @@ class _SongIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watchScale();
-    return Container(
-      color: const Color(0xFF1A1A1E),
+    return ColoredBox(
+      color: kSurface,
       child: Icon(
         Icons.music_note_rounded,
         size: 22 * s,

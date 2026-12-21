@@ -1,18 +1,21 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_exception.dart';
 import '../../core/application_logger.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
+import '../../player/player_provider.dart';
 import '../../plugin/plugin_catalog.dart';
 import '../../plugin/plugin_models.dart';
 import '../../plugin/plugin_provider.dart';
 import '../../plugin/plugin_search.dart';
-import '../../player/player_provider.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
+import '../common/theme_colors.dart';
 import '../local/local_music_hub.dart';
 
 class TopListPage extends ConsumerStatefulWidget {
@@ -30,7 +33,7 @@ class _TopListPageState extends ConsumerState<TopListPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -42,7 +45,9 @@ class _TopListPageState extends ConsumerState<TopListPage> {
       final engine = await ref.read(pluginEngineProvider.future);
       final sources = await engine.store.loadSources();
       final enabled = sources.where((s) => s.enabled).toList();
-      if (enabled.isEmpty) throw tr('尚未安装插件，去插件管理添加');
+      if (enabled.isEmpty) {
+        throw AppException(tr('尚未安装插件，去插件管理添加'), code: 'no_plugin');
+      }
       final catalog = PluginCatalogService(engine, enabled);
 
       final merged = <(PluginSource, MfSheetItem)>[];
@@ -67,12 +72,12 @@ class _TopListPageState extends ConsumerState<TopListPage> {
         if (merged.isEmpty) _error = tr('当前插件均不支持榜单');
       });
       // 插件榜单常为静态图标占位（API 无封面），先展示再后台回填真实封面
-      _enrichCovers(catalog);
+      unawaited(_enrichCovers(catalog));
     } catch (e) {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = '$e';
+          _error = localizeError(e);
         });
       }
     }
@@ -85,20 +90,26 @@ class _TopListPageState extends ConsumerState<TopListPage> {
     }
     for (final entry in bySource.entries) {
       try {
-        final enriched =
-            await catalog.enrichTopListCovers(entry.key, entry.value);
+        final enriched = await catalog.enrichTopListCovers(
+          entry.key,
+          entry.value,
+        );
         if (!mounted) return;
         // 该源无需回填（原样返回）时跳过本组，继续后续音源
         if (identical(enriched, entry.value)) continue;
         final byId = {for (final b in enriched) b.id: b};
         setState(() {
           _entries = _entries
-              .map((e) => identical(e.$1, entry.key) && byId.containsKey(e.$2.id)
-                  ? (e.$1, byId[e.$2.id]!)
-                  : e)
+              .map(
+                (e) => identical(e.$1, entry.key) && byId.containsKey(e.$2.id)
+                    ? (e.$1, byId[e.$2.id]!)
+                    : e,
+              )
               .toList();
         });
-      } catch (_) {}
+      } catch (e) {
+        AppLog.debug('plugin', '榜单封面补全失败: $e');
+      }
     }
   }
 
@@ -200,7 +211,7 @@ class _TopListDetailPageState extends ConsumerState<TopListDetailPage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_load());
   }
 
   Future<void> _load() async {
@@ -242,7 +253,7 @@ class _TopListDetailPageState extends ConsumerState<TopListDetailPage> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = tr('加载失败：{e}', {'e': e});
+          _error = tr('加载失败：{e}', {'e': localizeError(e)});
         });
       }
     }
@@ -266,7 +277,7 @@ class _TopListDetailPageState extends ConsumerState<TopListDetailPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr('播放失败：{e}', {'e': e})),
+          content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -350,7 +361,7 @@ class _TopListDetailPageState extends ConsumerState<TopListDetailPage> {
                       fontSize: 15 * s,
                       fontWeight: FontWeight.w700,
                       color: i < 3
-                          ? const Color(0xFFFF6B81)
+                          ? kDanger
                           : Colors.white.withValues(alpha: 0.4),
                     ),
                   ),
@@ -398,7 +409,7 @@ class _SheetIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watchScale();
-    return Container(
+    return ColoredBox(
       color: Colors.white.withValues(alpha: 0.08),
       child: Icon(
         Icons.leaderboard_rounded,

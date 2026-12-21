@@ -218,7 +218,10 @@ void main() {
     expect(out.single.payload['nonce'], 'ab' * 16);
     expect(out.single.payload.containsKey('grant'), isFalse);
 
-    final chGrant = LinkMessage.authChallenge(nonce: 'cd' * 16, grant: 'X' * 44);
+    final chGrant = LinkMessage.authChallenge(
+      nonce: 'cd' * 16,
+      grant: 'X' * 44,
+    );
     final out2 = decoder.feed(encodeFrames(chGrant, nextSeq: seq)[0]);
     expect(out2.single.type, LinkMsgType.authChallenge);
     expect(out2.single.payload['grant'], 'X' * 44);
@@ -250,7 +253,11 @@ void main() {
     );
     // 错误证明 / 错误密钥 / 错误 nonce / 空输入 均拒绝
     expect(
-      verifyAuthProof(nonceHex: nonce, secretBase64: secret, proofHex: '0' * 64),
+      verifyAuthProof(
+        nonceHex: nonce,
+        secretBase64: secret,
+        proofHex: '0' * 64,
+      ),
       isFalse,
     );
     expect(

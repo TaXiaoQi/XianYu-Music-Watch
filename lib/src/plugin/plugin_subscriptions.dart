@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 
 class PluginSubscription {
   final String id;
@@ -37,7 +39,7 @@ class PluginSubscription {
 class PluginSubscriptionsNotifier
     extends StateNotifier<List<PluginSubscription>> {
   PluginSubscriptionsNotifier() : super(const []) {
-    _load();
+    unawaited(_load());
   }
 
   static const _key = 'xianyu_plugin_subscriptions';
@@ -47,7 +49,7 @@ class PluginSubscriptionsNotifier
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_key);
       if (raw == null || raw.isEmpty) return;
-      final list = jsonDecode(raw) as List;
+      final list = decodeJsonList(raw);
       final loaded = list
           .whereType<Map>()
           .map((e) => PluginSubscription.fromJson(e.cast<String, dynamic>()))

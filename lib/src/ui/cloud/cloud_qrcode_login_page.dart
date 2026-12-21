@@ -12,6 +12,7 @@ import '../../core/application_logger.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 
 /// 扫码登录页（qrCode 范式，手表居中布局）。
 ///
@@ -40,7 +41,7 @@ class _CloudQrcodeLoginPageState extends ConsumerState<CloudQrcodeLoginPage> {
   void initState() {
     super.initState();
     _provider = cloudProviderById(widget.providerId)!;
-    _create();
+    unawaited(_create());
   }
 
   @override
@@ -72,7 +73,9 @@ class _CloudQrcodeLoginPageState extends ConsumerState<CloudQrcodeLoginPage> {
       setState(() {
         _session = null;
         _loading = false;
-        _error = e is CloudException ? tr(e.message) : tr('二维码获取失败');
+        _error = e is CloudException
+            ? localizeMessage(e.message)
+            : tr('二维码获取失败');
       });
     }
   }
@@ -88,26 +91,20 @@ class _CloudQrcodeLoginPageState extends ConsumerState<CloudQrcodeLoginPage> {
       if (account == null || !mounted || !identical(_session, s)) return;
       _timer?.cancel();
       setState(() => _saving = true);
-      await CloudCredentialsStore.instance.saveAccount(account);
+      await ref.read(cloudCredentialsStoreProvider).saveAccount(account);
       if (!mounted) return;
-      _toast(tr('绑定成功'));
+      showWatchToast(context, tr('绑定成功'));
       Navigator.of(context).pop();
     } on CloudException catch (e) {
       if (!mounted || !identical(_session, s)) return;
       _timer?.cancel();
-      setState(() => _error = tr(e.message));
+      setState(() => _error = localizeMessage(e.message));
     } catch (e) {
       // 网络抖动等瞬时错误：保持轮询。
       AppLog.debug('cloud', '${_provider.id} 扫码轮询异常: $e');
     } finally {
       _polling = false;
     }
-  }
-
-  void _toast(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 1)),
-    );
   }
 
   @override
@@ -124,7 +121,9 @@ class _CloudQrcodeLoginPageState extends ConsumerState<CloudQrcodeLoginPage> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      tr('使用{name}App 扫码登录', {'name': tr(_provider.displayName)}),
+                      tr('使用{name}App 扫码登录', {
+                        'name': tr(_provider.displayName),
+                      }),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13 * s,
@@ -139,17 +138,13 @@ class _CloudQrcodeLoginPageState extends ConsumerState<CloudQrcodeLoginPage> {
                       Text(
                         _error!,
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11.5 * s,
-                          color: const Color(0xFFFF6B81),
-                        ),
+                        style: TextStyle(fontSize: 11.5 * s, color: kDanger),
                       ),
                       SizedBox(height: 8 * s),
                       TextButton(
                         onPressed: _create,
                         style: TextButton.styleFrom(
-                          padding:
-                              EdgeInsets.symmetric(horizontal: 14 * s),
+                          padding: EdgeInsets.symmetric(horizontal: 14 * s),
                           minimumSize: Size(0, 32 * s),
                         ),
                         child: Text(
@@ -212,10 +207,7 @@ class _CloudQrcodeLoginPageState extends ConsumerState<CloudQrcodeLoginPage> {
           child: Text(
             _error ?? tr('二维码获取失败'),
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 11.5 * s,
-              color: const Color(0xFFFF6B81),
-            ),
+            style: TextStyle(fontSize: 11.5 * s, color: kDanger),
           ),
         ),
       );
@@ -234,11 +226,8 @@ class _CloudQrcodeLoginPageState extends ConsumerState<CloudQrcodeLoginPage> {
           width: 116 * s,
           height: 116 * s,
           fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => Icon(
-            Icons.qr_code_2,
-            size: 40 * s,
-            color: Colors.black26,
-          ),
+          errorBuilder: (_, _, _) =>
+              Icon(Icons.qr_code_2, size: 40 * s, color: Colors.black26),
         ),
       );
     }
@@ -250,7 +239,6 @@ class _CloudQrcodeLoginPageState extends ConsumerState<CloudQrcodeLoginPage> {
       ),
       child: QrImageView(
         data: session.qrContent,
-        version: QrVersions.auto,
         size: 116 * s,
         errorCorrectionLevel: QrErrorCorrectLevel.M,
         backgroundColor: Colors.white,

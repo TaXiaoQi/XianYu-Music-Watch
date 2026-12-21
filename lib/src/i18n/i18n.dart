@@ -1,15 +1,14 @@
+import 'dart:async' show Future, unawaited;
 import 'dart:convert';
-
-import 'dart:async' show Future;
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/widgets.dart' show BuildContext, InheritedNotifier;
 
 import '../rust/api.dart' as frb;
-import 's2t_table.dart';
 import 'en_dict_gen.dart';
 import 'en_dict_manual.dart';
 import 'en_dict_watch.dart';
+import 's2t_table.dart';
 import 'tw_dict.dart';
 
 enum I18nMode { zhCn, zhTw, en }
@@ -18,15 +17,14 @@ enum I18nMode { zhCn, zhTw, en }
 /// 依赖它的组件在切换语言时原地重建，无需重建 MaterialApp/Navigator
 /// （避免切语言把导航栈清空回首页）。
 class I18nScope extends InheritedNotifier<ValueNotifier<int>> {
-  const I18nScope({
-    super.key,
-    required super.notifier,
-    required super.child,
-  });
+  const I18nScope({super.key, required super.notifier, required super.child});
 
   /// 读取并建立依赖；返回当前语言版本号（仅用于触发重建）。
   static int of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<I18nScope>()?.notifier?.value ??
+      context
+          .dependOnInheritedWidgetOfExactType<I18nScope>()
+          ?.notifier
+          ?.value ??
       0;
 }
 
@@ -47,13 +45,19 @@ class I18n {
     // 延后到当前帧结束再通知：setMode 在 XianYuWatchApp.build 中被调用，
     // 若同步 notifyListeners 会触发依赖方在 build 期间 markNeedsBuild。
     final next = modeVersion.value + 1;
-    Future.microtask(() {
-      if (modeVersion.value < next) modeVersion.value = next;
-    });
+    unawaited(
+      Future<void>.microtask(() {
+        if (modeVersion.value < next) modeVersion.value = next;
+      }),
+    );
   }
 }
 
-final Map<String, String> enDict = {...enDictGen, ...enDictManual, ...enDictWatch};
+final Map<String, String> enDict = {
+  ...enDictGen,
+  ...enDictManual,
+  ...enDictWatch,
+};
 
 final RegExp _placeholderRe = RegExp(r'\{([a-zA-Z][a-zA-Z0-9]*)\}');
 final RegExp _hanRe = RegExp(r'[\u3400-\u9fff\uf900-\ufaff]');
@@ -70,10 +74,135 @@ String tr(String source, [Map<String, Object>? args]) {
       out = enDict[source] ?? source;
   }
   if (args != null && args.isNotEmpty) {
-    out = out.replaceAllMapped(_placeholderRe, (m) => '${args[m.group(1)] ?? m.group(0)}');
+    out = out.replaceAllMapped(
+      _placeholderRe,
+      (m) => '${args[m.group(1)] ?? m.group(0)}',
+    );
   }
   return out;
 }
+
+const List<String> _kExceptionPrefixes = [
+  'Exception: ',
+  'Bad state: ',
+  'StateError: ',
+  'FormatException: ',
+  'Invalid argument(s): ',
+  'AuthException: ',
+  'CloudException: ',
+  'PluginEngineException: ',
+];
+
+String _stripExceptionPrefix(String s) {
+  var out = s;
+  for (var i = 0; i < 3; i++) {
+    var changed = false;
+    for (final p in _kExceptionPrefixes) {
+      if (out.startsWith(p)) {
+        out = out.substring(p.length).trimLeft();
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) break;
+  }
+  return out;
+}
+
+/// 动态错误/提示文案本地化（主要服务英文模式）：
+/// 1. 去掉 `Bad state: ` / `Exception: ` 等异常包装前缀；
+/// 2. 精确词条命中；
+/// 3. 按首个冒号拆分「前缀：详情 / 前缀: 详情」，命中 `前缀：{e}` 模板或前缀词条后递归翻译详情；
+/// 4. 分号分隔的多项错误逐项翻译；
+/// 5. 常见带参数错误（含数字/手机号/版本号等）按规则翻译；
+/// 6. 均未命中时保留原文。
+String localizeMessage(String raw) {
+  if (raw.isEmpty) return raw;
+  final stripped = _stripExceptionPrefix(raw);
+  if (stripped != raw) return localizeMessage(stripped);
+  if (I18n.mode != I18nMode.en) return tr(raw);
+  final exact = enDict[raw];
+  if (exact != null) return exact;
+
+  // 找最早出现的冒号分隔符（优先 ': ' 而非 ':'），只按第一个拆一次
+  var bestIdx = -1;
+  var bestSep = '';
+  for (final sep in const [': ', '：', ':']) {
+    final i = raw.indexOf(sep);
+    if (i > 0 && (bestIdx < 0 || i < bestIdx)) {
+      bestIdx = i;
+      bestSep = sep;
+    }
+  }
+  if (bestIdx > 0) {
+    final prefix = raw.substring(0, bestIdx).trim();
+    final rest = raw.substring(bestIdx + bestSep.length).trim();
+    if (prefix.isNotEmpty && rest.isNotEmpty) {
+      final tpl =
+          enDict['$prefix：{e}'] ??
+          enDict['$prefix: {e}'] ??
+          enDict['$prefix：{errors}'];
+      if (tpl != null) {
+        return tpl.replaceAll('{e}', localizeMessage(rest));
+      }
+      final tp = enDict[prefix];
+      if (tp != null) {
+        return '$tp: ${localizeMessage(rest)}';
+      }
+      final restLoc = localizeMessage(rest);
+      if (restLoc != rest) return '$prefix: $restLoc';
+    }
+  }
+
+  // 分号分隔的错误摘要
+  if (raw.contains('；')) {
+    final parts = raw
+        .split('；')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (parts.length > 1) {
+      final loc = parts.map(localizeMessage).toList();
+      var changed = false;
+      for (var i = 0; i < parts.length; i++) {
+        if (loc[i] != parts[i]) changed = true;
+      }
+      if (changed) return loc.join('; ');
+    }
+  }
+
+  // 带参数错误模板（英文）
+  final rules = <(RegExp, String Function(Match))>[
+    (
+      RegExp(r'^验证码将发送至\s*(.+)$'),
+      (m) => 'Verification code will be sent to ${m[1]}',
+    ),
+    (
+      RegExp(r'^操作过于频繁，请\s*(\d+)\s*秒后再试$'),
+      (m) => 'Too many attempts. Try again in ${m[1]} s',
+    ),
+    (RegExp(r'^服务异常\((\d+)\)$'), (m) => 'Service error (${m[1]})'),
+    (
+      RegExp(r'^人机验证获取失败[:：]\s*(.*)$'),
+      (m) {
+        final r = m[1]!.trim();
+        return r.isEmpty
+            ? 'Failed to get captcha'
+            : 'Failed to get captcha: $r';
+      },
+    ),
+    (RegExp(r'^(.+?)\s*已更新到\s*(.+)$'), (m) => '${m[1]} updated to ${m[2]}'),
+  ];
+  for (final (re, build) in rules) {
+    final m = re.firstMatch(raw);
+    if (m != null) return build(m);
+  }
+  return raw;
+}
+
+/// 异常/错误对象转本地化文案（`localizeError(e)` 可直接放进 `{e}` 占位符）
+String localizeError(Object? error) =>
+    error == null ? '' : localizeMessage(error.toString());
 
 String fmtCompact(num n) {
   if (n >= 100000000) {
@@ -90,7 +219,8 @@ String fmtCompact(num n) {
   return '$n';
 }
 
-String _trimZero(String s) => s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
+String _trimZero(String s) =>
+    s.endsWith('.0') ? s.substring(0, s.length - 2) : s;
 
 String localizeLyricText(String text) =>
     I18n.mode == I18nMode.zhTw ? _convertS2t(text) : text;
@@ -102,7 +232,7 @@ int? _maxTwPhraseLen;
 
 /// Rust 调用用的字表 JSON 缓存（一次编码复用；Rust 调用失败时置 null 停试）。
 ({String s2tWords, String s2tChars, String twWords, String twChars})?
-    _s2tTableJson;
+_s2tTableJson;
 bool? _rustS2tOk;
 
 String _toTraditional(String text) {
@@ -161,7 +291,12 @@ int _maxKeyLen(Map<String, String> m) {
   return len;
 }
 
-String _mapSegments(String text, Map<String, String> phrases, int maxPhraseLen, Map<String, String> chars) {
+String _mapSegments(
+  String text,
+  Map<String, String> phrases,
+  int maxPhraseLen,
+  Map<String, String> chars,
+) {
   if (phrases.isEmpty && chars.isEmpty) return text;
   final buf = StringBuffer();
   final runes = text.runes.toList();

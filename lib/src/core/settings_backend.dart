@@ -29,25 +29,25 @@ Future<String> _settingsDbPath() async {
 
 /// 当前设置 → 统一后端 kv 条目（键与 _save 的 prefs.setX 清单一一对应）
 String _settingsKvEntriesJson(AppSettings next) => jsonEncode({
-      'volume': jsonEncode(next.volume),
-      'playMode': jsonEncode(next.playMode),
-      'playbackSpeed': jsonEncode(next.playbackSpeed),
-      'keepScreenOn': jsonEncode(next.keepScreenOn),
-      'libraryMinDurationSeconds': jsonEncode(next.libraryMinDurationSeconds),
-      'libraryMinFileSizeMb': jsonEncode(next.libraryMinFileSizeMb),
-      'scanFormats': jsonEncode(next.scanFormats),
-      'watchLinkageEnabled': jsonEncode(next.watchLinkageEnabled),
-      'onlineQuality': jsonEncode(next.onlineQuality),
-      'showLyricsTranslation': jsonEncode(next.showLyricsTranslation),
-      'lyricFontSize': jsonEncode(next.lyricFontSize),
-      'lyricOffsetMs': jsonEncode(next.lyricOffsetMs),
-      'onlineFailureBehavior': jsonEncode(next.onlineFailureBehavior),
-      'streamCacheSizeMB': jsonEncode(next.streamCacheSizeMB),
-      'autoResumeAfterInterruption': jsonEncode(next.autoResumeAfterInterruption),
-      'showRealQualitySizes': jsonEncode(next.showRealQualitySizes),
-      'language': jsonEncode(next.language),
-      'hubEntryOrder': jsonEncode(next.hubEntryOrder),
-    });
+  'volume': jsonEncode(next.volume),
+  'playMode': jsonEncode(next.playMode),
+  'playbackSpeed': jsonEncode(next.playbackSpeed),
+  'keepScreenOn': jsonEncode(next.keepScreenOn),
+  'libraryMinDurationSeconds': jsonEncode(next.libraryMinDurationSeconds),
+  'libraryMinFileSizeMb': jsonEncode(next.libraryMinFileSizeMb),
+  'scanFormats': jsonEncode(next.scanFormats),
+  'watchLinkageEnabled': jsonEncode(next.watchLinkageEnabled),
+  'onlineQuality': jsonEncode(next.onlineQuality),
+  'showLyricsTranslation': jsonEncode(next.showLyricsTranslation),
+  'lyricFontSize': jsonEncode(next.lyricFontSize),
+  'lyricOffsetMs': jsonEncode(next.lyricOffsetMs),
+  'onlineFailureBehavior': jsonEncode(next.onlineFailureBehavior),
+  'streamCacheSizeMB': jsonEncode(next.streamCacheSizeMB),
+  'autoResumeAfterInterruption': jsonEncode(next.autoResumeAfterInterruption),
+  'showRealQualitySizes': jsonEncode(next.showRealQualitySizes),
+  'language': jsonEncode(next.language),
+  'hubEntryOrder': jsonEncode(next.hubEntryOrder),
+});
 
 /// 写入统一后端（失败不阻断主流程：core 未就绪/迁移期异常仅告警）
 Future<void> persistKvBackend(AppSettings next) async {
