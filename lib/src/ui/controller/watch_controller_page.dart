@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/watch_fit.dart';
 import '../../link/link_provider.dart';
 import '../../lyrics/lyric_model.dart';
 import '../../lyrics/lyrics_repository.dart';
 import '../common/root_back_scope.dart';
+import '../common/watch_fit.dart';
 import '../player/cover_backdrop.dart';
 import '../player/lyrics_view.dart';
 import '../player/page_dots.dart';

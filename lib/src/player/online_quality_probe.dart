@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:collection';
 
 import '../core/application_logger.dart';
+import '../core/media_url.dart';
 import '../plugin/plugin_engine.dart';
-import 'media_url.dart';
 
 /// 内置 fallback 档位梯子由 [PluginEngine] 持有；运行时以 Rust 单点
 /// [PluginEngine.qualityLadder] 为准，Rust 不可用时其内部回退内置常量。

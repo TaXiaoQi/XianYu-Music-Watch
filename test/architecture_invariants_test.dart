@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 /// 架构不变量（可执行规范）：防止审查修复项回归。
 ///
@@ -48,7 +49,10 @@ void main() {
   test('轻提示统一走 showWatchToast，禁止页面直接 showSnackBar', () {
     final hits = <String>[];
     for (final f in files) {
-      if (rel(f).endsWith('ui/common/watch_toast.dart')) continue;
+      if (rel(f).endsWith('ui/common/watch_toast.dart') ||
+          rel(f).endsWith('core/ui_feedback.dart')) {
+        continue;
+      }
       final text = codeOnly(f);
       if (text.contains('showSnackBar')) hits.add(rel(f));
     }
@@ -133,5 +137,151 @@ void main() {
       if (lines > 800) hits.add('${rel(f)}: $lines');
     }
     expect(hits, isEmpty, reason: '超 800 行:\n${hits.join('\n')}');
+  });
+
+  group('分层依赖约束（分层解耦）', () {
+    const domains = {
+      'auth',
+      'cloud',
+      'link',
+      'player',
+      'effects',
+      'lyrics',
+      'library',
+      'favorites',
+      'home',
+      'sync',
+      'plugin',
+      'backup',
+      'update',
+    };
+
+    String layerOf(String libRel) {
+      // libRel 形如 lib/src/xxx 或 lib/app.dart
+      final rel = libRel.substring('lib/'.length);
+      if (rel == 'app.dart' ||
+          rel == 'main.dart' ||
+          rel.startsWith('src/app/')) {
+        return 'app';
+      }
+      if (rel.startsWith('src/core/')) return 'core';
+      if (rel.startsWith('src/i18n/')) return 'i18n';
+      if (rel.startsWith('src/rust/')) return 'rust';
+      if (rel.startsWith('src/ui/')) {
+        final rest = rel.substring('src/ui/'.length);
+        final slash = rest.indexOf('/');
+        return 'ui/${slash < 0 ? rest : rest.substring(0, slash)}';
+      }
+      if (rel.startsWith('src/')) {
+        final rest = rel.substring('src/'.length);
+        final slash = rest.indexOf('/');
+        final head = slash < 0 ? rest : rest.substring(0, slash);
+        if (domains.contains(head)) return 'domain:$head';
+      }
+      return 'other';
+    }
+
+    bool isDomain(String layer) => layer.startsWith('domain:');
+    String domainName(String layer) => layer.substring('domain:'.length);
+
+    final impRe = RegExp(r"^\s*(?:import|export)\s+'([^']+)'", multiLine: true);
+    final allLib = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .toList();
+
+    final layerEdges = <String, Set<String>>{};
+    final domainEdges = <String, Set<String>>{};
+    final uiEdges = <String, Set<String>>{};
+    final violations = <String>[];
+
+    for (final f in allLib) {
+      final path = rel(f);
+      if (path.contains('/rust/')) continue; // 生成代码不参与约束
+      final from = layerOf(path);
+      for (final m in impRe.allMatches(f.readAsStringSync())) {
+        final uri = m.group(1)!;
+        if (!uri.startsWith('.')) continue;
+        final target = p.posix.normalize(
+          p.posix.join(p.posix.dirname(path), uri),
+        );
+        if (!target.startsWith('lib/')) continue;
+        final to = layerOf(target);
+        layerEdges.putIfAbsent(from, () => <String>{}).add(to);
+        if (from == to) continue;
+
+        if (from == 'core' && to != 'core' && to != 'rust') {
+          violations.add('core 只能依赖 core/rust: $path -> $target');
+        }
+        if (from == 'i18n' && to != 'i18n' && to != 'rust') {
+          violations.add('i18n 只能依赖 i18n/rust: $path -> $target');
+        }
+        if (isDomain(from)) {
+          if (to == 'app' || to.startsWith('ui/')) {
+            violations.add('domain 不得反向依赖 $to: $path -> $target');
+          }
+          if (isDomain(to)) {
+            domainEdges
+                .putIfAbsent(domainName(from), () => <String>{})
+                .add(domainName(to));
+          }
+        }
+        if (from.startsWith('ui/')) {
+          if (to == 'app' || to == 'rust') {
+            violations.add('ui 不得依赖 $to: $path -> $target');
+          }
+          if (to.startsWith('ui/')) {
+            final a = from.substring('ui/'.length);
+            final b = to.substring('ui/'.length);
+            if (a != b) uiEdges.putIfAbsent(a, () => <String>{}).add(b);
+          }
+        }
+      }
+    }
+
+    bool hasCycle(Map<String, Set<String>> graph) {
+      final state = <String, int>{};
+      bool dfs(String n) {
+        state[n] = 1;
+        for (final m in graph[n] ?? const <String>{}) {
+          if (state[m] == 1) return true;
+          if (state[m] == null && dfs(m)) return true;
+        }
+        state[n] = 2;
+        return false;
+      }
+
+      for (final n in graph.keys) {
+        if (state[n] == null && dfs(n)) return true;
+      }
+      return false;
+    }
+
+    test('core/i18n 不反向依赖 domain/UI/app；domain 不依赖 UI/app', () {
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+
+    test('domain 子域依赖无环', () {
+      final graph = domainEdges.entries
+          .map((e) => '${e.key}->${e.value}')
+          .join(', ');
+      expect(hasCycle(domainEdges), isFalse, reason: 'domain 依赖成环: $graph');
+    });
+
+    test('UI 子域依赖无环', () {
+      final graph = uiEdges.entries
+          .map((e) => '${e.key}->${e.value}')
+          .join(', ');
+      expect(hasCycle(uiEdges), isFalse, reason: 'UI 依赖成环: $graph');
+    });
+
+    test('app 组合根按依赖方向编排（存在显式 app 层）', () {
+      expect(layerEdges['app'], isNotNull);
+      expect(
+        layerEdges['app']!.any((l) => l == 'core' || l.startsWith('domain:')),
+        isTrue,
+      );
+    });
   });
 }

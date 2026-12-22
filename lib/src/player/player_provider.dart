@@ -12,7 +12,6 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../../app.dart';
 import '../auth/auth_provider.dart';
 import '../cloud/cloud_credentials_store.dart';
 import '../cloud/cloud_registry.dart';
@@ -21,7 +20,10 @@ import '../cloud/direct_link_cache.dart';
 import '../core/application_logger.dart';
 import '../core/db_path.dart';
 import '../core/json_parse.dart';
+import '../core/media_url.dart';
+import '../core/playback_models.dart';
 import '../core/settings.dart';
+import '../core/ui_feedback.dart';
 import '../effects/sound_effect_provider.dart';
 import '../favorites/favorites_provider.dart';
 import '../i18n/i18n.dart';
@@ -34,15 +36,14 @@ import '../plugin/plugin_provider.dart';
 import '../plugin/plugin_search.dart';
 import '../rust/api.dart';
 import '../sync/playlist_store.dart';
-import '../ui/common/watch_toast.dart';
-import 'media_url.dart';
 import 'online_quality_probe.dart';
 import 'stream_cache.dart';
 
-part 'player_provider.focus.dart';
+export '../core/playback_models.dart';
 
 part 'player_provider.audio_chain.dart';
 part 'player_provider.cloud.dart';
+part 'player_provider.focus.dart';
 part 'player_provider.media_handler.dart';
 part 'player_provider.online.dart';
 part 'player_provider.quality.dart';

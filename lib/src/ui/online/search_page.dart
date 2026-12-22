@@ -2,18 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_exception.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../player/player_provider.dart';
 import '../../plugin/plugin_models.dart';
 import '../../plugin/plugin_provider.dart';
 import '../../plugin/plugin_search.dart';
 import '../common/full_dialog.dart';
+import '../common/hub_navigation.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
-import '../local/local_music_hub.dart';
 
 /// 在线聚合搜索页。
 class OnlineSearchPage extends ConsumerStatefulWidget {

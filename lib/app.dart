@@ -5,21 +5,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'src/app/app_mode_coordinator.dart';
+import 'src/app/linkage_shell.dart';
+import 'src/app/standalone_shell.dart';
 import 'src/auth/auth_provider.dart';
 import 'src/core/ambient.dart';
 import 'src/core/app_mode.dart';
 import 'src/core/keep_alive.dart' show LinkKeepAlive;
 import 'src/core/settings.dart';
-import 'src/core/watch_fit.dart';
+import 'src/core/ui_feedback.dart';
 import 'src/i18n/i18n.dart';
 import 'src/link/link_provider.dart';
-import 'src/plugin/lx_update_alerts.dart';
 import 'src/sync/sync_provider.dart';
 import 'src/ui/common/press_scale.dart';
 import 'src/ui/common/root_back_scope.dart';
 import 'src/ui/common/theme_colors.dart';
-import 'src/ui/link/linkage_home.dart';
-import 'src/ui/local/local_music_hub.dart';
+import 'src/ui/common/watch_fit.dart';
+import 'src/ui/plugin/lx_update_alerts_host.dart';
+import 'src/ui/update/update_flow.dart';
 import 'src/update/app_update.dart';
 
 class XianYuWatchApp extends ConsumerStatefulWidget {
@@ -28,9 +31,6 @@ class XianYuWatchApp extends ConsumerStatefulWidget {
   @override
   ConsumerState<XianYuWatchApp> createState() => _XianYuWatchAppState();
 }
-
-/// 全局导航 key：供无 BuildContext 的服务层（播放器打断提示等）弹 UI。
-final appNavKey = GlobalKey<NavigatorState>();
 
 class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
     with WidgetsBindingObserver {
@@ -62,6 +62,8 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
     );
     unawaited(_startupVersionChecks());
     initAmbientListener(ref);
+    // composition root：把模式状态变化映射到跨领域副作用（core 不再反向依赖）
+    ref.read(appModeCoordinatorProvider);
     _settingsSub = ref.listenManual(settingsProvider, (prev, next) {
       final s = next.valueOrNull;
       unawaited(_applyKeepScreenOn(s?.keepScreenOn ?? true));
@@ -205,8 +207,8 @@ class _XianYuWatchAppState extends ConsumerState<XianYuWatchApp>
         builder: (context, ref, _) {
           final mode = ref.watch(appModeProvider);
           return mode == appModeLink
-              ? const LinkageHome()
-              : const LocalMusicHub();
+              ? const LinkageShell()
+              : const StandaloneShell();
         },
       ),
     );

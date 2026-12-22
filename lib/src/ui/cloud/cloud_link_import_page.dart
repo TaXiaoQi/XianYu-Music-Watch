@@ -10,13 +10,13 @@ import '../../cloud/cloud_registry.dart';
 import '../../cloud/cloud_types.dart';
 import '../../cloud/share_link_parser.dart';
 import '../../core/application_logger.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../player/player_provider.dart';
+import '../common/hub_navigation.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
-import '../local/local_music_hub.dart' show openHubPlayer;
 
 /// 分享链接导入页：粘贴链接 → 识别盘 → 解析文件列表 → 播放/转存播放。
 ///

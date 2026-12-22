@@ -55,7 +55,8 @@ List<int> watchLinkMasterKey({
 }) => linkHmacSha256(
   secret,
   utf8.encode(
-    'xy-link-v4|master|${_hexOf(sharedSecret)}|$watchNonce|$watchEph|$phoneNonce|$phoneEph',
+    'xy-link-v4|master|${_hexOf(sharedSecret)}|'
+    '$watchNonce|$watchEph|$phoneNonce|$phoneEph',
   ),
 );
 
@@ -101,6 +102,7 @@ bool verifyAuthProof({
   try {
     key = base64Decode(secretBase64);
   } catch (_) {
+    // 兜底：非法 base64 密钥视为校验失败
     return false;
   }
   if (key.length != 32) return false;
@@ -115,6 +117,7 @@ Future<String?> readPairSecret() async {
   try {
     if (base64Decode(raw).length != 32) return null;
   } catch (_) {
+    // 兜底：非 base64/长度不符按无配对密钥处理
     return null;
   }
   return raw;

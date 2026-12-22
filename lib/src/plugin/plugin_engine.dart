@@ -3,8 +3,8 @@ import 'dart:convert';
 
 import '../core/application_logger.dart';
 import '../core/json_parse.dart';
+import '../core/media_url.dart';
 import '../i18n/i18n.dart';
-import '../player/media_url.dart';
 import '../rust/api.dart' as frb;
 import 'plugin_host_fallback.dart';
 import 'plugin_models.dart';

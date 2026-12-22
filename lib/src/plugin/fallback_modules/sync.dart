@@ -62,7 +62,7 @@ void initFallbackModuleSync(ProviderContainer container) {
   _initFallbackModuleSync(() => container.read(authProvider.notifier));
 }
 
-/// 供 Provider 内（如 AppModeNotifier 运行期切到独立模式时）使用：
+/// 供 app 组合根（AppModeCoordinator 运行期切到独立模式时）使用：
 /// 监听 Rust 就绪后以 Ref 读取 authProvider，无需持有 ProviderContainer。
 void initFallbackModuleSyncFromRef(Ref ref) {
   _initFallbackModuleSync(() => ref.read(authProvider.notifier));

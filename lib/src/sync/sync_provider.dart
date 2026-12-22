@@ -16,10 +16,10 @@ import '../i18n/i18n.dart';
 import '../plugin/plugin_provider.dart';
 import '../plugin/plugin_subscriptions.dart';
 import '../plugin/plugin_sync_crypto.dart';
+import '../plugin/plugin_update_tombstones.dart';
 import '../plugin/plugin_user_vars.dart';
 import '../rust/api.dart' as rust;
 import 'playlist_store.dart';
-import 'plugin_update_tombstones.dart';
 import 'settings_sync.dart';
 
 part 'sync_favorites.dart';
@@ -76,6 +76,8 @@ class SyncNotifier extends StateNotifier<SyncState> {
     CloudCredentialsStore.onPersisted = _scheduleCloudCredsUpload;
     // 网盘目录选择变更（同步合并）→ 随凭据密封串一并上传
     CloudFolderSelectionStore.onPersisted = _scheduleCloudCredsUpload;
+    // sync 层向 core 注册设置变更打点（避免 core/settings 反向依赖 sync）
+    settingsChangedListener = markWatchSettingsChanged;
   }
 
   final Ref _ref;
@@ -98,6 +100,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
     }
     if (CloudFolderSelectionStore.onPersisted == _scheduleCloudCredsUpload) {
       CloudFolderSelectionStore.onPersisted = null;
+    }
+    if (settingsChangedListener == markWatchSettingsChanged) {
+      settingsChangedListener = null;
     }
     super.dispose();
   }

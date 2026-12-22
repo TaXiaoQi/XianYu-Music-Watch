@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../core/haptics.dart';
-import '../../core/watch_fit.dart';
 import 'press_scale.dart';
 import 'rotary_input.dart';
 import 'theme_colors.dart';
+import 'watch_fit.dart';
 
 part 'stepped_list_painters.dart';
 part 'stepped_list_slot.dart';

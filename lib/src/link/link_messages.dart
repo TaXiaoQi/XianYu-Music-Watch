@@ -76,6 +76,7 @@ extension LinkControllerMessages on LinkController {
       if (decoded is! Map) return null;
       return LinkMessage(msg.type, Map<String, dynamic>.from(decoded));
     } catch (_) {
+      // 兜底：加密业务帧解密/认证失败，按无效帧丢弃
       return null;
     }
   }

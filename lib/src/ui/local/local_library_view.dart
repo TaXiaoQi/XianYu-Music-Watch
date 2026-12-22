@@ -6,16 +6,16 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/file_probe.dart';
 import '../../core/ohos_media.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../library/library_provider.dart';
 import '../../library/scan_settings_provider.dart';
 import '../common/full_dialog.dart';
+import '../common/hub_navigation.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
 import '../online/search_page.dart';
-import 'local_music_hub.dart';
 
 /// 本地曲库列表与扫描入口页。
 class LocalLibraryView extends ConsumerStatefulWidget {

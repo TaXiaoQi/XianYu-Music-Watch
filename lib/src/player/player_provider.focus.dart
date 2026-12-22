@@ -74,8 +74,7 @@ extension PlayerNotifierFocus on PlayerNotifier {
   }
 
   void _notifyInterrupted() {
-    final ctx = appNavKey.currentState?.context;
-    if (ctx == null || !ctx.mounted) return;
-    showWatchToast(ctx, tr('音频输出被其他应用占用，已暂停'));
+    // 通过 UI 反馈端口提示（业务层不依赖 app.dart / ui/common）。
+    _ref.read(uiFeedbackProvider).showToast(tr('音频输出被其他应用占用，已暂停'));
   }
 }

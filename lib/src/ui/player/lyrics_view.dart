@@ -8,11 +8,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/ambient.dart';
 import '../../core/haptics.dart';
 import '../../core/settings.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../lyrics/lyric_model.dart';
 import '../common/press_scale.dart';
 import '../common/rotary_input.dart';
+import '../common/watch_fit.dart';
 import 'play_page_body.dart' show kPlayerAccent;
 
 /// 逐行高亮歌词视图。

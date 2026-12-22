@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app.dart';
 import 'src/core/app_mode.dart';
 import 'src/core/rust_init.dart';
-import 'src/core/watch_fit.dart';
+import 'src/core/screen_shape.dart';
 import 'src/player/listen_stats.dart';
 import 'src/player/watch_audio_service.dart';
 

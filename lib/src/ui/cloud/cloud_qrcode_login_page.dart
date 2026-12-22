@@ -9,9 +9,9 @@ import '../../cloud/cloud_provider.dart';
 import '../../cloud/cloud_registry.dart';
 import '../../cloud/cloud_types.dart';
 import '../../core/application_logger.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
 
 /// 扫码登录页（qrCode 范式，手表居中布局）。

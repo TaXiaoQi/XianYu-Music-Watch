@@ -3,15 +3,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/watch_fit.dart';
 import '../../home/daily_recommend.dart';
 import '../../i18n/i18n.dart';
 import '../account/account_view.dart';
+import '../common/hub_navigation.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
-import '../local/local_music_hub.dart';
 import '../online/plugin_manage_page.dart';
 
 /// 每日推荐页。
