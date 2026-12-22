@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../core/file_probe.dart';
 import '../../core/ohos_media.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
@@ -12,6 +13,7 @@ import '../../library/scan_settings_provider.dart';
 import '../common/full_dialog.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 import '../online/search_page.dart';
 import 'local_music_hub.dart';
 
@@ -69,11 +71,9 @@ class _LocalLibraryViewState extends ConsumerState<LocalLibraryView> {
       final folders = await ref.read(scanFoldersProvider.future);
       if (folders.isEmpty) {
         var added = 0;
-        for (final dir in _defaultDirs) {
-          if (Directory(dir).existsSync()) {
-            await ref.read(scanFoldersProvider.notifier).addFolder(dir);
-            added++;
-          }
+        for (final dir in await existingDirectories(_defaultDirs)) {
+          await ref.read(scanFoldersProvider.notifier).addFolder(dir);
+          added++;
         }
         if (added == 0 && mounted) {
           await showFullConfirm(
@@ -215,11 +215,9 @@ class _LocalLibraryViewState extends ConsumerState<LocalLibraryView> {
                   await ref.read(libraryProvider.notifier).playFrom(i);
                 } catch (e) {
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
-                      duration: const Duration(seconds: 2),
-                    ),
+                  showWatchToast(
+                    context,
+                    tr('播放失败：{e}', {'e': localizeError(e)}),
                   );
                   return;
                 }

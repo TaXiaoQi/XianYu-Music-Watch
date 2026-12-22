@@ -136,15 +136,20 @@ Future<HttpClientResponse> appRequest(
   String? body,
   bool allowPrivateHost = false,
   int maxRedirects = 5,
+  HttpClient? client,
 }) async {
   var current = uri;
   var m = method.toUpperCase();
+  final http = client ?? sharedHttpClient;
+  var hopHeaders = headers == null
+      ? const <String, String>{}
+      : Map<String, String>.from(headers);
   for (var hop = 0; hop <= maxRedirects; hop++) {
     await validateHop(current, allowPrivateHost);
-    final req = (await sharedHttpClient.openUrl(m, current))
+    final req = (await http.openUrl(m, current))
       ..followRedirects = false
       ..maxRedirects = 0;
-    headers?.forEach(req.headers.set);
+    hopHeaders.forEach(req.headers.set);
     if (bodyBytes != null) {
       req.add(bodyBytes);
     } else if (body != null) {
@@ -167,13 +172,44 @@ Future<HttpClientResponse> appRequest(
         bodyBytes = null;
         body = null;
       }
-      current = current.resolve(loc);
+      final next = current.resolve(loc);
+      final originChanged = !_sameOrigin(current, next);
+      final downgrade = current.scheme == 'https' && next.scheme != 'https';
+      // 跨源/降级不转发请求体（307/308 保留方法时会携带凭据/表单）
+      if (originChanged &&
+          (bodyBytes != null || body != null) &&
+          m != 'GET' &&
+          m != 'HEAD') {
+        throw HttpException('拒绝跨域重定向携带请求体: $next', uri: next);
+      }
+      // 跨源或 HTTPS→HTTP 降级只保留非敏感协商头，丢弃 Cookie /
+      // Authorization / 自定义签名头，避免凭据外漏。
+      if (originChanged || downgrade) {
+        hopHeaders = _safeRedirectHeaders(hopHeaders);
+      }
+      current = next;
       continue;
     }
     return resp;
   }
   throw HttpException('请求未完成: $uri', uri: current);
 }
+
+bool _sameOrigin(Uri a, Uri b) =>
+    a.scheme.toLowerCase() == b.scheme.toLowerCase() &&
+    a.host.toLowerCase() == b.host.toLowerCase() &&
+    a.port == b.port;
+
+const Set<String> _redirectSafeHeaders = {
+  'user-agent',
+  'accept',
+  'accept-language',
+};
+
+Map<String, String> _safeRedirectHeaders(Map<String, String> source) => {
+  for (final e in source.entries)
+    if (_redirectSafeHeaders.contains(e.key.toLowerCase())) e.key: e.value,
+};
 
 /// 便捷 GET：内容下载场景（公网资源），默认拒绝私网目标。
 Future<HttpClientResponse> appGet(

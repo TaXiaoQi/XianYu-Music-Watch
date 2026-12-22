@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../rust/api.dart' as frb;
 import '../sync/plugin_update_tombstones.dart';
 import 'plugin_engine.dart';
@@ -36,6 +37,7 @@ int compareVersions(String a, String b) {
   try {
     return frb.compareVersions(a: a, b: b);
   } catch (_) {
+    // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
     return _compareVersionsLocal(a, b);
   }
 }
@@ -199,14 +201,14 @@ class PluginUpdateService {
       final out = <({String url, String? version, String? name})>[];
       for (final it in list) {
         if (it is! Map) continue;
-        final url = (it['url'] as String?)?.trim() ?? '';
+        final url = jsonStringOrNull(it['url'])?.trim() ?? '';
         if (url.isNotEmpty) {
           out.add((
             url: url,
             version: it['version'] is String
-                ? (it['version'] as String).trim()
+                ? jsonString(it['version']).trim()
                 : null,
-            name: it['name'] is String ? it['name'] as String : null,
+            name: it['name'] is String ? jsonString(it['name']) : null,
           ));
           continue;
         }
@@ -220,9 +222,9 @@ class PluginUpdateService {
         out.add((
           url: joined,
           version: it['version'] is String
-              ? (it['version'] as String).trim()
+              ? jsonString(it['version']).trim()
               : null,
-          name: it['name'] is String ? it['name'] as String : null,
+          name: it['name'] is String ? jsonString(it['name']) : null,
         ));
       }
       return out;
@@ -258,14 +260,14 @@ class PluginUpdateService {
               final items = <({String url, String? version, String? name})>[];
               for (final it in rawItems) {
                 if (it is! Map) continue;
-                final u = (it['url'] as String?)?.trim() ?? '';
+                final u = jsonStringOrNull(it['url'])?.trim() ?? '';
                 if (u.isEmpty) continue;
                 items.add((
                   url: u,
                   version: it['version'] is String
-                      ? (it['version'] as String).trim()
+                      ? jsonString(it['version']).trim()
                       : null,
-                  name: it['name'] is String ? it['name'] as String : null,
+                  name: it['name'] is String ? jsonString(it['name']) : null,
                 ));
               }
               if (items.isNotEmpty) {

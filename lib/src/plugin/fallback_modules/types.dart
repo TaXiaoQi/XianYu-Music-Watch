@@ -6,6 +6,7 @@
 // 未知 key / 未知方法在解析时忽略，新增 key 需两端同步。
 
 import 'dart:convert';
+import '../../core/json_parse.dart';
 
 /// 兜底配置的模块 key（移动端接入的五条链路）
 const kFallbackModuleLxLyric = 'lx_lyric';
@@ -93,10 +94,11 @@ FallbackRemoteConfig? parseFallbackConfigJson(String raw) {
   try {
     decoded = const JsonDecoder().convert(raw);
   } catch (_) {
+    // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
     return null;
   }
   if (decoded is! Map) return null;
-  final version = (decoded['version'] as num?)?.toInt() ?? 0;
+  final version = jsonNumOrNull(decoded['version'])?.toInt() ?? 0;
   if (version < 1) return null;
   final rawModules = decoded['modules'];
   if (rawModules is! Map) return null;
@@ -105,7 +107,7 @@ FallbackRemoteConfig? parseFallbackConfigJson(String raw) {
     final key = entry.key.toString();
     final knownMethods = fallbackModuleMethods[key];
     if (knownMethods == null || entry.value is! Map) continue;
-    final m = entry.value as Map;
+    final m = jsonMapFrom(entry.value);
     final disabled = <String>{};
     final rawDisabled = m['disabledMethods'];
     if (rawDisabled is List) {
@@ -117,7 +119,7 @@ FallbackRemoteConfig? parseFallbackConfigJson(String raw) {
     List<String>? sources;
     if (fallbackModuleSourceKeys.contains(key)) {
       final rawSources = m['params'] is Map
-          ? (m['params'] as Map)['sources']
+          ? jsonMapFrom(m['params'])['sources']
           : null;
       if (rawSources is List) {
         final valid = rawSources
@@ -129,7 +131,7 @@ FallbackRemoteConfig? parseFallbackConfigJson(String raw) {
       }
     }
     modules[key] = FallbackModuleConfig(
-      version: (m['version'] as num?)?.toInt() ?? 0,
+      version: jsonNumOrNull(m['version'])?.toInt() ?? 0,
       disabledMethods: disabled,
       sources: sources,
     );
@@ -137,6 +139,6 @@ FallbackRemoteConfig? parseFallbackConfigJson(String raw) {
   return FallbackRemoteConfig(
     version: version,
     modules: modules,
-    expiresAt: (decoded['expiresAt'] as num?)?.toInt(),
+    expiresAt: jsonNumOrNull(decoded['expiresAt'])?.toInt(),
   );
 }

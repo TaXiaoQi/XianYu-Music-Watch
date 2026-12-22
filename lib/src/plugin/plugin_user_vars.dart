@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import 'plugin_engine.dart';
 import 'plugin_models.dart';
 
@@ -63,9 +64,9 @@ class PluginUserVar {
           : 'text';
 
       final rawOptions = v['options'] is List
-          ? v['options'] as List
+          ? jsonList(v['options'])
           : v['enums'] is List
-          ? v['enums'] as List
+          ? jsonList(v['enums'])
           : const [];
       final options = <String>[];
       for (final opt in rawOptions) {
@@ -82,7 +83,7 @@ class PluginUserVar {
 
       final defaultValue = v['defaultValue'] ?? v['default'] ?? v['value'];
       final titleFromName = v['name'] is String && v['name'] != name
-          ? v['name'] as String
+          ? jsonString(v['name'])
           : null;
 
       result.add(

@@ -44,7 +44,8 @@ class StreamCache {
         cacheFile: f,
         headers: headers ?? const {},
       );
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug('cache', '创建流缓存源失败，回退直连播放: $e');
       return null;
     }
   }
@@ -63,7 +64,7 @@ class StreamCache {
     if (root == null) return;
     try {
       final f = File('${root.path}/${_keyOf(url)}.audio');
-      if (f.existsSync()) {
+      if (await f.exists()) {
         if (_activeFile?.path == f.path) _activeFile = null;
         await f.delete();
       }
@@ -80,7 +81,7 @@ class StreamCache {
     await for (final e in root.list()) {
       if (e is! File || !e.path.endsWith('.audio')) continue;
       try {
-        final stat = e.statSync();
+        final stat = await e.stat();
         entries.add((e, stat.size, stat.modified));
       } catch (err) {
         AppLog.debug('cache', '读取缓存文件信息失败: $err');
@@ -108,7 +109,7 @@ class StreamCache {
     await for (final e in root.list()) {
       if (e is! File || !e.path.endsWith('.audio')) continue;
       try {
-        total += e.statSync().size;
+        total += (await e.stat()).size;
       } catch (err) {
         AppLog.debug('cache', '统计缓存文件大小失败: $err');
       }

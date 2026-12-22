@@ -68,7 +68,7 @@ Future<Map<String, dynamic>> _callRust(
 CloudFile _fileFromJson(Map<String, dynamic> j) => CloudFile.fromJson(j);
 
 CloudListResult _listResultFromJson(Map<String, dynamic> result) {
-  final files = ((result['files'] as List?) ?? const [])
+  final files = (jsonListOrNull(result['files']) ?? const [])
       .whereType<Map<String, dynamic>>()
       .map(_fileFromJson)
       .toList();
@@ -80,7 +80,7 @@ CloudListResult _listResultFromJson(Map<String, dynamic> result) {
 }
 
 CloudShareParse _shareParseFromJson(Map<String, dynamic> result) {
-  final files = ((result['files'] as List?) ?? const [])
+  final files = (jsonListOrNull(result['files']) ?? const [])
       .whereType<Map<String, dynamic>>()
       .map(_fileFromJson)
       .toList();
@@ -98,12 +98,12 @@ CloudDirectLink _directLinkFromJson(Map<String, dynamic> result) {
   final headers = (asJsonMapOrNull(result['headers']) ?? const {}).map(
     (k, v) => MapEntry(k, v.toString()),
   );
-  final expireMs = (result['expireAt'] as num?)?.toInt();
+  final expireMs = jsonNumOrNull(result['expireAt'])?.toInt();
   return CloudDirectLink(
     url: (result['url'] ?? '').toString(),
     headers: headers,
     fileName: result['fileName']?.toString(),
-    size: (result['size'] as num?)?.toInt(),
+    size: jsonNumOrNull(result['size'])?.toInt(),
     expireAt: expireMs == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(expireMs),
@@ -176,7 +176,7 @@ Future<List<CloudFile>> rustTransferShare(
   if (result is! Map<String, dynamic>) {
     throw const CloudException('网盘数据解析失败');
   }
-  return ((result['files'] as List?) ?? const [])
+  return (jsonListOrNull(result['files']) ?? const [])
       .whereType<Map<String, dynamic>>()
       .map(_fileFromJson)
       .toList();

@@ -115,20 +115,20 @@ class PluginSource {
   };
 
   factory PluginSource.fromJson(Map<String, dynamic> json) => PluginSource(
-    id: json['id'] as String,
-    name: json['name'] as String? ?? '',
-    format: PluginFormat.fromValue(json['format'] as String?),
-    version: json['version'] as String? ?? '',
-    author: json['author'] as String? ?? '',
-    description: json['description'] as String? ?? '',
-    filePath: json['filePath'] as String? ?? '',
-    sourceUrl: json['sourceUrl'] as String? ?? '',
-    importedAt: (json['importedAt'] as num?)?.toInt() ?? 0,
-    enabled: json['enabled'] as bool? ?? true,
-    updateAvailable: json['updateAvailable'] as bool? ?? false,
-    sources: (json['sources'] as List?)?.cast<String>() ?? const [],
-    isBuiltin: json['isBuiltin'] as bool? ?? false,
-    sortOrder: (json['sortOrder'] as num?)?.toInt(),
+    id: jsonString(json['id']),
+    name: jsonStringOrNull(json['name']) ?? '',
+    format: PluginFormat.fromValue(jsonStringOrNull(json['format'])),
+    version: jsonStringOrNull(json['version']) ?? '',
+    author: jsonStringOrNull(json['author']) ?? '',
+    description: jsonStringOrNull(json['description']) ?? '',
+    filePath: jsonStringOrNull(json['filePath']) ?? '',
+    sourceUrl: jsonStringOrNull(json['sourceUrl']) ?? '',
+    importedAt: jsonNumOrNull(json['importedAt'])?.toInt() ?? 0,
+    enabled: jsonBoolOrNull(json['enabled']) ?? true,
+    updateAvailable: jsonBoolOrNull(json['updateAvailable']) ?? false,
+    sources: jsonListOrNull(json['sources'])?.cast<String>() ?? const [],
+    isBuiltin: jsonBoolOrNull(json['isBuiltin']) ?? false,
+    sortOrder: jsonNumOrNull(json['sortOrder'])?.toInt(),
   );
 }
 
@@ -154,9 +154,9 @@ class EngineLog {
   EngineLog({required this.level, required this.message, required this.callId});
 
   factory EngineLog.fromJson(Map<String, dynamic> json) => EngineLog(
-    level: json['level'] as String? ?? 'log',
-    message: json['message'] as String? ?? '',
-    callId: (json['callId'] as num?)?.toInt() ?? 0,
+    level: jsonStringOrNull(json['level']) ?? 'log',
+    message: jsonStringOrNull(json['message']) ?? '',
+    callId: jsonNumOrNull(json['callId'])?.toInt() ?? 0,
   );
 }
 
@@ -209,15 +209,15 @@ class EngineLoadResult {
 
   factory EngineLoadResult.fromJson(Map<String, dynamic> json) =>
       EngineLoadResult(
-        ok: json['ok'] as bool? ?? false,
-        error: json['error'] as String?,
+        ok: jsonBoolOrNull(json['ok']) ?? false,
+        error: jsonStringOrNull(json['error']),
         metadata: json['metadata'] is Map<String, dynamic>
-            ? (json['metadata'] as Map).cast<String, dynamic>()
+            ? jsonMapFrom(json['metadata'])
             : null,
         logs:
-            (json['logs'] as List?)
-                ?.map((e) => EngineLog.fromJson(asJsonMap(e)))
-                .toList() ??
+            jsonListOrNull(
+              json['logs'],
+            )?.map((e) => EngineLog.fromJson(asJsonMap(e))).toList() ??
             const [],
         lxUpdateAlerts: _parseLxUpdateAlerts(json['lxUpdateAlerts']),
       );
@@ -226,6 +226,7 @@ class EngineLoadResult {
     try {
       return EngineLoadResult.fromJson(decodeJsonMap(json));
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return EngineLoadResult(ok: false, error: tr('引擎返回解析失败'));
     }
   }
@@ -249,13 +250,13 @@ class EngineCallResult {
 
   factory EngineCallResult.fromJson(Map<String, dynamic> json) =>
       EngineCallResult(
-        ok: json['ok'] as bool? ?? false,
-        error: json['error'] as String?,
+        ok: jsonBoolOrNull(json['ok']) ?? false,
+        error: jsonStringOrNull(json['error']),
         data: json['data'],
         logs:
-            (json['logs'] as List?)
-                ?.map((e) => EngineLog.fromJson(asJsonMap(e)))
-                .toList() ??
+            jsonListOrNull(
+              json['logs'],
+            )?.map((e) => EngineLog.fromJson(asJsonMap(e))).toList() ??
             const [],
         lxUpdateAlerts: _parseLxUpdateAlerts(json['lxUpdateAlerts']),
       );
@@ -264,6 +265,7 @@ class EngineCallResult {
     try {
       return EngineCallResult.fromJson(decodeJsonMap(json));
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return EngineCallResult(ok: false, error: tr('引擎返回解析失败'));
     }
   }
@@ -284,10 +286,10 @@ class LxSourceInfo {
   });
 
   factory LxSourceInfo.fromJson(Map<String, dynamic> json) => LxSourceInfo(
-    type: json['type'] as String? ?? 'music',
-    name: json['name'] as String?,
-    actions: (json['actions'] as List?)?.cast<String>() ?? const [],
-    qualitys: (json['qualitys'] as List?)?.cast<String>() ?? const [],
+    type: jsonStringOrNull(json['type']) ?? 'music',
+    name: jsonStringOrNull(json['name']),
+    actions: jsonListOrNull(json['actions'])?.cast<String>() ?? const [],
+    qualitys: jsonListOrNull(json['qualitys'])?.cast<String>() ?? const [],
   );
 }
 
@@ -388,31 +390,24 @@ class PluginSearchResult {
     'rawData': rawData,
   };
 
-  factory PluginSearchResult.fromJson(Map<String, dynamic> json) =>
-      PluginSearchResult(
-        name: json['name'] as String? ?? '',
-        singer: json['singer'] as String? ?? '',
-        albumName: json['albumName'] as String? ?? '',
-        albumId: json['albumId'] as String?,
-        songmid: json['songmid'] as String? ?? '',
-        source: json['source'] as String? ?? '',
-        interval: json['interval'] as String? ?? '',
-        img: json['img'] as String?,
-        hash: json['hash'] as String?,
-        strMediaMid: json['strMediaMid'] as String?,
-        songId: json['songId'],
-        albumMid: json['albumMid'] as String?,
-        copyrightId: json['copyrightId'] as String?,
-        types:
-            (json['types'] as List?)
-                ?.map((e) => (e as Map).cast<String, dynamic>())
-                .toList() ??
-            const [],
-        lxTypes: json['_types'] is Map
-            ? (json['_types'] as Map).cast<String, dynamic>()
-            : null,
-        rawData: json['rawData'] is Map
-            ? (json['rawData'] as Map).cast<String, dynamic>()
-            : null,
-      );
+  factory PluginSearchResult.fromJson(
+    Map<String, dynamic> json,
+  ) => PluginSearchResult(
+    name: jsonStringOrNull(json['name']) ?? '',
+    singer: jsonStringOrNull(json['singer']) ?? '',
+    albumName: jsonStringOrNull(json['albumName']) ?? '',
+    albumId: jsonStringOrNull(json['albumId']),
+    songmid: jsonStringOrNull(json['songmid']) ?? '',
+    source: jsonStringOrNull(json['source']) ?? '',
+    interval: jsonStringOrNull(json['interval']) ?? '',
+    img: jsonStringOrNull(json['img']),
+    hash: jsonStringOrNull(json['hash']),
+    strMediaMid: jsonStringOrNull(json['strMediaMid']),
+    songId: json['songId'],
+    albumMid: jsonStringOrNull(json['albumMid']),
+    copyrightId: jsonStringOrNull(json['copyrightId']),
+    types: jsonListOrNull(json['types'])?.map(jsonMapFrom).toList() ?? const [],
+    lxTypes: json['_types'] is Map ? jsonMapFrom(json['_types']) : null,
+    rawData: json['rawData'] is Map ? jsonMapFrom(json['rawData']) : null,
+  );
 }

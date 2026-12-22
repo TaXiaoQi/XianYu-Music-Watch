@@ -76,11 +76,6 @@ extension PlayerNotifierFocus on PlayerNotifier {
   void _notifyInterrupted() {
     final ctx = appNavKey.currentState?.context;
     if (ctx == null || !ctx.mounted) return;
-    ScaffoldMessenger.of(ctx).showSnackBar(
-      SnackBar(
-        content: Text(tr('音频输出被其他应用占用，已暂停')),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    showWatchToast(ctx, tr('音频输出被其他应用占用，已暂停'));
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 
 /// SPP 原生通道连接事件。
 class LinkConnectionEvent {
@@ -20,10 +21,10 @@ class BondedDevice {
   final String name;
 
   static BondedDevice fromMap(Object? m) {
-    final map = m as Map;
+    final map = jsonMapFrom(m);
     return BondedDevice(
-      address: map['address'] as String? ?? '',
-      name: map['name'] as String? ?? '',
+      address: jsonStringOrNull(map['address']) ?? '',
+      name: jsonStringOrNull(map['name']) ?? '',
     );
   }
 }
@@ -36,10 +37,10 @@ class IncomingPairRequest {
   final String address;
 
   static IncomingPairRequest fromMap(Object? m) {
-    final map = m as Map? ?? const {};
+    final map = jsonMapOrNull(m) ?? const {};
     return IncomingPairRequest(
-      name: (map['name'] as String?) ?? '',
-      address: (map['address'] as String?) ?? '',
+      name: jsonStringOrNull(map['name']) ?? '',
+      address: jsonStringOrNull(map['address']) ?? '',
     );
   }
 }
@@ -71,11 +72,11 @@ class LinkClientChannel {
           final bytes = call.arguments as Uint8List?;
           if (bytes != null && bytes.isNotEmpty) _rawCtrl.add(bytes);
         case 'onConnection':
-          final args = call.arguments as Map?;
+          final args = jsonMapOrNull(call.arguments);
           _connCtrl.add(
             LinkConnectionEvent(
               connected: args?['connected'] == true,
-              name: (args?['name'] as String?) ?? '',
+              name: jsonStringOrNull(args?['name']) ?? '',
             ),
           );
         case 'onPermission':

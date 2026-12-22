@@ -10,6 +10,7 @@ import '../account/account_view.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 import '../local/local_music_hub.dart';
 import '../online/plugin_manage_page.dart';
 
@@ -145,12 +146,7 @@ class _RecommendList extends ConsumerWidget {
               await ref.read(dailyRecommendProvider.notifier).play(i);
             } catch (e) {
               if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
-                  duration: const Duration(seconds: 2),
-                ),
-              );
+              showWatchToast(context, tr('播放失败：{e}', {'e': localizeError(e)}));
               return;
             }
             if (!context.mounted) return;

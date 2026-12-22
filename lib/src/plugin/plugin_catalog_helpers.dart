@@ -144,8 +144,8 @@ String? _neteaseCoverUrlFromPicId(dynamic picId) {
 }
 
 String? _neteaseCoverUrl(Map<String, dynamic> node) {
-  final al = node['al'] is Map ? node['al'] as Map : null;
-  final album = node['album'] is Map ? node['album'] as Map : null;
+  final al = node['al'] is Map ? jsonMapFrom(node['al']) : null;
+  final album = node['album'] is Map ? jsonMapFrom(node['album']) : null;
   final candidates = <dynamic>[
     if (al != null) ...[al['picId_str'], al['pic_str'], al['picId'], al['pic']],
     if (album != null) ...[
@@ -194,9 +194,9 @@ bool _looksLikeCoverUrl(dynamic v) {
 String? _extractCoverFromNode(Map<String, dynamic> node) {
   final raw =
       (node['rawData'] is Map
-          ? node['rawData'] as Map
+          ? jsonMapFrom(node['rawData'])
           : node['raw'] is Map
-          ? node['raw'] as Map
+          ? jsonMapFrom(node['raw'])
           : null) ??
       node;
   final direct = [
@@ -402,7 +402,7 @@ PluginSearchResult mfItemToSearchResult(
     albumId: _extractAlbumId(item),
     songmid: id,
     source: item['platform'] is String
-        ? item['platform'] as String
+        ? jsonString(item['platform'])
         : source.name,
     interval: interval,
     img: _extractCover(item),

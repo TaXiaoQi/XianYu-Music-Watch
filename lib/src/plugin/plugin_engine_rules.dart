@@ -57,6 +57,7 @@ class _PluginFormatRules {
             k: frb.pluginErrorPatterns(kind: k),
         };
       } catch (_) {
+        // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
         _coreErrorPatternsCache = null;
       }
     }

@@ -468,99 +468,17 @@ class _SteppedListViewState extends State<SteppedListView> {
                 addAutomaticKeepAlives: false,
                 addSemanticIndexes: false,
                 itemCount: widget.itemCount + (header != null ? 1 : 0),
-                itemBuilder: (context, i) {
-                  if (header != null && i == 0) {
-                    return AnimatedBuilder(
-                      animation: _scroll,
-                      child: SizedBox(
-                        height: headerBand,
-                        child: Center(child: header),
-                      ),
-                      builder: (context, child) {
-                        // 表头跟随首行压排位置：贴在首行上方滚动
-                        var dy = 0.0;
-                        if (round &&
-                            widget.itemCount > 0 &&
-                            _scroll.hasClients) {
-                          final lay = _paintLayout(_scroll.offset);
-                          final k = -lay.lo; // 首行在窗口内时的下标
-                          if (k >= 0 && k < lay.centers.length) {
-                            final headerTopLive =
-                                lay.centers[k] -
-                                lay.heights[k] / 2 -
-                                4 * s -
-                                headerBand;
-                            dy = headerTopLive - (startPad - _scroll.offset);
-                          }
-                        }
-                        return Transform.translate(
-                          offset: Offset(0, dy),
-                          child: child,
-                        );
-                      },
-                    );
-                  }
-                  final row = header != null ? i - 1 : i;
-                  return AnimatedBuilder(
-                    animation: _scroll,
-                    child: RepaintBoundary(
-                      child: widget.itemBuilder(context, row),
-                    ),
-                    builder: (context, child) {
-                      final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-                      final slotH = _slotOf(row);
-                      final cap = _capsuleOf(row);
-                      double alpha = 1.0;
-                      double scale = 1.0;
-                      var dy = 0.0;
-                      if (round) {
-                        // 旧版压排观感：行高跟随缩放、间距绑定相邻条尺寸。
-                        // 绘制中心来自锚定焦点行的实时压缩布局；位移 =
-                        // 压排中心 − 定距槽中心。缩放/亮度跟随压排位置，
-                        // 无级连续。
-                        final lay = _paintLayout(offset);
-                        final k = row - lay.lo;
-                        if (k >= 0 && k < lay.scales.length) {
-                          scale = lay.scales[k];
-                          final painted = lay.centers[k];
-                          final slotCenter =
-                              _slotTops[row] + slotH / 2 - offset;
-                          dy = painted - slotCenter;
-                          final kx = ((scale - _farScale) / (1.0 - _farScale))
-                              .clamp(0.0, 1.0);
-                          alpha = 0.45 + 0.55 * kx;
-                        } else {
-                          // 窗口外（构建缓存区边缘）：按最远行观感兜底
-                          scale = _farScale;
-                          alpha = 0.45;
-                        }
-                      }
-                      // 视觉在槽内居中缩放 + 压排布局位移；透明度只是视觉，不拦命中
-                      return _SlotBox(
-                        slotHeight: slotH,
-                        childHeight: cap * s,
-                        child: Transform.translate(
-                          offset: Offset(0, dy),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: rowPad),
-                            child: Transform.scale(
-                              scale: scale,
-                              child: SizedBox(
-                                width: rowW,
-                                height: cap * s,
-                                child: Center(
-                                  child: alpha >= 1
-                                      ? child
-                                      : Opacity(opacity: alpha, child: child),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
+                itemBuilder: (context, i) => _buildItem(
+                  context,
+                  i,
+                  header: header,
+                  headerBand: headerBand,
+                  startPad: startPad,
+                  round: round,
+                  rowPad: rowPad,
+                  rowW: rowW,
+                  s: s,
+                ),
               ),
             ),
             Positioned.fill(
@@ -579,6 +497,101 @@ class _SteppedListViewState extends State<SteppedListView> {
               ),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  Widget _buildItem(
+    BuildContext context,
+    int i, {
+    required Widget? header,
+    required double headerBand,
+    required double startPad,
+    required bool round,
+    required double rowPad,
+    required double rowW,
+    required double s,
+  }) {
+    if (header != null && i == 0) {
+      return AnimatedBuilder(
+        animation: _scroll,
+        child: SizedBox(
+          height: headerBand,
+          child: Center(child: header),
+        ),
+        builder: (context, child) {
+          // 表头跟随首行压排位置：贴在首行上方滚动
+          var dy = 0.0;
+          if (round && widget.itemCount > 0 && _scroll.hasClients) {
+            final lay = _paintLayout(_scroll.offset);
+            final k = -lay.lo; // 首行在窗口内时的下标
+            if (k >= 0 && k < lay.centers.length) {
+              final headerTopLive =
+                  lay.centers[k] - lay.heights[k] / 2 - 4 * s - headerBand;
+              dy = headerTopLive - (startPad - _scroll.offset);
+            }
+          }
+          return Transform.translate(offset: Offset(0, dy), child: child);
+        },
+      );
+    }
+    final row = header != null ? i - 1 : i;
+    return AnimatedBuilder(
+      animation: _scroll,
+      child: RepaintBoundary(child: widget.itemBuilder(context, row)),
+      builder: (context, child) {
+        final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+        final slotH = _slotOf(row);
+        final cap = _capsuleOf(row);
+        double alpha = 1.0;
+        double scale = 1.0;
+        var dy = 0.0;
+        if (round) {
+          // 旧版压排观感：行高跟随缩放、间距绑定相邻条尺寸。
+          // 绘制中心来自锚定焦点行的实时压缩布局；位移 =
+          // 压排中心 − 定距槽中心。缩放/亮度跟随压排位置，
+          // 无级连续。
+          final lay = _paintLayout(offset);
+          final k = row - lay.lo;
+          if (k >= 0 && k < lay.scales.length) {
+            scale = lay.scales[k];
+            final painted = lay.centers[k];
+            final slotCenter = _slotTops[row] + slotH / 2 - offset;
+            dy = painted - slotCenter;
+            final kx = ((scale - _farScale) / (1.0 - _farScale)).clamp(
+              0.0,
+              1.0,
+            );
+            alpha = 0.45 + 0.55 * kx;
+          } else {
+            // 窗口外（构建缓存区边缘）：按最远行观感兜底
+            scale = _farScale;
+            alpha = 0.45;
+          }
+        }
+        // 视觉在槽内居中缩放 + 压排布局位移；透明度只是视觉，不拦命中
+        return _SlotBox(
+          slotHeight: slotH,
+          childHeight: cap * s,
+          child: Transform.translate(
+            offset: Offset(0, dy),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: rowPad),
+              child: Transform.scale(
+                scale: scale,
+                child: SizedBox(
+                  width: rowW,
+                  height: cap * s,
+                  child: Center(
+                    child: alpha >= 1
+                        ? child
+                        : Opacity(opacity: alpha, child: child),
+                  ),
+                ),
+              ),
+            ),
+          ),
         );
       },
     );

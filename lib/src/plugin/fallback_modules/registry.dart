@@ -115,8 +115,8 @@ Future<({bool valid, bool keyUnknown})> _verifySignature(
     );
     final j = decodeJsonMap(result);
     return (
-      valid: j['valid'] as bool? ?? false,
-      keyUnknown: j['keyUnknown'] as bool? ?? false,
+      valid: jsonBoolOrNull(j['valid']) ?? false,
+      keyUnknown: jsonBoolOrNull(j['keyUnknown']) ?? false,
     );
   } catch (e) {
     AppLog.warn('plugin', '[FallbackConfig] 验签命令不可用，按未通过处理: $e');

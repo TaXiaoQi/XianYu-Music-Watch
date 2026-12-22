@@ -12,22 +12,31 @@ extension PlayerNotifierOnline on PlayerNotifier {
   }) async {
     final cached = _decryptPathCache[url];
     if (cached != null) {
-      final f = File(cached);
-      if (f.existsSync() && f.lengthSync() > 0) return cached;
+      try {
+        final f = File(cached);
+        if (await f.exists() && await f.length() > 0) return cached;
+      } catch (e) {
+        AppLog.warn('play', '校验解密缓存失败: $e');
+      }
     }
     final dir = Directory(
       p.join((await getTemporaryDirectory()).path, 'xianyu_decrypt'),
     );
-    if (!dir.existsSync()) await dir.create(recursive: true);
-    final list = dir.listSync(followLinks: false).whereType<File>().toList()
-      ..sort((a, b) => a.statSync().modified.compareTo(b.statSync().modified));
-    for (
-      var i = 0;
-      i < list.length - PlayerNotifier._decryptCacheMax + 1;
-      i++
-    ) {
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final list = <({File file, DateTime modified})>[];
+    await for (final e in dir.list(followLinks: false)) {
+      if (e is! File) continue;
       try {
-        list[i].deleteSync();
+        list.add((file: e, modified: (await e.stat()).modified));
+      } catch (err) {
+        AppLog.warn('play', '读取解密缓存时间失败: $err');
+      }
+    }
+    list.sort((a, b) => a.modified.compareTo(b.modified));
+    final removeCount = list.length - PlayerNotifier._decryptCacheMax + 1;
+    for (var i = 0; i < removeCount && i < list.length; i++) {
+      try {
+        await list[i].file.delete();
       } catch (e) {
         AppLog.warn('play', '清理解密缓存旧文件失败: $e');
       }
@@ -36,14 +45,14 @@ extension PlayerNotifierOnline on PlayerNotifier {
       dir.path,
       'dec_${sha256.convert(utf8.encode(url)).toString().substring(0, 24)}.tmp',
     );
-    if (File(dest).existsSync()) {
+    final destFile = File(dest);
+    if (await destFile.exists()) {
       try {
-        final f = File(dest);
-        if (f.lengthSync() > 0) {
+        if (await destFile.length() > 0) {
           _decryptPathCache[url] = dest;
           return dest;
         }
-        f.deleteSync();
+        await destFile.delete();
       } catch (e) {
         AppLog.warn('play', '处理解密缓存文件失败: $e');
       }
@@ -77,10 +86,10 @@ extension PlayerNotifierOnline on PlayerNotifier {
         quality: quality,
       ).timeout(const Duration(seconds: 10));
       final data = decodeJsonMap(raw);
-      final url = data['url'] as String?;
+      final url = jsonStringOrNull(data['url']);
       if (url == null || url.isEmpty) return null;
       final h = data['headers'];
-      final cek = data['cek'] as String?;
+      final cek = jsonStringOrNull(data['cek']);
       AppLog.info(
         'qs',
         '[qsResolve] track=$trackId q=${data['quality']} cek=${cek != null}',
@@ -88,7 +97,7 @@ extension PlayerNotifierOnline on PlayerNotifier {
       return ResolvedMediaUrl(
         url: url,
         headers: h is Map ? h.cast<String, String>() : null,
-        quality: (data['quality'] as String?) ?? quality,
+        quality: jsonStringOrNull(data['quality']) ?? quality,
         cek: (cek == null || cek.isEmpty) ? null : cek,
       );
     } catch (e) {
@@ -104,10 +113,10 @@ extension PlayerNotifierOnline on PlayerNotifier {
     Map<String, dynamic> songJson,
     String quality,
   ) async {
-    final pluginId = songJson['pluginId'] as String? ?? '';
+    final pluginId = jsonStringOrNull(songJson['pluginId']) ?? '';
     if (pluginId.isEmpty) return null;
-    final format = songJson['format'] as String? ?? 'lx';
-    final sourceKey = songJson['source'] as String? ?? '';
+    final format = jsonStringOrNull(songJson['format']) ?? 'lx';
+    final sourceKey = jsonStringOrNull(songJson['source']) ?? '';
     final musicInfo = asJsonMapOrNull(songJson['musicInfo']) ?? {};
     final engine = await _ref.read(pluginEngineProvider.future);
     final source = await _findPluginSource(engine, pluginId);
@@ -130,7 +139,7 @@ extension PlayerNotifierOnline on PlayerNotifier {
       musicInfo,
       quality,
     );
-    final url = result?['url'] as String?;
+    final url = jsonStringOrNull(result?['url']);
     if (result == null || url == null || !PlayerNotifier._isPlayableUrl(url)) {
       return null;
     }
@@ -156,14 +165,14 @@ extension PlayerNotifierOnline on PlayerNotifier {
       final resolved = await engine
           .resolveLxUrl(songInfo, quality)
           .timeout(const Duration(seconds: 8));
-      final url = resolved?['url'] as String?;
+      final url = jsonStringOrNull(resolved?['url']);
       if (url == null || !PlayerNotifier._isPlayableUrl(url)) {
         AppLog.warn('lx', '[lxResolve] 插件 $quality 无结果/非法直链: $url');
         return null;
       }
       return ResolvedMediaUrl(
         url: url,
-        headers: resolved?['headers'] as Map<String, String>?,
+        headers: jsonStringMapOrNull(resolved?['headers']),
       );
     } catch (e) {
       AppLog.error('lx', '[lxResolve] 插件 $quality 异常: $e');

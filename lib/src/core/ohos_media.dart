@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'application_logger.dart';
+import 'json_parse.dart';
 
 /// 鸿蒙本地音乐通道。
 ///
@@ -20,8 +21,8 @@ class OhosMedia {
   static Future<({String folder, int count})> musicDir() async {
     final r = await _ch.invokeMethod<Map<Object?, Object?>>('musicDir');
     return (
-      folder: r?['folder'] as String? ?? '',
-      count: (r?['count'] as num?)?.toInt() ?? 0,
+      folder: jsonStringOrNull(r?['folder']) ?? '',
+      count: jsonNumOrNull(r?['count'])?.toInt() ?? 0,
     );
   }
 
@@ -30,9 +31,9 @@ class OhosMedia {
     try {
       final r = await _ch.invokeMethod<Map<Object?, Object?>>('pickAudio');
       return (
-        folder: r?['folder'] as String? ?? '',
-        imported: (r?['imported'] as num?)?.toInt() ?? 0,
-        total: (r?['total'] as num?)?.toInt() ?? 0,
+        folder: jsonStringOrNull(r?['folder']) ?? '',
+        imported: jsonNumOrNull(r?['imported'])?.toInt() ?? 0,
+        total: jsonNumOrNull(r?['total'])?.toInt() ?? 0,
       );
     } on PlatformException catch (e) {
       // 选择器取消（镜像上多为 cancel）按「未导入」处理，不打扰用户

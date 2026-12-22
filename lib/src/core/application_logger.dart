@@ -93,7 +93,7 @@ String watchLogFileName() {
 Future<String> writeWatchLogFileLocal(String text) async {
   final dir = await getApplicationDocumentsDirectory();
   final folder = Directory('${dir.path}/xianyu_watch_logs');
-  if (!folder.existsSync()) await folder.create(recursive: true);
+  if (!await folder.exists()) await folder.create(recursive: true);
   final file = File('${folder.path}/${watchLogFileName()}');
   await file.writeAsString(text, flush: true);
   return file.path;

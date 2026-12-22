@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/application_logger.dart';
+import '../../core/json_parse.dart';
 import '../../core/watch_fit.dart';
 import '../../favorites/favorites_provider.dart';
 import '../../i18n/i18n.dart';
@@ -13,6 +14,7 @@ import '../../sync/playlist_store.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 import '../local/local_music_hub.dart';
 
 /// 云歌单列表与详情页。
@@ -51,12 +53,7 @@ class _CloudPlaylistsPageState extends ConsumerState<CloudPlaylistsPage> {
       openHubPlayer(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showWatchToast(context, tr('播放失败：{e}', {'e': localizeError(e)}));
     } finally {
       _starting = false;
     }
@@ -236,12 +233,7 @@ class _CloudPlaylistDetailPageState
       updated = await updatePlaylistFromSource(context, ref, _playlist);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('更新失败：{e}', {'e': localizeError(e)})),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        showWatchToast(context, tr('更新失败：{e}', {'e': localizeError(e)}));
       }
     } finally {
       if (mounted) setState(() => _updating = false);
@@ -254,8 +246,10 @@ class _CloudPlaylistDetailPageState
 
   Future<void> _save(CloudPlaylist pl) async {
     final all = await CloudPlaylistStore.loadAll();
-    final i = all.indexWhere((p) => p.cloudId == pl.cloudId);
-    if (i < 0) return;
+    final i = CloudPlaylistStore.resolveIndex(all, pl);
+    if (i < 0) {
+      throw StateError(tr('歌单不存在或已被移除'));
+    }
     all[i] = pl;
     await CloudPlaylistStore.saveAll(all);
   }
@@ -273,12 +267,7 @@ class _CloudPlaylistDetailPageState
     final existing = _playlist.songs.map((s) => s.path).toSet();
     final fresh = added.where((s) => !existing.contains(s.path)).toList();
     if (fresh.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('所选歌曲已在歌单中')),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showWatchToast(context, tr('所选歌曲已在歌单中'));
       return;
     }
     final updated = _playlist.copyWith(songs: [..._playlist.songs, ...fresh]);
@@ -286,22 +275,12 @@ class _CloudPlaylistDetailPageState
       await _save(updated);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('保存失败：{e}', {'e': localizeError(e)})),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showWatchToast(context, tr('保存失败：{e}', {'e': localizeError(e)}));
       return;
     }
     if (!mounted) return;
     setState(() => _playlist = updated);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(tr('已添加 {n} 首歌曲', {'n': fresh.length})),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    showWatchToast(context, tr('已添加 {n} 首歌曲', {'n': fresh.length}));
   }
 
   @override
@@ -395,9 +374,9 @@ CloudSong cloudSongOfFavorite(FavoriteEntry e) {
       final m = jsonDecode(json);
       if (m is Map) {
         final map = m.cast<String, dynamic>();
-        pluginId = map['pluginId'] as String?;
-        source = map['source'] as String?;
-        format = map['format'] as String?;
+        pluginId = jsonStringOrNull(map['pluginId']);
+        source = jsonStringOrNull(map['source']);
+        format = jsonStringOrNull(map['format']);
         final mi = map['musicInfo'];
         if (mi is Map) musicInfo = mi.cast<String, dynamic>();
       }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../core/settings.dart';
 import '../favorites/favorites_provider.dart';
 import '../i18n/i18n.dart';
@@ -37,6 +38,7 @@ class WatchBackupService {
     final playlists = <Map<String, dynamic>>[];
     for (final p in await CloudPlaylistStore.loadAll()) {
       playlists.add({
+        'cloudId': p.cloudId,
         'name': p.name,
         'songs': p.songs.map((e) => e.toJson()).toList(),
         if (p.sourcePluginId != null) 'sourcePluginId': p.sourcePluginId,
@@ -114,7 +116,7 @@ class WatchBackupService {
 
     // 收藏：按 path 去重合并，不覆盖本端已有收藏。
     final favManager = _ref.read(favoritesProvider.notifier);
-    for (final raw in (map['favorites'] as List? ?? [])) {
+    for (final raw in (jsonListOrNull(map['favorites']) ?? [])) {
       if (raw is! Map) continue;
       try {
         final e = FavoriteEntry.fromJson(raw.cast<String, dynamic>());
@@ -126,11 +128,20 @@ class WatchBackupService {
       }
     }
 
-    // 歌单：按歌单名去重合并。
+    // 歌单：按歌单名去重合并；历史备份缺 cloudId 时补发唯一 ID，
+    // 避免多条歌单共享空 id 导致后续编辑互相覆盖。
     final incoming = <CloudPlaylist>[];
-    for (final raw in (map['playlists'] as List? ?? [])) {
+    var importedSeq = 0;
+    for (final raw in (jsonListOrNull(map['playlists']) ?? [])) {
       if (raw is! Map) continue;
-      final pl = CloudPlaylist.fromJson(raw.cast<String, dynamic>());
+      final parsed = CloudPlaylist.fromJson(raw.cast<String, dynamic>());
+      final pl = parsed.cloudId.isEmpty
+          ? parsed.copyWith(
+              cloudId:
+                  'local-${DateTime.now().microsecondsSinceEpoch}-'
+                  '${importedSeq++}',
+            )
+          : parsed;
       if (pl.songs.isNotEmpty) incoming.add(pl);
     }
     if (incoming.isNotEmpty) {
@@ -148,10 +159,10 @@ class WatchBackupService {
     // 插件：脚本相同则跳过，缺失则安装。
     try {
       final manager = _ref.read(pluginManagerProvider.notifier);
-      for (final raw in (map['plugins'] as List? ?? [])) {
+      for (final raw in (jsonListOrNull(map['plugins']) ?? [])) {
         if (raw is! Map) continue;
         final entry = raw.cast<String, dynamic>();
-        final script = entry['script'] as String? ?? '';
+        final script = jsonStringOrNull(entry['script']) ?? '';
         final sourceRaw = entry['source'];
         if (script.trim().isEmpty || sourceRaw is! Map) continue;
         try {
@@ -223,36 +234,57 @@ class WatchBackupService {
   };
 
   AppSettings _settingsFromJson(AppSettings fallback, Map<String, dynamic> j) {
-    int? asInt(String k) => j[k] is num ? (j[k] as num).toInt() : null;
-    bool? asBool(String k) => j[k] is bool ? j[k] as bool : null;
-    double? asDouble(String k) => j[k] is num ? (j[k] as num).toDouble() : null;
-    String? asStr(String k) => j[k] is String ? j[k] as String : null;
+    int? asInt(String k) => j[k] is num ? jsonNum(j[k]).toInt() : null;
+    bool? asBool(String k) => j[k] is bool ? jsonBool(j[k]) : null;
+    double? asDouble(String k) => j[k] is num ? jsonNum(j[k]).toDouble() : null;
+    String? asStr(String k) => j[k] is String ? jsonString(j[k]) : null;
     // 排序表丢失/含脏数据时回落并归一化，不因非字符串元素让整槽设置恢复失败
     final hubOrder = j['hubEntryOrder'] is List
         ? normalizeHubEntryOrder(
-            (j['hubEntryOrder'] as List).whereType<String>().toList(),
+            jsonList(j['hubEntryOrder']).whereType<String>().toList(),
           )
         : null;
+    final rawFormats = j['scanFormats'];
+    final formats = rawFormats is List
+        ? rawFormats
+              .whereType<String>()
+              .where(kSupportedScanFormats.contains)
+              .toList()
+        : null;
+    final rawBehavior = asStr('onlineFailureBehavior');
+    final behavior =
+        rawBehavior != null &&
+            const {'autoswitch', 'skip', 'stop'}.contains(rawBehavior)
+        ? rawBehavior
+        : null;
+    final rawLanguage = asStr('language');
+    final language =
+        rawLanguage != null &&
+            const {'system', 'zhCN', 'zhTW', 'en'}.contains(rawLanguage)
+        ? rawLanguage
+        : null;
     return fallback.copyWith(
-      volume: asDouble('volume'),
-      playMode: asInt('playMode'),
-      playbackSpeed: asDouble('playbackSpeed'),
+      volume: asDouble('volume')?.clamp(0.0, 1.0),
+      playMode: asInt('playMode')?.clamp(0, 2),
+      playbackSpeed: asDouble('playbackSpeed')?.clamp(0.5, 3.0),
       keepScreenOn: asBool('keepScreenOn'),
-      libraryMinDurationSeconds: asInt('libraryMinDurationSeconds'),
-      libraryMinFileSizeMb: asDouble('libraryMinFileSizeMb'),
-      scanFormats: j['scanFormats'] is List
-          ? (j['scanFormats'] as List).whereType<String>().toList()
-          : null,
+      libraryMinDurationSeconds: asInt(
+        'libraryMinDurationSeconds',
+      )?.clamp(0, 86400),
+      libraryMinFileSizeMb: asDouble(
+        'libraryMinFileSizeMb',
+      )?.clamp(0.0, 1024.0),
+      scanFormats: formats,
       watchLinkageEnabled: asBool('watchLinkageEnabled'),
       onlineQuality: asStr('onlineQuality'),
       showLyricsTranslation: asBool('showLyricsTranslation'),
-      lyricFontSize: asInt('lyricFontSize'),
-      lyricOffsetMs: asInt('lyricOffsetMs'),
-      onlineFailureBehavior: asStr('onlineFailureBehavior'),
-      streamCacheSizeMB: asInt('streamCacheSizeMB'),
+      lyricFontSize: asInt('lyricFontSize')?.clamp(0, 3),
+      lyricOffsetMs: asInt('lyricOffsetMs')?.clamp(-100, 100),
+      onlineFailureBehavior: behavior,
+      streamCacheSizeMB: asInt('streamCacheSizeMB')?.clamp(0, 2000),
       autoResumeAfterInterruption: asBool('autoResumeAfterInterruption'),
       showRealQualitySizes: asBool('showRealQualitySizes'),
-      language: asStr('language'),
+      language: language,
       hubEntryOrder: hubOrder,
     );
   }
@@ -281,18 +313,19 @@ Future<String?> readLatestLocalBackupFile() async {
   try {
     final dir = await getApplicationDocumentsDirectory();
     final folder = Directory('${dir.path}/xianyu_watch_backups');
-    if (!folder.existsSync()) return null;
-    final files =
-        folder
-            .listSync()
-            .whereType<File>()
-            .where((f) => f.path.endsWith('.json'))
-            .toList()
-          ..sort(
-            (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
-          );
+    if (!await folder.exists()) return null;
+    final files = <({File file, DateTime modified})>[];
+    await for (final e in folder.list()) {
+      if (e is! File || !e.path.endsWith('.json')) continue;
+      try {
+        files.add((file: e, modified: await e.lastModified()));
+      } catch (err) {
+        AppLog.warn('backup', '读取本地备份信息失败: $err');
+      }
+    }
     if (files.isEmpty) return null;
-    return await files.first.readAsString();
+    files.sort((a, b) => b.modified.compareTo(a.modified));
+    return await files.first.file.readAsString();
   } catch (e) {
     AppLog.warn('backup', '读取本地备份文件失败: $e');
     return null;

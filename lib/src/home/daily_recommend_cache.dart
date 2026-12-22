@@ -43,24 +43,24 @@ class _DailyCache {
       // 解析兜底：缓存算法结构异常按无缓存处理
       return null;
     }
-    final candidates = (j['candidates'] as List? ?? const [])
+    final candidates = (jsonListOrNull(j['candidates']) ?? const [])
         .map(asJsonMap)
         .map(
           (e) => DailyRecommendItem(
-            song: (e['song'] as Map?)?.cast<String, dynamic>() ?? const {},
-            reason: (e['reason'] as String?) ?? '',
-            strategyId: (e['strategyId'] as String?) ?? '',
-            pluginId: (e['pluginId'] as String?) ?? '',
-            pluginFormat: e['pluginFormat'] as String? ?? 'musicfree',
+            song: jsonMapOrNull(e['song'])?.cast<String, dynamic>() ?? const {},
+            reason: jsonStringOrNull(e['reason']) ?? '',
+            strategyId: jsonStringOrNull(e['strategyId']) ?? '',
+            pluginId: jsonStringOrNull(e['pluginId']) ?? '',
+            pluginFormat: jsonStringOrNull(e['pluginFormat']) ?? 'musicfree',
           ),
         )
         .where((c) => c.song.isNotEmpty && c.pluginId.isNotEmpty)
         .toList();
     if (candidates.isEmpty) return null;
     return _DailyCache(
-      ciyuanxiId: (j['ciyuanxiId'] as String?) ?? '',
-      date: (j['date'] as String?) ?? '',
-      batch: (j['batch'] as num?)?.toInt() ?? 0,
+      ciyuanxiId: jsonStringOrNull(j['ciyuanxiId']) ?? '',
+      date: jsonStringOrNull(j['date']) ?? '',
+      batch: jsonNumOrNull(j['batch'])?.toInt() ?? 0,
       algorithm: algorithm,
       candidates: candidates,
     );
@@ -152,14 +152,12 @@ Future<Map<String, _WyTrackPatch>> _fetchWyTrackMeta(List<String> ids) async {
       if (s is! Map) continue;
       final id = (s['id'] ?? '').toString();
       if (!RegExp(r'^\d+$').hasMatch(id)) continue;
-      final al = s['al'] is Map
-          ? (s['al'] as Map).cast<String, dynamic>()
-          : null;
-      final album = s['album'] is Map
-          ? (s['album'] as Map).cast<String, dynamic>()
-          : null;
+      final al = s['al'] is Map ? jsonMapFrom(s['al']) : null;
+      final album = s['album'] is Map ? jsonMapFrom(s['album']) : null;
       final img =
-          (al?['picUrl'] as String?) ?? (album?['picUrl'] as String?) ?? '';
+          jsonStringOrNull(al?['picUrl']) ??
+          jsonStringOrNull(album?['picUrl']) ??
+          '';
       if (img.isEmpty) continue;
       final dtRaw = s['dt'] ?? s['duration'];
       final dur = dtRaw is num && dtRaw > 0 ? dtRaw.toInt() : 0;

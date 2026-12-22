@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/json_parse.dart';
 import '../i18n/i18n.dart';
 import '../plugin/plugin_catalog.dart';
 import '../plugin/plugin_models.dart';
@@ -94,7 +95,7 @@ Future<List<CloudSong>> _fetchSourceSongs(
     final seen = <String>{};
     var page = 1;
     var maxPageSize = 0;
-    final total = (raw['trackCount'] as num?)?.toInt() ?? 0;
+    final total = jsonNumOrNull(raw['trackCount'])?.toInt() ?? 0;
     while (page <= 50) {
       final result = await catalog.getMusicSheetInfoWithEnd(
         source,
@@ -170,7 +171,7 @@ Future<CloudPlaylist> _applySourceSync(
   }
   final updated = playlist.copyWith(songs: nextSongs);
   final all = await CloudPlaylistStore.loadAll();
-  final index = all.indexWhere((p) => p.cloudId == playlist.cloudId);
+  final index = CloudPlaylistStore.resolveIndex(all, playlist);
   if (index >= 0) {
     all[index] = updated;
     await CloudPlaylistStore.saveAll(all);

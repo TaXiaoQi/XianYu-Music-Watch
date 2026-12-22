@@ -23,10 +23,10 @@ class PluginSubscription {
 
   factory PluginSubscription.fromJson(Map<String, dynamic> j) =>
       PluginSubscription(
-        id: (j['id'] as String?) ?? '',
-        name: (j['name'] as String?) ?? '',
-        url: (j['url'] as String?) ?? '',
-        addedAt: (j['addedAt'] as num?)?.toInt() ?? 0,
+        id: jsonStringOrNull(j['id']) ?? '',
+        name: jsonStringOrNull(j['name']) ?? '',
+        url: jsonStringOrNull(j['url']) ?? '',
+        addedAt: jsonNumOrNull(j['addedAt'])?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -120,20 +120,20 @@ class PluginSubscriptionsNotifier
     final knownUrls = state.map((s) => s.url).toSet();
     var added = 0;
     for (final raw in cloud) {
-      final url = (raw['url'] as String?)?.trim() ?? '';
+      final url = jsonStringOrNull(raw['url'])?.trim() ?? '';
       if (url.isEmpty || knownUrls.contains(url)) continue;
       state = [
         ...state,
         PluginSubscription(
-          id: (raw['id'] as String?)?.isNotEmpty == true
-              ? raw['id'] as String
+          id: jsonStringOrNull(raw['id'])?.isNotEmpty == true
+              ? jsonString(raw['id'])
               : 'sub_${DateTime.now().millisecondsSinceEpoch}_$added',
-          name: ((raw['name'] as String?)?.trim().isNotEmpty ?? false)
-              ? raw['name'] as String
+          name: (jsonStringOrNull(raw['name'])?.trim().isNotEmpty ?? false)
+              ? jsonString(raw['name'])
               : _fallbackName(url),
           url: url,
           addedAt:
-              (raw['addedAt'] as num?)?.toInt() ??
+              jsonNumOrNull(raw['addedAt'])?.toInt() ??
               DateTime.now().millisecondsSinceEpoch,
         ),
       ];

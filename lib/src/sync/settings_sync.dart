@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/json_parse.dart';
 import '../core/settings.dart';
 import 'settings_section_map.generated.dart'
     show kCoreCommonSettingKeys, coreSectionAffected;
@@ -72,7 +73,7 @@ AppSettings applyWatchCommonSettings(
     playMode: _iOf(cloud['playMode']) ?? local.playMode,
     keepScreenOn: _bOf(cloud['keepScreenOn']) ?? local.keepScreenOn,
     onlineQuality: cloud['onlineQuality'] is String
-        ? cloud['onlineQuality'] as String
+        ? jsonString(cloud['onlineQuality'])
         : local.onlineQuality,
     libraryMinDurationSeconds:
         _iOf(cloud['libraryMinDurationSeconds']) ??
@@ -165,6 +166,7 @@ Future<Map<String, int>> readWatchCommonTs() async {
   try {
     return sanitizeTsMap(jsonDecode(raw));
   } catch (_) {
+    // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
     return <String, int>{};
   }
 }

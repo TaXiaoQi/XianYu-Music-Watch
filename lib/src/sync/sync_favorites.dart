@@ -7,15 +7,15 @@ extension _SyncFavorites on SyncNotifier {
     final data = await _action('favorites_sync_download', {
       'user_id': _ciyuanxiId,
     });
-    final favs = ((data['favorites'] as List?) ?? const [])
+    final favs = (jsonListOrNull(data['favorites']) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
-    final deletedPaths = ((data['deleted_paths'] as List?) ?? const [])
+    final deletedPaths = (jsonListOrNull(data['deleted_paths']) ?? const [])
         .whereType<String>()
         .toSet();
     final cloudPaths = favs
-        .map((e) => (e['path'] as String?) ?? '')
+        .map((e) => jsonStringOrNull(e['path']) ?? '')
         .where((p) => p.isNotEmpty)
         .toSet();
     final prefs = await SharedPreferences.getInstance();
@@ -49,16 +49,16 @@ extension _SyncFavorites on SyncNotifier {
     if (favs.isEmpty) return;
     final notifier = _ref.read(favoritesProvider.notifier);
     for (final item in favs) {
-      final path = item['path'] as String? ?? '';
+      final path = jsonStringOrNull(item['path']) ?? '';
       if (path.isEmpty) continue;
       final musicInfo = _asMap(item['musicInfo']);
-      var source = item['source'] as String?;
-      var onlineInfoJson = item['onlineInfoJson'] as String?;
+      var source = jsonStringOrNull(item['source']);
+      var onlineInfoJson = jsonStringOrNull(item['onlineInfoJson']);
       final hasMobileJson =
-          (item['onlineSongJson'] as String?)?.isNotEmpty == true ||
+          jsonStringOrNull(item['onlineSongJson'])?.isNotEmpty == true ||
           onlineInfoJson?.isNotEmpty == true;
       if (!hasMobileJson && musicInfo.isNotEmpty) {
-        source ??= musicInfo['source'] as String? ?? _lxSourceOf(path);
+        source ??= jsonStringOrNull(musicInfo['source']) ?? _lxSourceOf(path);
         final mi = <String, dynamic>{'source': source, ...musicInfo};
         if (mi['songmid'] == null) mi['songmid'] = _lxSongmidOf(path);
         onlineInfoJson = jsonEncode(mi);
@@ -70,13 +70,13 @@ extension _SyncFavorites on SyncNotifier {
               .toString(),
           artist: (item['artist'] ?? '').toString(),
           album: (item['album'] ?? '').toString(),
-          durationMs: (item['duration'] as num?)?.toInt() ?? 0,
-          coverUrl: (item['coverUrl'] as String?)?.isNotEmpty == true
-              ? item['coverUrl'] as String?
+          durationMs: jsonNumOrNull(item['duration'])?.toInt() ?? 0,
+          coverUrl: jsonStringOrNull(item['coverUrl'])?.isNotEmpty == true
+              ? jsonStringOrNull(item['coverUrl'])
               : _httpCover(musicInfo['img']),
           source: source,
-          onlineSongJson: item['onlineSongJson'] as String?,
-          onlineQuality: item['onlineQuality'] as String?,
+          onlineSongJson: jsonStringOrNull(item['onlineSongJson']),
+          onlineQuality: jsonStringOrNull(item['onlineQuality']),
           onlineInfoJson: onlineInfoJson,
           addedAt: DateTime.now().millisecondsSinceEpoch,
         ),

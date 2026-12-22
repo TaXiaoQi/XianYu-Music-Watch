@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/auth_provider.dart';
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../effects/sound_effect_provider.dart';
 import '../i18n/i18n.dart';
 import 'player_provider.dart';
@@ -283,10 +284,10 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
     int pendingDaily = 0;
     final today = utc8DayKey(DateTime.now().millisecondsSinceEpoch);
     for (final e in _queue) {
-      final secs = (e['secs'] as num?)?.toInt() ?? 0;
+      final secs = jsonNumOrNull(e['secs'])?.toInt() ?? 0;
       if (secs <= 0) continue;
       pendingTotal += secs;
-      final endedAt = (e['ended_at'] as num?)?.toInt() ?? 0;
+      final endedAt = jsonNumOrNull(e['ended_at'])?.toInt() ?? 0;
       if (utc8DayKey(endedAt * 1000) == today) pendingDaily += secs;
     }
     if (pendingTotal != state.pendingTotal ||
@@ -354,9 +355,10 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
       _lastEchoAt = DateTime.now().millisecondsSinceEpoch;
       _refreshPending(); // 回执快照已含刚入账的秒数，余额重算后归零
       state = state.copyWith(
-        serverTotal: (data['server_total_duration'] as num?)?.toInt() ?? 0,
-        serverDaily: (data['server_daily_duration'] as num?)?.toInt() ?? 0,
-        serverWeekly: (data['server_weekly_duration'] as num?)?.toInt() ?? 0,
+        serverTotal: jsonNumOrNull(data['server_total_duration'])?.toInt() ?? 0,
+        serverDaily: jsonNumOrNull(data['server_daily_duration'])?.toInt() ?? 0,
+        serverWeekly:
+            jsonNumOrNull(data['server_weekly_duration'])?.toInt() ?? 0,
         synced: true,
       );
       _schedulePersist();
@@ -396,9 +398,10 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
       }
       _lastEchoAt = nowMs;
       state = state.copyWith(
-        serverTotal: (data['server_total_duration'] as num?)?.toInt() ?? 0,
-        serverDaily: (data['server_daily_duration'] as num?)?.toInt() ?? 0,
-        serverWeekly: (data['server_weekly_duration'] as num?)?.toInt() ?? 0,
+        serverTotal: jsonNumOrNull(data['server_total_duration'])?.toInt() ?? 0,
+        serverDaily: jsonNumOrNull(data['server_daily_duration'])?.toInt() ?? 0,
+        serverWeekly:
+            jsonNumOrNull(data['server_weekly_duration'])?.toInt() ?? 0,
         synced: true,
       );
       _schedulePersist();
@@ -415,14 +418,18 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
       final raw = prefs.getString('listenStats');
       if (raw != null && raw.isNotEmpty) {
         final m = _decodeFlat(raw);
-        final dailyDate = m['dailyDate'] as String? ?? _today();
+        final dailyDate = jsonStringOrNull(m['dailyDate']) ?? _today();
         final stale = dailyDate != _today();
         state = ListenStatsState(
-          localTotal: (m['localTotal'] as num?)?.toDouble() ?? 0,
-          localDaily: stale ? 0 : (m['localDaily'] as num?)?.toDouble() ?? 0,
-          serverTotal: (m['serverTotal'] as num?)?.toInt() ?? 0,
-          serverDaily: stale ? 0 : (m['serverDaily'] as num?)?.toInt() ?? 0,
-          serverWeekly: (m['serverWeekly'] as num?)?.toInt() ?? 0,
+          localTotal: jsonNumOrNull(m['localTotal'])?.toDouble() ?? 0,
+          localDaily: stale
+              ? 0
+              : jsonNumOrNull(m['localDaily'])?.toDouble() ?? 0,
+          serverTotal: jsonNumOrNull(m['serverTotal'])?.toInt() ?? 0,
+          serverDaily: stale
+              ? 0
+              : jsonNumOrNull(m['serverDaily'])?.toInt() ?? 0,
+          serverWeekly: jsonNumOrNull(m['serverWeekly'])?.toInt() ?? 0,
           synced: m['synced'] == 1,
         );
       }
@@ -435,7 +442,7 @@ class ListenStatsNotifier extends StateNotifier<ListenStatsState>
             if (e is Map &&
                 e['id'] is String &&
                 e['secs'] is num &&
-                (e['secs'] as num) > 0)
+                jsonNum(e['secs']) > 0)
               Map<String, dynamic>.from(e),
         ];
         if (_queue.isNotEmpty) {

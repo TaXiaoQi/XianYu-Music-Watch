@@ -91,6 +91,7 @@ class PikpakProvider extends CloudProvider {
     } on CloudException {
       rethrow;
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       HttpLoginGate.instance.recordFailure(id);
       throw const CloudException('登录失败，请稍后再试');
     }

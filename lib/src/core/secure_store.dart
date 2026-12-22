@@ -26,7 +26,8 @@ class SecureStore {
     try {
       final value = await _storage.read(key: key);
       if (value != null) return value;
-    } catch (_) {
+    } catch (e) {
+      AppLog.debug('secure', '安全存储读取失败，回退本地偏好存储: $e');
       final prefs = await SharedPreferences.getInstance();
       return prefs.getString(key);
     }
@@ -37,7 +38,8 @@ class SecureStore {
         try {
           await _storage.write(key: key, value: legacy);
           await prefs.remove(legacyPrefsKey);
-        } catch (_) {
+        } catch (e) {
+          AppLog.debug('secure', '旧凭据迁移至安全存储失败: $e');
           return legacy;
         }
       }
@@ -81,45 +83,94 @@ class SecureStore {
 // ── 登录 token 加密落盘 ─────────────────────────────────
 //
 // Rust 侧凭据文件（auth-token.txt）里不再存明文 token：写入前先以
-// 安全存储保管的 AES-256 密钥加密（`xy1:<iv>:<密文>` 前缀格式），
+// 安全存储保管的 AES-256 密钥加密（`xy2:<iv>:<密文+tag>` 认证加密格式），
 // 密钥在 Keystore/Keychain 中，文件泄露无法直接还原 token。
+// 读取兼容历史 `xy1:<iv>:<密文>`（AES-256-CBC 无认证）与更早明文。
 
-const String kTokenSealPrefix = 'xy1:';
+/// 历史本地密封前缀：AES-256-CBC（无认证），仅用于读取旧数据。
+const String kLegacyTokenSealPrefix = 'xy1:';
+
+/// 现行本地密封前缀：AES-256-GCM（认证加密）。
+const String kTokenSealPrefix = 'xy2:';
+
 const String _kTokenAesKey = 'xianyu.auth.token_aes_key.v1';
 
-/// 加密 token，返回 `xy1:<iv>:<密文>`。
-Future<String> sealToken(String plain) async {
-  final key = await _loadTokenAesKey();
-  final iv = IV.fromSecureRandom(16);
-  final encrypter = Encrypter(AES(key, mode: AESMode.cbc));
+/// 是否已是密封串（现行 GCM 或历史 CBC 格式）。
+bool isSealedText(String stored) =>
+    stored.startsWith(kTokenSealPrefix) ||
+    stored.startsWith(kLegacyTokenSealPrefix);
+
+/// 以 [key] 做 AES-256-GCM 认证加密，返回 `xy2:<iv>:<密文+tag>`。
+String sealTextWithKey(String plain, Key key) {
+  final iv = IV.fromSecureRandom(12);
+  final encrypter = Encrypter(AES(key, mode: AESMode.gcm));
   final cipher = encrypter.encryptBytes(utf8.encode(plain), iv: iv);
   return '$kTokenSealPrefix${iv.base64}:${cipher.base64}';
 }
 
-/// 解开 [sealToken] 的密文。
-///
-/// - 无 `xy1:` 前缀：旧版明文 token，原样返回（调用方负责重新加密迁移）。
-/// - 前缀格式但解密失败（密钥丢失/密文损坏）：返回 null，按未登录处理。
-Future<String?> unsealToken(String stored) async {
-  if (!stored.startsWith(kTokenSealPrefix)) return stored;
-  final parts = stored.substring(kTokenSealPrefix.length).split(':');
-  if (parts.length != 2) return null;
+/// 解开 `xy2:`（GCM）或 `xy1:`（历史 CBC）密文；格式/认证失败返回 null。
+String? unsealTextWithKey(String stored, Key key) {
   try {
-    final key = await _loadTokenAesKey();
-    final encrypter = Encrypter(AES(key, mode: AESMode.cbc));
+    final String prefix;
+    if (stored.startsWith(kTokenSealPrefix)) {
+      prefix = kTokenSealPrefix;
+    } else if (stored.startsWith(kLegacyTokenSealPrefix)) {
+      prefix = kLegacyTokenSealPrefix;
+    } else {
+      return null;
+    }
+    final parts = stored.substring(prefix.length).split(':');
+    if (parts.length != 2) return null;
+    final mode = prefix == kTokenSealPrefix ? AESMode.gcm : AESMode.cbc;
+    final encrypter = Encrypter(AES(key, mode: mode));
     return encrypter.decrypt(
       Encrypted.fromBase64(parts[1]),
       iv: IV.fromBase64(parts[0]),
     );
-  } catch (_) {
+  } catch (e) {
+    AppLog.debug('secure', '密文解密/认证失败（密钥丢失或数据损坏）: $e');
     return null;
   }
 }
 
-Future<Key> _loadTokenAesKey() async {
+/// 加密 token，返回 `xy2:<iv>:<密文+tag>`。
+Future<String> sealToken(String plain) async =>
+    sealTextWithKey(plain, await _loadTokenAesKey());
+
+/// 解开 [sealToken] 的密文。
+///
+/// - 无 `xy1:`/`xy2:` 前缀：旧版明文 token，原样返回（调用方负责重新加密迁移）。
+/// - 前缀格式但解密失败（密钥丢失/密文损坏/被篡改）：记录告警并返回 null。
+Future<String?> unsealToken(String stored) async {
+  if (!isSealedText(stored)) return stored;
+  final plain = unsealTextWithKey(stored, await _loadTokenAesKey());
+  if (plain == null) {
+    AppLog.warn('secure', 'token 密文解密/认证失败（密钥丢失或数据损坏）');
+  }
+  return plain;
+}
+
+Key? _tokenKey;
+Future<Key>? _tokenKeyLoading;
+
+Future<Key> _loadTokenAesKey() {
+  final cached = _tokenKey;
+  if (cached != null) return Future<Key>.value(cached);
+  final loading = _tokenKeyLoading;
+  if (loading != null) return loading;
+  final f = _loadTokenAesKeyInner();
+  _tokenKeyLoading = f;
+  return f.whenComplete(() {
+    if (identical(_tokenKeyLoading, f)) _tokenKeyLoading = null;
+  });
+}
+
+Future<Key> _loadTokenAesKeyInner() async {
   final stored = await SecureStore.read(_kTokenAesKey);
-  if (stored != null && stored.isNotEmpty) return Key.fromBase64(stored);
+  if (stored != null && stored.isNotEmpty) {
+    return _tokenKey = Key.fromBase64(stored);
+  }
   final key = Key.fromSecureRandom(32);
   await SecureStore.write(_kTokenAesKey, key.base64);
-  return key;
+  return _tokenKey = key;
 }

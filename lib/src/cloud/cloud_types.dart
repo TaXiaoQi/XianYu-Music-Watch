@@ -182,7 +182,7 @@ class CloudAccount {
         asJsonMapOrNull(j['cred'])?.map((k, v) => MapEntry(k, v.toString())) ??
         const {},
     boundAt: DateTime.fromMillisecondsSinceEpoch(
-      (j['boundAt'] as num?)?.toInt() ?? 0,
+      jsonNumOrNull(j['boundAt'])?.toInt() ?? 0,
     ),
   );
 }
@@ -254,7 +254,7 @@ class CloudFile {
     id: (j['id'] ?? '').toString(),
     name: (j['name'] ?? '').toString(),
     isDir: j['isDir'] == true,
-    size: (j['size'] as num?)?.toInt() ?? 0,
+    size: jsonNumOrNull(j['size'])?.toInt() ?? 0,
     parentId: j['parentId']?.toString(),
     path: j['path']?.toString(),
     token: j['token']?.toString(),

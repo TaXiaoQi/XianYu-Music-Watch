@@ -15,6 +15,7 @@ import '../common/full_dialog.dart';
 import '../common/rotary_input.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 
 part 'account_avatar.dart';
 part 'account_password_login.dart';
@@ -63,12 +64,7 @@ class _AccountViewState extends ConsumerState<AccountView> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (!ref.read(authProvider).sessionExpired) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('登录已过期，请重新登录')),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        showWatchToast(context, tr('登录已过期，请重新登录'));
         ref.read(authProvider.notifier).consumeSessionExpired();
       });
     }
@@ -204,11 +200,10 @@ class _AccountViewState extends ConsumerState<AccountView> {
         onPressed: () async {
           await ref.read(authProvider.notifier).logout();
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(tr('已退出登录')),
-                duration: const Duration(seconds: 1),
-              ),
+            showWatchToast(
+              context,
+              tr('已退出登录'),
+              duration: const Duration(seconds: 1),
             );
           }
         },

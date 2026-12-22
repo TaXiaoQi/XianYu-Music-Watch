@@ -44,37 +44,37 @@ class DailyRecommendAlgorithm {
       final rustJson = parseRecommendDsl(json: jsonEncode(j));
       if (rustJson != null) {
         final r = decodeJsonMap(rustJson);
-        final strategies = (r['strategies'] as List? ?? const [])
+        final strategies = (jsonListOrNull(r['strategies']) ?? const [])
             .map(asJsonMap)
             .map(
               (e) => DailyRecommendStrategy(
-                id: (e['id'] as String?) ?? '',
-                type: (e['type'] as String?) ?? '',
-                weight: (e['weight'] as num?)?.toDouble() ?? 0,
-                queries: (e['queries'] as List? ?? const [])
+                id: jsonStringOrNull(e['id']) ?? '',
+                type: jsonStringOrNull(e['type']) ?? '',
+                weight: jsonNumOrNull(e['weight'])?.toDouble() ?? 0,
+                queries: (jsonListOrNull(e['queries']) ?? const [])
                     .map((q) => q.toString())
                     .toList(),
-                reason: (e['reason'] as String?) ?? '',
+                reason: jsonStringOrNull(e['reason']) ?? '',
               ),
             )
             .toList();
-        final exclusions = (r['exclusions'] as List? ?? const [])
+        final exclusions = (jsonListOrNull(r['exclusions']) ?? const [])
             .map(asJsonMap)
             .map(
               (e) => (
-                title: (e['title'] as String?) ?? '',
-                artist: (e['artist'] as String?) ?? '',
+                title: jsonStringOrNull(e['title']) ?? '',
+                artist: jsonStringOrNull(e['artist']) ?? '',
               ),
             )
             .toList();
         return DailyRecommendAlgorithm(
           raw: j,
-          date: (r['date'] as String?) ?? '',
-          dailySeed: (r['daily_seed'] as num?)?.toInt() ?? 0,
-          targetCount: (r['target_count'] as num?)?.toInt() ?? 30,
+          date: jsonStringOrNull(r['date']) ?? '',
+          dailySeed: jsonNumOrNull(r['daily_seed'])?.toInt() ?? 0,
+          targetCount: jsonNumOrNull(r['target_count'])?.toInt() ?? 30,
           strategies: strategies,
           exclusions: exclusions,
-          topArtistNames: (r['top_artist_names'] as List? ?? const [])
+          topArtistNames: (jsonListOrNull(r['top_artist_names']) ?? const [])
               .map((e) => e.toString())
               .toList(),
         );
@@ -83,18 +83,18 @@ class DailyRecommendAlgorithm {
       // native 库未加载或 Core 解析失败：走本地 fallback
     }
     // 本地 fallback：与 Core parse_dsl 语义对齐的原始实现。
-    final strategies = (j['strategies'] as List? ?? const [])
+    final strategies = (jsonListOrNull(j['strategies']) ?? const [])
         .map(asJsonMap)
         .map(
           (e) => DailyRecommendStrategy(
-            id: (e['id'] as String?) ?? '',
-            type: (e['type'] as String?) ?? '',
-            weight: (e['weight'] as num?)?.toDouble() ?? 0,
-            queries: (e['queries'] as List? ?? const [])
+            id: jsonStringOrNull(e['id']) ?? '',
+            type: jsonStringOrNull(e['type']) ?? '',
+            weight: jsonNumOrNull(e['weight'])?.toDouble() ?? 0,
+            queries: (jsonListOrNull(e['queries']) ?? const [])
                 .map((q) => q.toString().trim())
                 .where((q) => q.isNotEmpty)
                 .toList(),
-            reason: (e['reason'] as String?) ?? '',
+            reason: jsonStringOrNull(e['reason']) ?? '',
           ),
         )
         .where((s) => s.queries.isNotEmpty && s.weight > 0)
@@ -103,26 +103,26 @@ class DailyRecommendAlgorithm {
       throw FormatException(tr('算法数据无效'));
     }
     final exclusions =
-        (asJsonMapOrNull(j['exclusions'])?['songs'] as List? ?? const [])
+        (jsonListOrNull(asJsonMapOrNull(j['exclusions'])?['songs']) ?? const [])
             .map(asJsonMap)
             .map(
               (e) => (
-                title: (e['title'] as String?) ?? '',
-                artist: (e['artist'] as String?) ?? '',
+                title: jsonStringOrNull(e['title']) ?? '',
+                artist: jsonStringOrNull(e['artist']) ?? '',
               ),
             )
             .toList();
     final profile = asJsonMapOrNull(j['profile']);
-    final topArtists = (profile?['top_artists'] as List? ?? const [])
+    final topArtists = (jsonListOrNull(profile?['top_artists']) ?? const [])
         .map(asJsonMap)
-        .map((e) => (e['name'] as String?) ?? '')
+        .map((e) => jsonStringOrNull(e['name']) ?? '')
         .where((s) => s.isNotEmpty)
         .toList();
     return DailyRecommendAlgorithm(
       raw: j,
-      date: (j['date'] as String?) ?? '',
-      dailySeed: (j['daily_seed'] as num?)?.toInt() ?? 0,
-      targetCount: (j['target_count'] as num?)?.toInt() ?? 30,
+      date: jsonStringOrNull(j['date']) ?? '',
+      dailySeed: jsonNumOrNull(j['daily_seed'])?.toInt() ?? 0,
+      targetCount: jsonNumOrNull(j['target_count'])?.toInt() ?? 30,
       strategies: strategies,
       exclusions: exclusions,
       topArtistNames: topArtists.take(3).toList(),
@@ -152,7 +152,7 @@ class DailyRecommendItem {
   String? get coverUrl {
     final resolved = resolveSongCoverUrl(song);
     if (resolved != null && resolved.isNotEmpty) return resolved;
-    return song['img'] as String?;
+    return jsonStringOrNull(song['img']);
   }
 
   int get durationMs =>

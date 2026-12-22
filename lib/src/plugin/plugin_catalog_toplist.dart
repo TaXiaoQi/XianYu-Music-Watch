@@ -142,8 +142,9 @@ extension PluginCatalogToplist on PluginCatalogService {
         final key = '${source.id}|${b.id}';
         final hit = cache[key];
         if (hit != null &&
-            now - ((hit['ts'] as num?)?.toInt() ?? 0) < _topListCoverTtlMs) {
-          final c = hit['cover'] as String?;
+            now - (jsonNumOrNull(hit['ts'])?.toInt() ?? 0) <
+                _topListCoverTtlMs) {
+          final c = jsonStringOrNull(hit['cover']);
           if (c != null && c.isNotEmpty) resolved[b] = c;
           return;
         }

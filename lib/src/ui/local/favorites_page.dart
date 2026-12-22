@@ -7,6 +7,7 @@ import '../../i18n/i18n.dart';
 import '../../player/player_provider.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 import '../home/cloud_playlists_page.dart';
 import 'local_music_hub.dart';
 
@@ -99,12 +100,7 @@ class FavoritesPage extends ConsumerWidget {
           .playQueue(items, startIndex: index);
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showWatchToast(context, tr('播放失败：{e}', {'e': localizeError(e)}));
       return;
     }
     if (!context.mounted) return;

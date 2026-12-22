@@ -1,7 +1,7 @@
 // 网盘凭据本地加密存储。
 //
-// 复刻 secure_store.dart 的 sealToken 模式：凭据 JSON → AES-256-CBC
-// 加密（`xy1:<iv>:<密文>` 前缀格式）→ SecureStore。AES 密钥独立于登录
+// 本地落盘：凭据 JSON → AES-256-GCM 认证加密（`xy2:<iv>:<密文+tag>`）→
+// SecureStore，读取兼容历史 `xy1:`（AES-256-CBC）密文。AES 密钥独立于登录
 // token 密钥（`xianyu.cloud.aes_key.v1`），密钥丢失时按未绑定处理。
 //
 // 结构 `{providerId: [CloudAccount]}`（每盘多账号）。
@@ -73,9 +73,21 @@ class CloudCredentialsStore extends ChangeNotifier {
   /// 绑定/解绑/凭据轮换都会触发，回调内自行处理登录态与防抖。
   static void Function()? onPersisted;
 
-  Future<Key> _aesKey() async {
+  Future<Key> _aesKey() {
     final cached = _key;
-    if (cached != null) return cached;
+    if (cached != null) return Future<Key>.value(cached);
+    final loading = _keyLoading;
+    if (loading != null) return loading;
+    final f = _aesKeyInner();
+    _keyLoading = f;
+    return f.whenComplete(() {
+      if (identical(_keyLoading, f)) _keyLoading = null;
+    });
+  }
+
+  Future<Key>? _keyLoading;
+
+  Future<Key> _aesKeyInner() async {
     final stored = await SecureStore.read(_kCloudAesKey);
     if (stored != null && stored.isNotEmpty) {
       return _key = Key.fromBase64(stored);
@@ -93,6 +105,8 @@ class CloudCredentialsStore extends ChangeNotifier {
     ),
   );
 
+  /// 跨设备同步载荷线上格式：保持 `xy1:`（AES-256-CBC）兼容旧客户端，
+  /// 不随本地存储升级为 GCM；格式迁移需三端同步发版。
   Future<String> _sealWithKey(String plain, Key key) async {
     final iv = IV.fromSecureRandom(16);
     final encrypter = Encrypter(AES(key, mode: AESMode.cbc));
@@ -100,10 +114,11 @@ class CloudCredentialsStore extends ChangeNotifier {
     return '$_kCloudSealPrefix${iv.base64}:${cipher.base64}';
   }
 
+  /// 本地落盘：AES-256-GCM 认证加密（`xy2:`）。
   Future<String> _seal(String plain) async =>
-      _sealWithKey(plain, await _aesKey());
+      sealTextWithKey(plain, await _aesKey());
 
-  /// 密钥就绪后同步解密；密文损坏/密钥不匹配返回 null。
+  /// 解开同步载荷（仅 `xy1:` 线上格式）。
   String? _unsealWithKey(String stored, Key key) {
     if (!stored.startsWith(_kCloudSealPrefix)) return null;
     final parts = stored.substring(_kCloudSealPrefix.length).split(':');
@@ -114,17 +129,36 @@ class CloudCredentialsStore extends ChangeNotifier {
         Encrypted.fromBase64(parts[1]),
         iv: IV.fromBase64(parts[0]),
       );
-    } catch (_) {
+    } catch (e) {
+      AppLog.warn('cloud', '网盘同步凭据解密失败（密钥不匹配或数据损坏）: $e');
       return null;
     }
   }
 
-  Future<String?> _unseal(String stored) async =>
-      _unsealWithKey(stored, await _aesKey());
+  /// 本地读取：兼容现行 `xy2:`（GCM）与历史 `xy1:`（CBC）。
+  Future<String?> _unseal(String stored) async {
+    final plain = unsealTextWithKey(stored, await _aesKey());
+    if (plain == null) {
+      AppLog.warn('cloud', '网盘凭据解密/认证失败（密钥丢失或数据损坏）');
+    }
+    return plain;
+  }
 
-  Future<Map<String, List<CloudAccount>>> _ensureLoaded() async {
+  Future<Map<String, List<CloudAccount>>> _ensureLoaded() {
     final cached = _cache;
-    if (cached != null) return cached;
+    if (cached != null) return Future.value(cached);
+    final loading = _loadFuture;
+    if (loading != null) return loading;
+    final f = _ensureLoadedInner();
+    _loadFuture = f;
+    return f.whenComplete(() {
+      if (identical(_loadFuture, f)) _loadFuture = null;
+    });
+  }
+
+  Future<Map<String, List<CloudAccount>>>? _loadFuture;
+
+  Future<Map<String, List<CloudAccount>>> _ensureLoadedInner() async {
     final map = <String, List<CloudAccount>>{};
     try {
       final stored = await SecureStore.read(_kCloudCredsKey);
@@ -167,8 +201,8 @@ class CloudCredentialsStore extends ChangeNotifier {
       final raw = await SecureStore.read(_kCloudSyncMetaKey);
       if (raw == null || raw.isEmpty) return;
       final meta = decodeJsonMap(raw);
-      _changeAt = meta['changeAt'] is int ? meta['changeAt'] as int : null;
-      _syncedAt = meta['syncedAt'] is int ? meta['syncedAt'] as int : null;
+      _changeAt = meta['changeAt'] is int ? jsonInt(meta['changeAt']) : null;
+      _syncedAt = meta['syncedAt'] is int ? jsonInt(meta['syncedAt']) : null;
     } catch (e) {
       AppLog.warn('cloud', '同步时钟读取失败: $e');
     }

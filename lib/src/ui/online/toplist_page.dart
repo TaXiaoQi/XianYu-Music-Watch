@@ -16,6 +16,7 @@ import '../../plugin/plugin_search.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 import '../local/local_music_hub.dart';
 
 /// 音源榜单列表页。
@@ -277,12 +278,7 @@ class _TopListDetailPageState extends ConsumerState<TopListDetailPage> {
       openHubPlayer(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showWatchToast(context, tr('播放失败：{e}', {'e': localizeError(e)}));
     } finally {
       _starting = false;
     }

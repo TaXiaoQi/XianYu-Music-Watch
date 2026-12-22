@@ -610,4 +610,6 @@ const Map<String, String> enDictWatch = {
   '安装失败': 'Install failed',
   '获取脚本失败': 'Failed to fetch script',
   '网络请求失败': 'Network request failed',
+  '歌单不存在或已被移除': 'Playlist does not exist or has been removed',
+  '更新链接无效': 'Invalid update link',
 };

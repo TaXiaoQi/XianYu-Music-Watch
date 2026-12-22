@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../i18n/i18n.dart';
 import '../player/player_provider.dart';
 import '../rust/api.dart';
@@ -14,12 +15,11 @@ import 'plugin_engine.dart';
 import 'plugin_host_fallback.dart';
 import 'plugin_models.dart';
 
-part 'plugin_catalog_import.dart';
-part 'plugin_catalog_sheet.dart';
-
 part 'plugin_catalog_helpers.dart';
+part 'plugin_catalog_import.dart';
 part 'plugin_catalog_internal.dart';
 part 'plugin_catalog_search.dart';
+part 'plugin_catalog_sheet.dart';
 part 'plugin_catalog_toplist.dart';
 
 // 榜单封面回填缓存：部分 MF 插件的榜单 API 不返回封面（如 bilibili 每周必看/
@@ -61,13 +61,14 @@ Future<void> _saveTopListCoverCache(
   try {
     final now = DateTime.now().millisecondsSinceEpoch;
     cache.removeWhere(
-      (k, v) => now - ((v['ts'] as num?)?.toInt() ?? 0) >= _topListCoverTtlMs,
+      (k, v) =>
+          now - (jsonNumOrNull(v['ts'])?.toInt() ?? 0) >= _topListCoverTtlMs,
     );
     if (cache.length > 300) {
       final keys = cache.keys.toList()
         ..sort(
-          (a, b) => ((cache[a]?['ts'] as num?)?.toInt() ?? 0).compareTo(
-            (cache[b]?['ts'] as num?)?.toInt() ?? 0,
+          (a, b) => (jsonNumOrNull(cache[a]?['ts'])?.toInt() ?? 0).compareTo(
+            jsonNumOrNull(cache[b]?['ts'])?.toInt() ?? 0,
           ),
         );
       for (final k in keys.take(cache.length - 300)) {

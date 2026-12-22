@@ -37,7 +37,7 @@ String? pluginIdFromOnlineSongJson(String? onlineSongJson) {
   if (onlineSongJson == null || onlineSongJson.isEmpty) return null;
   try {
     final json = decodeJsonMap(onlineSongJson);
-    return json['pluginId'] as String?;
+    return jsonStringOrNull(json['pluginId']);
   } on FormatException catch (e) {
     AppLog.debug('source', '解析在线歌曲来源标签失败: $e');
     return null;

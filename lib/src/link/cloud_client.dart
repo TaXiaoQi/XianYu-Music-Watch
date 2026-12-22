@@ -124,7 +124,7 @@ class CloudLinkClient {
           _eventCtrl.add(
             CloudLinkEvent._(
               CloudLinkEvent.ready,
-              peerName: (map['peer'] as String?) ?? '',
+              peerName: jsonStringOrNull(map['peer']) ?? '',
             ),
           );
         case 'peer_lost':

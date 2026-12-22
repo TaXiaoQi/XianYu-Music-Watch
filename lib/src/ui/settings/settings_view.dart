@@ -9,6 +9,8 @@ import '../../backup/watch_backup.dart';
 import '../../core/app_version.dart';
 import '../../core/application_logger.dart';
 import '../../core/haptics.dart';
+import '../../core/json_parse.dart';
+import '../../core/safe_url.dart';
 import '../../core/settings.dart';
 import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
