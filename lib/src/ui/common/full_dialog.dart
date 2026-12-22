@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import 'press_scale.dart';
 import 'theme_colors.dart';
+import 'watch_fit.dart';
 
 Future<T?> showFullDialog<T>({
   required BuildContext context,

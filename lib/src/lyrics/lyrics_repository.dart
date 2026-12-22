@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/db_path.dart';
 import '../core/json_parse.dart';
-import '../player/player_provider.dart';
+import '../core/playback_models.dart';
 import '../plugin/fallback_modules/registry.dart';
 import '../plugin/fallback_modules/types.dart';
 import '../plugin/plugin_engine.dart';

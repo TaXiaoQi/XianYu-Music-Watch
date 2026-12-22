@@ -1,5 +1,5 @@
 import 'dart:async';
-import '../player/media_url.dart';
+import '../core/media_url.dart';
 import '../rust/api.dart' as frb;
 import 'plugin_engine.dart';
 import 'plugin_models.dart';

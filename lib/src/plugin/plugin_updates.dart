@@ -6,12 +6,12 @@ import 'package:crypto/crypto.dart';
 import '../core/application_logger.dart';
 import '../core/json_parse.dart';
 import '../rust/api.dart' as frb;
-import '../sync/plugin_update_tombstones.dart';
 import 'plugin_engine.dart';
 import 'plugin_models.dart';
 import 'plugin_preferences.dart';
 import 'plugin_provider.dart';
 import 'plugin_subscriptions.dart';
+import 'plugin_update_tombstones.dart';
 
 /// 插件更新检查结果。
 class PluginUpdateCheckResult {

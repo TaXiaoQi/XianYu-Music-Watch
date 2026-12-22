@@ -7,7 +7,6 @@ import 'package:wearable_rotary/wearable_rotary.dart';
 
 import '../../core/application_logger.dart';
 import '../../core/haptics.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../player/online_quality_probe.dart';
 import '../common/full_dialog.dart';
@@ -16,6 +15,7 @@ import '../common/press_scale.dart';
 import '../common/rotary_input.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
 import 'effects_page.dart';
 import 'player_source.dart';

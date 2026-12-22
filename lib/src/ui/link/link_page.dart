@@ -1,16 +1,17 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_mode.dart';
 import '../../core/settings.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../link/link_provider.dart';
 import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../controller/watch_controller_page.dart';
 import '../pair/pair_view.dart';
 

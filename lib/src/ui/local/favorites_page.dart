@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/watch_fit.dart';
 import '../../favorites/favorites_provider.dart';
 import '../../i18n/i18n.dart';
 import '../../player/player_provider.dart';
+import '../common/hub_navigation.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
 import '../home/cloud_playlists_page.dart';
-import 'local_music_hub.dart';
 
 /// 本地收藏页。
 class FavoritesPage extends ConsumerWidget {

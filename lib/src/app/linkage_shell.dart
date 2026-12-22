@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/app_mode.dart';
-import '../../core/watch_fit.dart';
-import '../../i18n/i18n.dart';
-import '../common/full_dialog.dart';
-import '../common/stepped_list.dart';
-import '../common/theme_colors.dart';
-import '../controller/watch_controller_page.dart';
-import 'link_page.dart';
+import '../core/app_mode.dart';
+import '../i18n/i18n.dart';
+import '../ui/common/full_dialog.dart';
+import '../ui/common/stepped_list.dart';
+import '../ui/common/theme_colors.dart';
+import '../ui/common/watch_fit.dart';
+import '../ui/controller/watch_controller_page.dart';
+import '../ui/link/link_page.dart';
 
 /// 联动模式主壳。
-class LinkageHome extends ConsumerStatefulWidget {
-  const LinkageHome({super.key});
+class LinkageShell extends ConsumerStatefulWidget {
+  const LinkageShell({super.key});
 
   @override
-  ConsumerState<LinkageHome> createState() => _LinkageHomeState();
+  ConsumerState<LinkageShell> createState() => _LinkageHomeState();
 }
 
-class _LinkageHomeState extends ConsumerState<LinkageHome> {
+class _LinkageHomeState extends ConsumerState<LinkageShell> {
   Future<void> _toStandalone() async {
     final ok = await showFullConfirm(
       context,

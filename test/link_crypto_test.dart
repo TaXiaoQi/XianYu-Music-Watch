@@ -51,7 +51,8 @@ void main() {
     final cipher = LinkFrameCipher(enc, mac);
     expect(
       cipher.sealWithIv(0x20, '{"a":1}', iv),
-      '{"e":"AAECAwQFBgcICQoLDA0OD1puBFcI+3GWiww0Hzjy29DH3QZH+ueCvog0st8DsgpToIZ5X+BH1CR9TyX0laHX"}',
+      '{"e":"AAECAwQFBgcICQoLDA0OD1puBFcI+3GWiww0Hzjy29DH3QZH+ueCvog0st8D'
+      'sgpToIZ5X+BH1CR9TyX0laHX"}',
     );
     // derive 与 Rust FrameCipher::derive 测试向量一致
     final master = List<int>.generate(32, (i) => i);

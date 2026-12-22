@@ -11,12 +11,12 @@ import '../core/db_path.dart';
 import '../core/rust_init.dart';
 import '../i18n/i18n.dart';
 import '../rust/api.dart' as frb;
-import '../sync/plugin_update_tombstones.dart';
 import 'baka_plugin_manager.dart';
 import 'plugin_engine.dart';
 import 'plugin_models.dart';
 import 'plugin_store.dart';
 import 'plugin_subscriptions.dart';
+import 'plugin_update_tombstones.dart';
 import 'plugin_user_vars.dart';
 
 const _bilibiliCookieKeys = {

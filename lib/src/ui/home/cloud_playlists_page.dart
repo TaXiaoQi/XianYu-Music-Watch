@@ -5,17 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/application_logger.dart';
 import '../../core/json_parse.dart';
-import '../../core/watch_fit.dart';
 import '../../favorites/favorites_provider.dart';
 import '../../i18n/i18n.dart';
 import '../../player/player_provider.dart';
-import '../../sync/playlist_source_update.dart';
 import '../../sync/playlist_store.dart';
+import '../common/hub_navigation.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
-import '../local/local_music_hub.dart';
+import 'cloud_playlist_source_update.dart';
 
 /// 云歌单列表与详情页。
 class CloudPlaylistsPage extends ConsumerStatefulWidget {

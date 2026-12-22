@@ -6,8 +6,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../rust/api.dart' as frb;
+import 'app_settings.dart';
 import 'application_logger.dart';
-import 'settings.dart';
 
 // ===========================================================================
 // 设置统一后端（xianyu_core settings_store）：与移动端/桌面端同构的 kv 存储。

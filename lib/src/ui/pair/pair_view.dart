@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/application_logger.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../link/link_provider.dart';
 import '../../link/rfcomm_client.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 
 /// 蓝牙配对设备页。
 class PairView extends ConsumerStatefulWidget {

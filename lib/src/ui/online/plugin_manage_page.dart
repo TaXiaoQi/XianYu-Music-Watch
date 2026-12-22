@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,7 +8,6 @@ import '../../cloud/cloud_credentials_store.dart';
 import '../../cloud/cloud_registry.dart';
 import '../../core/app_version.dart';
 import '../../core/application_logger.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../plugin/cloud_source_prefs.dart';
 import '../../plugin/plugin_models.dart';
@@ -19,6 +19,7 @@ import '../common/press_scale.dart';
 import '../common/source_tag.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
 
 part 'plugin_manage_widgets.dart';

@@ -7,14 +7,14 @@ import '../../cloud/cloud_credentials_store.dart';
 import '../../cloud/cloud_provider.dart';
 import '../../cloud/cloud_registry.dart';
 import '../../cloud/cloud_types.dart';
-import '../../core/watch_fit.dart';
 import '../../i18n/i18n.dart';
 import '../../player/player_provider.dart';
 import '../common/full_dialog.dart';
+import '../common/hub_navigation.dart';
 import '../common/rotary_input.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 import '../common/watch_toast.dart';
-import '../local/local_music_hub.dart' show openHubPlayer;
 
 /// 网盘浏览页：目录浏览 + 点播音频文件（手表小屏排布）。
 ///

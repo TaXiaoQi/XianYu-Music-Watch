@@ -107,6 +107,7 @@ extension LinkControllerAuthTransport on LinkController {
     try {
       phonePub = base64Decode(phoneEph);
     } catch (_) {
+      // 兜底：对端临时公钥非法，按鉴权失败断开重连
       _killLink(reschedule: true);
       return;
     }

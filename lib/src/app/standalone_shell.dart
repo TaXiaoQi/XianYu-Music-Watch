@@ -1,46 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/settings.dart';
-import '../../core/watch_fit.dart';
-import '../../favorites/favorites_provider.dart';
-import '../../i18n/i18n.dart';
-import '../../lyrics/lyric_model.dart';
-import '../../lyrics/lyrics_repository.dart';
-import '../../player/player_provider.dart';
-import '../../plugin/plugin_provider.dart';
-import '../account/account_view.dart';
-import '../common/root_back_scope.dart';
-import '../common/stepped_list.dart';
-import '../common/theme_colors.dart';
-import '../home/cloud_playlists_page.dart';
-import '../home/daily_recommend_page.dart';
-import '../link/link_page.dart';
-import '../online/search_page.dart';
-import '../online/toplist_page.dart';
-import '../player/cover_backdrop.dart';
-import '../player/lyrics_view.dart';
-import '../player/page_dots.dart';
-import '../player/play_page_body.dart';
-import '../player/player_source.dart';
-import '../settings/settings_view.dart';
-import 'favorites_page.dart';
-import 'local_library_view.dart';
-
-final localHubPageProvider = StateProvider<int>((ref) => 1);
-
-/// 独立模式播放页在功能页容器中的下标（0=功能 1=播放 2=歌词）
-const int kHubPlayPageIndex = 1;
-
-/// 从任意入口起播后回到根路由的播放页：清空压在根页之上的页面栈，
-/// 并把根 PageView 切到播放页（含从搜索/榜单/本地库/网盘/歌单进入的场景）。
-void openHubPlayer(BuildContext context) {
-  ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(localHubPageProvider.notifier).state = kHubPlayPageIndex;
-  Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
-}
+import '../core/settings.dart';
+import '../favorites/favorites_provider.dart';
+import '../i18n/i18n.dart';
+import '../lyrics/lyric_model.dart';
+import '../lyrics/lyrics_repository.dart';
+import '../player/player_provider.dart';
+import '../plugin/plugin_provider.dart';
+import '../ui/account/account_view.dart';
+import '../ui/common/hub_navigation.dart';
+import '../ui/common/root_back_scope.dart';
+import '../ui/common/stepped_list.dart';
+import '../ui/common/theme_colors.dart';
+import '../ui/common/watch_fit.dart';
+import '../ui/home/cloud_playlists_page.dart';
+import '../ui/home/daily_recommend_page.dart';
+import '../ui/link/link_page.dart';
+import '../ui/local/favorites_page.dart';
+import '../ui/local/local_library_view.dart';
+import '../ui/online/search_page.dart';
+import '../ui/online/toplist_page.dart';
+import '../ui/player/cover_backdrop.dart';
+import '../ui/player/lyrics_view.dart';
+import '../ui/player/page_dots.dart';
+import '../ui/player/play_page_body.dart';
+import '../ui/player/player_source.dart';
+import '../ui/settings/settings_view.dart';
 
 /// 条件入口：每日推荐/音源榜单需启用插件，其余常驻。
 /// 条件项隐藏后其余项按自定义顺序紧缩排列（对齐桌面端
@@ -63,14 +49,14 @@ final _localLyricsProvider =
     });
 
 /// 独立模式主壳（来源/播放/歌词三页）。
-class LocalMusicHub extends ConsumerStatefulWidget {
-  const LocalMusicHub({super.key});
+class StandaloneShell extends ConsumerStatefulWidget {
+  const StandaloneShell({super.key});
 
   @override
-  ConsumerState<LocalMusicHub> createState() => _LocalMusicHubState();
+  ConsumerState<StandaloneShell> createState() => _StandaloneShellState();
 }
 
-class _LocalMusicHubState extends ConsumerState<LocalMusicHub> {
+class _StandaloneShellState extends ConsumerState<StandaloneShell> {
   late final PageController _pageCtrl;
   late int _page;
   ProviderSubscription<int>? _pageSub;

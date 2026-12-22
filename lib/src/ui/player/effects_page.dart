@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/haptics.dart';
-import '../../core/watch_fit.dart';
 import '../../effects/sound_effect_provider.dart';
 import '../../i18n/i18n.dart';
 import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_fit.dart';
 
 part 'effects_advanced_model.dart';
 part 'effects_advanced_pages.dart';

@@ -4,11 +4,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:xianyu_watch/src/core/media_url.dart';
 import 'package:xianyu_watch/src/home/daily_recommend.dart';
 import 'package:xianyu_watch/src/i18n/i18n.dart';
 import 'package:xianyu_watch/src/i18n/s2t_table.dart';
 import 'package:xianyu_watch/src/lyrics/lyrics_repository.dart';
-import 'package:xianyu_watch/src/player/media_url.dart';
 import 'package:xianyu_watch/src/rust/frb_generated.dart' show RustLib;
 
 // ====== 第六波 Core 接入：Rust Core 与 Dart fallback 双路径 ======
