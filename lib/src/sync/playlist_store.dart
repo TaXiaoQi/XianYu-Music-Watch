@@ -39,18 +39,19 @@ class CloudSong {
       path.startsWith('https://');
 
   factory CloudSong.fromJson(Map<String, dynamic> j) {
-    final rawPath = j['localPath'] as String? ?? j['path'] as String? ?? '';
+    final rawPath =
+        jsonStringOrNull(j['localPath']) ?? jsonStringOrNull(j['path']) ?? '';
     final musicInfo = j['musicInfo'] is Map
-        ? (j['musicInfo'] as Map).cast<String, dynamic>()
+        ? jsonMapFrom(j['musicInfo'])
         : const <String, dynamic>{};
     return CloudSong(
       path: rawPath,
       title: (j['title'] ?? j['name'] ?? '').toString(),
       artist: (j['artist'] ?? '').toString(),
       album: (j['album'] ?? '').toString(),
-      durationSec: (((j['duration'] as num?) ?? 0) / 1000).round(),
-      coverUrl: (j['coverUrl'] as String?)?.isNotEmpty == true
-          ? j['coverUrl'] as String
+      durationSec: ((jsonNumOrNull(j['duration']) ?? 0) / 1000).round(),
+      coverUrl: jsonStringOrNull(j['coverUrl'])?.isNotEmpty == true
+          ? jsonString(j['coverUrl'])
           : null,
       pluginId: (j['pluginId'] ?? '').toString(),
       source: (j['source'] ?? '').toString(),
@@ -98,29 +99,32 @@ class CloudPlaylist {
       (sourceUrl ?? '').isNotEmpty ||
       (sourceRaw ?? {}).isNotEmpty;
 
-  CloudPlaylist copyWith({String? name, List<CloudSong>? songs}) =>
-      CloudPlaylist(
-        cloudId: cloudId,
-        name: name ?? this.name,
-        songs: songs ?? this.songs,
-        sourcePluginId: sourcePluginId,
-        sourceUrl: sourceUrl,
-        sourceRaw: sourceRaw,
-      );
+  CloudPlaylist copyWith({
+    String? cloudId,
+    String? name,
+    List<CloudSong>? songs,
+  }) => CloudPlaylist(
+    cloudId: cloudId ?? this.cloudId,
+    name: name ?? this.name,
+    songs: songs ?? this.songs,
+    sourcePluginId: sourcePluginId,
+    sourceUrl: sourceUrl,
+    sourceRaw: sourceRaw,
+  );
 
   factory CloudPlaylist.fromJson(Map<String, dynamic> j) {
     final raw = j['sourceRaw'];
     return CloudPlaylist(
       cloudId: (j['cloudId'] ?? '').toString(),
       name: (j['name'] ?? '未命名歌单').toString(),
-      sourcePluginId: (j['sourcePluginId'] as String?)?.isNotEmpty == true
-          ? j['sourcePluginId'] as String
+      sourcePluginId: jsonStringOrNull(j['sourcePluginId'])?.isNotEmpty == true
+          ? jsonString(j['sourcePluginId'])
           : null,
-      sourceUrl: (j['sourceUrl'] as String?)?.isNotEmpty == true
-          ? j['sourceUrl'] as String
+      sourceUrl: jsonStringOrNull(j['sourceUrl'])?.isNotEmpty == true
+          ? jsonString(j['sourceUrl'])
           : null,
       sourceRaw: raw is Map ? raw.cast<String, dynamic>() : null,
-      songs: ((j['songs'] as List?) ?? const [])
+      songs: (jsonListOrNull(j['songs']) ?? const [])
           .whereType<Map>()
           .map((e) => CloudSong.fromJson(e.cast<String, dynamic>()))
           .where((s) => s.path.isNotEmpty)
@@ -158,6 +162,7 @@ class CloudPlaylistStore {
           .map((e) => CloudPlaylist.fromJson(e.cast<String, dynamic>()))
           .toList();
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       if (failOnCorrupt) rethrow;
       return const [];
     }
@@ -169,5 +174,21 @@ class CloudPlaylistStore {
       _key,
       jsonEncode(playlists.map((e) => e.toJson()).toList()),
     );
+  }
+
+  /// 定位歌单在 [all] 中的下标。
+  ///
+  /// 优先按非空 `cloudId` 精确匹配；历史备份恢复的歌单可能没有
+  /// `cloudId`（空串），此时仅在 [target.cloudId] 为空时按唯一歌单名回落，
+  /// 避免所有空 id 歌单互相覆盖第一条。
+  static int resolveIndex(List<CloudPlaylist> all, CloudPlaylist target) {
+    if (target.cloudId.isNotEmpty) {
+      return all.indexWhere((p) => p.cloudId == target.cloudId);
+    }
+    final byName = <int>[
+      for (var i = 0; i < all.length; i++)
+        if (all[i].name == target.name) i,
+    ];
+    return byName.length == 1 ? byName.first : -1;
   }
 }

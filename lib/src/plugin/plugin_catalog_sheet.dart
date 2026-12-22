@@ -104,7 +104,7 @@ extension PluginCatalogSheet on PluginCatalogService {
     }
 
     final rawId = sheetItem['rawData'] is Map
-        ? (sheetItem['rawData'] as Map)['id']
+        ? jsonMapFrom(sheetItem['rawData'])['id']
         : null;
     final sheetId = (sheetItem['id'] ?? rawId ?? '').toString().trim();
     if (sheetId.isEmpty) return null;

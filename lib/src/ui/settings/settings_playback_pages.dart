@@ -490,21 +490,13 @@ Future<void> _clearStreamCache(BuildContext context, StreamCache cache) async {
     await cache.clearAll();
   } catch (e) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(tr('清除失败：{e}', {'e': localizeError(e)})),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    showWatchToast(context, tr('清除失败：{e}', {'e': localizeError(e)}));
     return;
   }
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        sizeMB > 0 ? tr('已清除 {n}MB 缓存', {'n': sizeMB}) : tr('缓存为空'),
-      ),
-      duration: const Duration(seconds: 1),
-    ),
+  showWatchToast(
+    context,
+    sizeMB > 0 ? tr('已清除 {n}MB 缓存', {'n': sizeMB}) : tr('缓存为空'),
+    duration: const Duration(seconds: 1),
   );
 }

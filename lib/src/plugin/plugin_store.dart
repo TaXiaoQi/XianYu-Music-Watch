@@ -41,7 +41,7 @@ class PluginStore {
 
   Future<String> saveScript(String pluginId, String script) async {
     final dir = Directory(_pluginsDir);
-    if (!dir.existsSync()) dir.createSync(recursive: true);
+    if (!await dir.exists()) await dir.create(recursive: true);
     final path = p.join(_pluginsDir, '$pluginId.js');
     await File(path).writeAsString(script, flush: true);
     return path;
@@ -50,7 +50,7 @@ class PluginStore {
   Future<String?> readScript(String pluginId) async {
     final path = p.join(_pluginsDir, '$pluginId.js');
     final file = File(path);
-    if (!file.existsSync()) return null;
+    if (!await file.exists()) return null;
     try {
       return await file.readAsString();
     } catch (e) {
@@ -62,7 +62,7 @@ class PluginStore {
   Future<void> deleteScript(String pluginId) async {
     final path = p.join(_pluginsDir, '$pluginId.js');
     final file = File(path);
-    if (file.existsSync()) {
+    if (await file.exists()) {
       try {
         await file.delete();
       } catch (e) {
@@ -73,7 +73,7 @@ class PluginStore {
 
   Future<void> clearAll() async {
     final dir = Directory(_pluginsDir);
-    if (dir.existsSync()) {
+    if (await dir.exists()) {
       try {
         await dir.delete(recursive: true);
       } catch (e) {

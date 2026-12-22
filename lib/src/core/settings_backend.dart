@@ -23,7 +23,7 @@ Future<String> _settingsDbPath() async {
   final base = await getApplicationSupportDirectory();
   final dir = p.join(base.path, 'xianyu');
   final d = Directory(dir);
-  if (!d.existsSync()) d.createSync(recursive: true);
+  if (!await d.exists()) await d.create(recursive: true);
   return p.join(dir, 'library.db');
 }
 
@@ -115,6 +115,7 @@ class KvPrefsReader implements SettingsPrefsReader {
     try {
       return jsonDecode(v);
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return v;
     }
   }

@@ -57,7 +57,7 @@ class BaiduProvider extends CloudProvider {
     );
     if (!resp.isOk) throw const CloudException('二维码获取失败');
     final j = resp.json;
-    if ((j['errno'] as num?)?.toInt() != 0) {
+    if (jsonNumOrNull(j['errno'])?.toInt() != 0) {
       throw const CloudException('二维码获取失败');
     }
     final imgurl = (j['imgurl'] ?? '').toString();
@@ -98,14 +98,14 @@ class BaiduProvider extends CloudProvider {
     );
     if (!resp.isOk) return null; // 瞬时错误，保持轮询
     final j = resp.json;
-    final errno = (j['errno'] as num?)?.toInt() ?? -1;
+    final errno = jsonNumOrNull(j['errno'])?.toInt() ?? -1;
     if (errno == 1) return null; // 待扫码/待确认
     if (errno != 0) throw const CloudException('二维码已失效，请刷新');
     // channel_v 为 JSON 字符串；status=0 表示已在手机端确认。
     final cvRaw = j['channel_v'];
     final Object? cvDecoded = cvRaw is String ? jsonDecode(cvRaw) : cvRaw;
     final cv = cvDecoded is Map ? cvDecoded.cast<String, dynamic>() : null;
-    if (cv == null || (cv['status'] as num?)?.toInt() != 0) return null;
+    if (cv == null || jsonNumOrNull(cv['status'])?.toInt() != 0) return null;
     final v = (cv['v'] ?? '').toString();
     final u = (cv['u'] ?? '').toString();
     if (v.isEmpty) throw const CloudException('二维码已失效，请刷新');

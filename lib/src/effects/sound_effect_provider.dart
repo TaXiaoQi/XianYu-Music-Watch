@@ -94,7 +94,7 @@ class SoundEffectManager extends StateNotifier<SoundEffectState> {
             ? asJsonMap(decoded['settings'])
             : decoded;
         final s = SoundEffectSettings.fromJson(settingsRaw);
-        final customs = (decoded['customEqPresets'] as List? ?? const [])
+        final customs = (jsonListOrNull(decoded['customEqPresets']) ?? const [])
             .map((e) => CustomEqPreset.fromJson(asJsonMap(e)))
             .toList();
         state = SoundEffectState(settings: s, customEqPresets: customs);
@@ -183,9 +183,9 @@ class CustomEqPreset {
   Map<String, dynamic> toJson() => {'name': name, 'gains': gains};
 
   factory CustomEqPreset.fromJson(Map<String, dynamic> j) => CustomEqPreset(
-    j['name'] as String? ?? tr('未命名'),
-    (j['gains'] as List? ?? const [])
-        .map((e) => (e as num).toDouble())
+    jsonStringOrNull(j['name']) ?? tr('未命名'),
+    (jsonListOrNull(j['gains']) ?? const [])
+        .map((e) => jsonNum(e).toDouble())
         .toList(),
   );
 }

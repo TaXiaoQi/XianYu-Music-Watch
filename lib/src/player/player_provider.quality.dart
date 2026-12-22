@@ -211,7 +211,7 @@ extension PlayerNotifierQuality on PlayerNotifier {
         if (u != null && PlayerNotifier._isPlayableUrl(u.url)) return u;
         final musicInfo = asJsonMapOrNull(songJson['musicInfo']) ?? {};
         final fallbackInfo = <String, dynamic>{
-          if ((songJson['source'] as String?)?.isNotEmpty ?? false)
+          if (jsonStringOrNull(songJson['source'])?.isNotEmpty ?? false)
             'source': songJson['source'],
           ...musicInfo,
         };
@@ -252,6 +252,7 @@ extension PlayerNotifierQuality on PlayerNotifier {
       final songJson = decodeJsonMap(json);
       key = _songProbeKey(songJson, item);
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return;
     }
     if (!_prewarmKeys.add(key)) return;
@@ -421,9 +422,10 @@ extension PlayerNotifierQuality on PlayerNotifier {
     if (item == null || json == null || json.isEmpty) return false;
     try {
       final songJson = decodeJsonMap(json);
-      final pid = songJson['pluginId'] as String?;
+      final pid = jsonStringOrNull(songJson['pluginId']);
       return pid != null && pid.isNotEmpty;
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return false;
     }
   }
@@ -442,8 +444,9 @@ extension PlayerNotifierQuality on PlayerNotifier {
     final String? pluginId;
     try {
       final songJson = decodeJsonMap(json);
-      pluginId = songJson['pluginId'] as String?;
+      pluginId = jsonStringOrNull(songJson['pluginId']);
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return false;
     }
     if (pluginId == null || pluginId.isEmpty) return false;

@@ -6,11 +6,16 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/auth_provider.dart';
 import '../core/ambient.dart';
 import '../core/application_logger.dart';
+import '../core/db_path.dart';
+import '../core/json_parse.dart';
+import '../core/link_crypto.dart';
+import '../core/safe_url.dart';
 import '../effects/sound_effect_provider.dart';
 import 'cloud_client.dart';
 import 'link_auth.dart';
@@ -54,13 +59,13 @@ class LinkNowPlaying {
 
   /// 从协议载荷解析曲目信息；缺失字段以空串/0 兜底。
   static LinkNowPlaying fromPayload(Map<String, dynamic> p) => LinkNowPlaying(
-    id: p['id'] as String? ?? '',
-    title: p['title'] as String? ?? '',
-    artist: p['artist'] as String? ?? '',
-    album: p['album'] as String? ?? '',
-    cover: p['cover'] as String?,
-    duration: (p['duration'] as num?)?.toDouble() ?? 0,
-    daily: p['daily'] as bool? ?? false,
+    id: jsonStringOrNull(p['id']) ?? '',
+    title: jsonStringOrNull(p['title']) ?? '',
+    artist: jsonStringOrNull(p['artist']) ?? '',
+    album: jsonStringOrNull(p['album']) ?? '',
+    cover: jsonStringOrNull(p['cover']),
+    duration: jsonNumOrNull(p['duration'])?.toDouble() ?? 0,
+    daily: jsonBoolOrNull(p['daily']) ?? false,
   );
 
   /// 返回仅替换封面字段的新曲目信息。
@@ -150,26 +155,26 @@ class LinkState {
     autoEnabled: autoEnabled ?? this.autoEnabled,
     pairedAddress: pairedAddress == _noChange
         ? this.pairedAddress
-        : pairedAddress as String?,
+        : jsonStringOrNull(pairedAddress),
     pairedName: pairedName == _noChange
         ? this.pairedName
-        : pairedName as String?,
+        : jsonStringOrNull(pairedName),
     now: now == _noChange ? this.now : now as LinkNowPlaying?,
     isPlaying: isPlaying ?? this.isPlaying,
     playMode: playMode ?? this.playMode,
     liked: liked ?? this.liked,
-    volume: volume == _noChange ? this.volume : volume as double?,
+    volume: volume == _noChange ? this.volume : jsonDoubleOrNull(volume),
     position: position ?? this.position,
     viaCloud: viaCloud ?? this.viaCloud,
     lyricSongId: lyricSongId == _noChange
         ? this.lyricSongId
-        : lyricSongId as String?,
+        : jsonStringOrNull(lyricSongId),
     lyricPayload: lyricPayload == _noChange
         ? this.lyricPayload
-        : lyricPayload as String?,
+        : jsonStringOrNull(lyricPayload),
     incomingName: incomingName ?? this.incomingName,
     incomingAddress: incomingAddress ?? this.incomingAddress,
-    mvPhase: mvPhase == _noChange ? this.mvPhase : mvPhase as String?,
+    mvPhase: mvPhase == _noChange ? this.mvPhase : jsonStringOrNull(mvPhase),
   );
 }
 
@@ -190,6 +195,10 @@ class LinkController extends StateNotifier<LinkState>
   /// 云端 relay hello 帧携带的登录 token 获取器（由 linkControllerProvider 注入）。
   /// 服务端据此校验并绑定房间归属（渗透 V-08）；未登录返回 null。
   Future<String?> Function()? tokenProvider;
+
+  /// 云中继地址校验器（由 linkControllerProvider 注入）：cloudBind 下发的
+  /// URL 必须为 wss 且与认证后端同主机，防止 token 被发往任意主机。
+  Future<bool> Function(Uri uri)? relayUrlValidator;
 
   static const _heartbeatInterval = Duration(seconds: 3);
   static const _deadAfter = Duration(seconds: 10);
@@ -247,7 +256,7 @@ class LinkController extends StateNotifier<LinkState>
   /// 通道监听与原生服务是否已绑定（init 幂等；deactivate 后再次 init 复用）
   bool _bound = false;
 
-  /// ?????????60s ??????/??????
+  /// 蓝牙重连阶段起点：用于累计 60s 蓝牙预算，超时后转云兜底/退避。
   DateTime? _btPhaseStart;
 
   static const _btPhaseBudget = Duration(seconds: 60);
@@ -266,6 +275,14 @@ class LinkController extends StateNotifier<LinkState>
   String? _myAuthNonce;
   String? _pairSecret;
   Timer? _authTimer;
+
+  // v4 握手上下文：X25519 临时密钥（握手结束/断开即擦除）
+  LinkX25519KeyPair? _myEphKey;
+  String? _myEphB64;
+
+  // v4 链路加密：鉴权通过后启用（手表侧 send=w2p / recv=p2w），断开即作废
+  LinkFrameCipher? _sendCipher;
+  LinkFrameCipher? _recvCipher;
 
   /// 本次链路是否由用户手动发起（选设备/接受配对/重试）：
   /// 仅此场景才允许向对端授予/重授配对密钥。
@@ -288,7 +305,7 @@ class LinkController extends StateNotifier<LinkState>
     if (prevPhase != value.phase) _syncFxMirror();
   }
 
-  /// ??? part ???????? StateNotifier ???
+  /// StateNotifier 的 state 受保护：part 文件通过这里访问当前链路状态。
   LinkState get _linkState => state;
   set _linkState(LinkState value) => state = value;
 
@@ -358,7 +375,20 @@ class LinkController extends StateNotifier<LinkState>
         prefs.getBool('watch.autoEnabled') ??
         true;
     _cloudKey = prefs.getString('watch.cloudKey') ?? '';
-    _cloudUrl = prefs.getString('watch.cloudUrl') ?? '';
+    final storedCloudUrl = prefs.getString('watch.cloudUrl') ?? '';
+    _cloudUrl = '';
+    if (storedCloudUrl.isNotEmpty) {
+      final storedUri = Uri.tryParse(storedCloudUrl);
+      final validator = relayUrlValidator;
+      final trusted =
+          storedUri != null && validator != null && await validator(storedUri);
+      if (trusted) {
+        _cloudUrl = storedCloudUrl;
+      } else {
+        AppLog.warn('link', '忽略已失效/不可信的云中继地址: $storedCloudUrl');
+        unawaited(prefs.remove('watch.cloudUrl'));
+      }
+    }
     state = state.copyWith(
       autoEnabled: auto,
       pairedAddress: addr,
@@ -628,12 +658,36 @@ class LinkController extends StateNotifier<LinkState>
       t == LinkMsgType.backupAck;
 }
 
+/// 读取认证后端地址（与 Rust core `read_base_url` 同源），校验云中继 URL：
+/// 仅允许 `wss://` 且 host/端口与认证后端一致，避免 token 外泄。
+Future<bool> _isTrustedCloudRelayUri(Ref ref, Uri uri) async {
+  var baseUrl = defaultAuthBaseUrl;
+  try {
+    final dir = await ref.read(appDataDirProvider.future);
+    final file = File(p.join(dir, 'auth', 'base_url.txt'));
+    if (await file.exists()) {
+      final saved = (await file.readAsString()).trim();
+      if (saved.isNotEmpty) baseUrl = saved;
+    }
+  } catch (e) {
+    AppLog.warn('link', '读取认证后端地址失败，按官方后端校验中继: $e');
+  }
+  final base = Uri.tryParse(baseUrl);
+  final trustedPort = base != null && base.hasPort ? base.port : 443;
+  return isTrustedCloudRelayUri(
+    uri,
+    trustedHost: trustedRelayHostOf(baseUrl),
+    trustedPort: trustedPort,
+  );
+}
+
 final linkControllerProvider = StateNotifierProvider<LinkController, LinkState>(
   (ref) {
     // 云端 relay hello 携带登录 token，服务端绑定房间归属（渗透 V-08）。
     return LinkController()
       ..isAmbient = (() => ref.read(ambientModeProvider))
       ..attachFx(ref.read(soundEffectProvider.notifier))
+      ..relayUrlValidator = ((uri) => _isTrustedCloudRelayUri(ref, uri))
       ..tokenProvider = (() async => ref.read(authProvider.notifier).authToken);
   },
 );

@@ -34,6 +34,7 @@ import '../plugin/plugin_provider.dart';
 import '../plugin/plugin_search.dart';
 import '../rust/api.dart';
 import '../sync/playlist_store.dart';
+import '../ui/common/watch_toast.dart';
 import 'media_url.dart';
 import 'online_quality_probe.dart';
 import 'stream_cache.dart';
@@ -104,6 +105,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
   bool _dspAvailable = kDspPipelineSupported;
   bool _dspSkipNextStart = false;
   bool _dspActive = false;
+  bool _dspPollBusy = false;
   Timer? _dspTimer;
   Timer? _sfxSyncTimer;
 
@@ -208,7 +210,8 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
         unawaited(_persistSession());
         return true;
       }
-      await _loadItemSource(item);
+      await _loadItemSource(item, epoch);
+      if (epoch != _playEpoch) return false;
       if (startAtSecs > 0) {
         try {
           await seek(startAtSecs);
@@ -216,6 +219,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
           AppLog.warn('player', '恢复播放进度失败: $e');
         }
       }
+      if (epoch != _playEpoch) return false;
       await _player.setVolume(
         _ref.read(settingsProvider).valueOrNull?.volume ?? 1.0,
       );
@@ -261,24 +265,25 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     }
   }
 
-  Future<Duration?> _loadItemSource(QueueItem item) async {
+  Future<Duration?> _loadItemSource(QueueItem item, int epoch) async {
     final json = item.onlineSongJson;
     if (json != null && json.isNotEmpty) {
-      return _playOnline(item, json);
+      return _playOnline(item, json, epoch);
     }
     if (item.cloudInfoJson?.isNotEmpty ?? false) {
-      await _playCloud(item);
+      await _playCloud(item, epoch);
       return null;
     }
+    if (epoch != _playEpoch) return null;
     return _setLocalSource(item.path);
   }
 
   /// 在线起播（探测体系版，与移动端 _playOnline 同构）：startBest 沿
   /// 候选链解析直链（并发 3 槽 + 蝰蛇流过滤 + 实际档位归一），命中后沿用
   /// StreamCache 缓存伺服链起播；解析全败抛错走 _autoSwitchSource 换源。
-  Future<Duration?> _playOnline(QueueItem item, String json) async {
+  Future<Duration?> _playOnline(QueueItem item, String json, int epoch) async {
     final songJson = decodeJsonMap(json);
-    final pluginId = songJson['pluginId'] as String? ?? '';
+    final pluginId = jsonStringOrNull(songJson['pluginId']) ?? '';
     if (pluginId.isEmpty) throw StateError('插件信息缺失');
     final s0 = _ref.read(settingsProvider).valueOrNull;
     final preferred =
@@ -308,6 +313,9 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     final start = await probe
         .startBest(preferred, candidates)
         .timeout(const Duration(seconds: 45), onTimeout: () => null);
+    // 切歌后旧解析结果必须整体丢弃：不得再写 state/currentQuality 或
+    // 操作共享播放器（否则旧源会覆盖新曲目）。
+    if (epoch != _playEpoch) return null;
     if (start == null) {
       final reason = probe.lastFailureReason;
       throw StateError(
@@ -339,6 +347,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
         ekey: start.ekey,
         cek: start.cek,
       );
+      if (epoch != _playEpoch) return null;
       await _player.setFilePath(plainPath);
       AppLog.info(
         'play',
@@ -354,6 +363,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
       cleaned,
       headers: headers,
     );
+    if (epoch != _playEpoch) return null;
     if (cacheSource != null) {
       try {
         await _player.setAudioSource(cacheSource);
@@ -364,6 +374,7 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
         await StreamCache.instance.evict(cleaned);
       }
     }
+    if (epoch != _playEpoch) return null;
     await _player.setUrl(cleaned, headers: headers);
     return null;
   }

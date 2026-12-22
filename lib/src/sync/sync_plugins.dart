@@ -7,7 +7,7 @@ extension _SyncPlugins on SyncNotifier {
     });
     // 云端删除广播裁剪：其他端删除的订阅链接先移除，避免随后合并又加回
     final deletedSubUrls =
-        ((data['deleted_subscription_urls'] as List?) ?? const [])
+        (jsonListOrNull(data['deleted_subscription_urls']) ?? const [])
             .whereType<String>()
             .toSet();
     if (deletedSubUrls.isNotEmpty) {
@@ -15,10 +15,11 @@ extension _SyncPlugins on SyncNotifier {
           .read(pluginSubscriptionsProvider.notifier)
           .removeByUrls(deletedSubUrls);
     }
-    final deletedPluginIds = ((data['deleted_plugin_ids'] as List?) ?? const [])
-        .whereType<String>()
-        .toSet();
-    final cloudSubs = ((data['subscriptions'] as List?) ?? const [])
+    final deletedPluginIds =
+        (jsonListOrNull(data['deleted_plugin_ids']) ?? const [])
+            .whereType<String>()
+            .toSet();
+    final cloudSubs = (jsonListOrNull(data['subscriptions']) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
@@ -27,12 +28,12 @@ extension _SyncPlugins on SyncNotifier {
           .read(pluginSubscriptionsProvider.notifier)
           .mergeFromCloud(cloudSubs);
     }
-    final items = ((data['plugins'] as List?) ?? const [])
+    final items = (jsonListOrNull(data['plugins']) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
     final cloudIds = items
-        .map((e) => ((e['id'] as String?) ?? '').trim())
+        .map((e) => (jsonStringOrNull(e['id']) ?? '').trim())
         .where((id) => id.isNotEmpty)
         .toSet();
     final prefs = await SharedPreferences.getInstance();
@@ -74,7 +75,7 @@ extension _SyncPlugins on SyncNotifier {
     final staleCloudIds = <String>{};
     final linkFetchFailures = <String>[];
     for (final item in items) {
-      final cloudId = (item['id'] as String?)?.trim() ?? '';
+      final cloudId = jsonStringOrNull(item['id'])?.trim() ?? '';
       if (cloudId.isEmpty || existingIds.contains(cloudId)) continue;
       if (await PluginUpdateTombstones.contains(cloudId)) {
         // 更新换 id 的旧版本残留：不恢复，顺手从云端清掉，避免
@@ -82,7 +83,7 @@ extension _SyncPlugins on SyncNotifier {
         staleCloudIds.add(cloudId);
         continue;
       }
-      var script = (item['script'] as String?) ?? '';
+      var script = jsonStringOrNull(item['script']) ?? '';
       if (item['scriptEncoded'] == true && script.isNotEmpty) {
         try {
           script = SyncNotifier._decodeRevBase64(script);
@@ -94,15 +95,15 @@ extension _SyncPlugins on SyncNotifier {
       if (script.trim().isEmpty) {
         // 链接型插件（云端只存链接元数据，script 为空）：从源链接现拉
         // 脚本再安装（对齐桌面端；旧快照有脚本时不会走到这里）
-        final srcUrl = ((item['sourceUrl'] as String?) ?? '').trim();
-        final filePath = ((item['filePath'] as String?) ?? '').trim();
+        final srcUrl = (jsonStringOrNull(item['sourceUrl']) ?? '').trim();
+        final filePath = (jsonStringOrNull(item['filePath']) ?? '').trim();
         final linkUrl = _isHttpUrl(srcUrl)
             ? srcUrl
             : (_isHttpUrl(filePath) ? filePath : '');
         if (linkUrl.isEmpty) continue;
         script = await fetchPluginScript(linkUrl) ?? '';
         if (script.trim().isEmpty) {
-          final name = ((item['name'] as String?) ?? '').trim();
+          final name = (jsonStringOrNull(item['name']) ?? '').trim();
           linkFetchFailures.add(name.isEmpty ? linkUrl : name);
           AppLog.warn('sync', '链接型插件 "$name" 源链接拉取失败: $linkUrl');
           continue;
@@ -111,14 +112,15 @@ extension _SyncPlugins on SyncNotifier {
       try {
         final source = await manager.installFromScript(
           script,
-          nameOverride: (item['name'] as String?)?.trim().isNotEmpty == true
-              ? item['name'] as String
+          nameOverride:
+              jsonStringOrNull(item['name'])?.trim().isNotEmpty == true
+              ? jsonString(item['name'])
               : null,
           versionOverride:
-              (item['version'] as String?)?.trim().isNotEmpty == true
-              ? item['version'] as String
+              jsonStringOrNull(item['version'])?.trim().isNotEmpty == true
+              ? jsonString(item['version'])
               : null,
-          sourceUrl: (item['sourceUrl'] as String?)?.trim() ?? '',
+          sourceUrl: jsonStringOrNull(item['sourceUrl'])?.trim() ?? '',
         );
         if (item['enabled'] == false && source.enabled) {
           await manager.toggleEnabled(source.id);

@@ -71,7 +71,7 @@ class Pan123Provider extends CloudProvider {
     if (data is! Map<String, dynamic>) return null;
     // 现接口字段为 loginStatus（旧 status 兼容）：2=已确认，4=已失效。
     final status =
-        ((data['loginStatus'] ?? data['status']) as num?)?.toInt() ?? 0;
+        jsonNumOrNull(data['loginStatus'] ?? data['status'])?.toInt() ?? 0;
     if (status == 4) throw const CloudException('二维码已过期，请刷新');
     if (status != 2) return null; // 未确认。
     final token = (data['token'] ?? data['accessToken'] ?? '').toString();
@@ -107,7 +107,7 @@ class Pan123Provider extends CloudProvider {
         body: {'passport': passport, 'password': password, 'remember': true},
         headers: {'User-Agent': _ua, 'Content-Type': 'application/json'},
       );
-      final code = (resp.json['code'] as num?)?.toInt() ?? -1;
+      final code = jsonNumOrNull(resp.json['code'])?.toInt() ?? -1;
       if (code != 200) {
         HttpLoginGate.instance.recordFailure(id);
         throw CloudException((resp.json['message'] ?? '账号或密码错误').toString());
@@ -128,6 +128,7 @@ class Pan123Provider extends CloudProvider {
     } on CloudException {
       rethrow;
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       HttpLoginGate.instance.recordFailure(id);
       throw const CloudException('登录失败，请稍后再试');
     }

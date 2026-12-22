@@ -12,6 +12,7 @@ import '../common/full_dialog.dart';
 import '../common/press_scale.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 import '../local/local_music_hub.dart';
 
 /// 在线聚合搜索页。
@@ -87,24 +88,19 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
           .read(pluginManagerProvider.notifier)
           .installFromUrl(url, cancelled: () => _installCancelled);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.success
-                ? tr('已安装 {names}', {'names': result.names.join('、')})
-                : tr('安装失败：{errors}', {
-                    'errors': localizeMessage(result.errors.join('；')),
-                  }),
-          ),
-        ),
+      showWatchToast(
+        context,
+        result.success
+            ? tr('已安装 {names}', {'names': result.names.join('、')})
+            : tr('安装失败：{errors}', {
+                'errors': localizeMessage(result.errors.join('；')),
+              }),
       );
     } on PluginInstallCancelled {
       // 用户返回已取消：静默终止，不再弹失败提示
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('安装失败：{e}', {'e': localizeError(e)}))),
-        );
+        showWatchToast(context, tr('安装失败：{e}', {'e': localizeError(e)}));
       }
     } finally {
       if (mounted) setState(() => _installing = false);
@@ -133,12 +129,7 @@ class _OnlineSearchPageState extends ConsumerState<OnlineSearchPage> {
       openHubPlayer(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('播放失败：{e}', {'e': localizeError(e)})),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showWatchToast(context, tr('播放失败：{e}', {'e': localizeError(e)}));
     } finally {
       _starting = false;
     }

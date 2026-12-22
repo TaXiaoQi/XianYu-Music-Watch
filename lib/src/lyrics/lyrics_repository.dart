@@ -42,6 +42,7 @@ class LyricsRepository {
       if (lines.isNotEmpty) _cacheLyrics(key, lines);
       return lines;
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return const [];
     }
   }
@@ -129,9 +130,9 @@ class LyricsRepository {
       if (raw.isEmpty || raw == 'null') return '';
       final obj = decodeJsonMap(raw);
       String text = '';
-      final lxlyric = obj['lxlyric'] as String? ?? '';
-      final lyric = obj['lyric'] as String? ?? '';
-      final tlyric = obj['tlyric'] as String? ?? '';
+      final lxlyric = jsonStringOrNull(obj['lxlyric']) ?? '';
+      final lyric = jsonStringOrNull(obj['lyric']) ?? '';
+      final tlyric = jsonStringOrNull(obj['tlyric']) ?? '';
       if (lxlyric.trim().isNotEmpty) {
         text = lxlyric;
       } else if (lyric.trim().isNotEmpty) {
@@ -140,6 +141,7 @@ class LyricsRepository {
       if (text.trim().isEmpty) return '';
       return await frb.parseLyrics(rawLyrics: text);
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return '';
     }
   }
@@ -149,11 +151,12 @@ class LyricsRepository {
     try {
       parsed = decodeJsonMap(item.onlineSongJson ?? '');
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return '';
     }
-    final pluginId = parsed['pluginId'] as String?;
+    final pluginId = jsonStringOrNull(parsed['pluginId']);
     if (pluginId == null || pluginId.isEmpty) return '';
-    final sourceKey = parsed['source'] as String? ?? '';
+    final sourceKey = jsonStringOrNull(parsed['source']) ?? '';
     final musicInfo = asJsonMapOrNull(parsed['musicInfo']) ?? {};
     try {
       final engine = await _ref.read(pluginEngineProvider.future);
@@ -163,20 +166,22 @@ class LyricsRepository {
       final res = await engine.getLyric(matches.first, sourceKey, musicInfo);
       if (res == null) return '';
       final mainText =
-          (res['lxlyric'] ??
-                  res['yrc'] ??
-                  res['qrc'] ??
-                  res['eslrc'] ??
-                  res['lyric'])
-              as String? ??
+          jsonStringOrNull(
+            res['lxlyric'] ??
+                res['yrc'] ??
+                res['qrc'] ??
+                res['eslrc'] ??
+                res['lyric'],
+          ) ??
           '';
       if (mainText.trim().isEmpty) return '';
-      final tlyric = (res['tlyric'] as String?)?.trim() ?? '';
+      final tlyric = jsonStringOrNull(res['tlyric'])?.trim() ?? '';
       if (tlyric.isNotEmpty && !mainText.contains('tlyric')) {
         return '$mainText\n$tlyric';
       }
       return mainText;
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return '';
     }
   }
@@ -212,22 +217,22 @@ String _cleanLyricText(String raw) {
 List<LyricLine> parsePayload(String jsonStr) {
   final map = decodeJsonMap(jsonStr);
   final rawLines =
-      (map['displayLines'] as List?) ??
-      (map['display_lines'] as List?) ??
-      (map['lines'] as List?) ??
+      jsonListOrNull(map['displayLines']) ??
+      jsonListOrNull(map['display_lines']) ??
+      jsonListOrNull(map['lines']) ??
       [];
   final lines = <LyricLine>[];
   for (final item in rawLines) {
     if (item is! Map<String, dynamic>) continue;
     double timeSec = 0.0;
     if (item['time'] is num) {
-      timeSec = (item['time'] as num).toDouble();
+      timeSec = jsonNum(item['time']).toDouble();
     } else if (item['timeMs'] is num) {
-      timeSec = (item['timeMs'] as num).toDouble() / 1000.0;
+      timeSec = jsonNum(item['timeMs']).toDouble() / 1000.0;
     } else if (item['startTime'] is num) {
-      timeSec = (item['startTime'] as num).toDouble();
+      timeSec = jsonNum(item['startTime']).toDouble();
     } else if (item['startTimeMs'] is num) {
-      timeSec = (item['startTimeMs'] as num).toDouble() / 1000.0;
+      timeSec = jsonNum(item['startTimeMs']).toDouble() / 1000.0;
     }
 
     double endTimeSec = 0.0;
@@ -235,21 +240,21 @@ List<LyricLine> parsePayload(String jsonStr) {
     if (rawEndTime is num) {
       endTimeSec = rawEndTime.toDouble();
     } else if (item['endTimeMs'] is num) {
-      endTimeSec = (item['endTimeMs'] as num).toDouble() / 1000.0;
+      endTimeSec = jsonNum(item['endTimeMs']).toDouble() / 1000.0;
     }
 
-    final text = _cleanLyricText((item['text'] as String?) ?? '');
-    final rawTrans = item['translation'] as String?;
+    final text = _cleanLyricText(jsonStringOrNull(item['text']) ?? '');
+    final rawTrans = jsonStringOrNull(item['translation']);
     final translation = rawTrans != null && rawTrans.trim().isNotEmpty
         ? _cleanLyricText(rawTrans)
         : null;
-    final rawRomaji = (item['romaji'] as String?)?.trim();
+    final rawRomaji = jsonStringOrNull(item['romaji'])?.trim();
     final romaji = (rawRomaji != null && rawRomaji.isNotEmpty)
         ? rawRomaji
         : null;
 
     final secondary = <String>[];
-    final rawSecondary = item['secondary'] as List?;
+    final rawSecondary = jsonListOrNull(item['secondary']);
     if (rawSecondary != null) {
       for (final s in rawSecondary) {
         if (s is String && s.trim().isNotEmpty) {
@@ -259,18 +264,18 @@ List<LyricLine> parsePayload(String jsonStr) {
     }
 
     final words = <LyricWord>[];
-    final rawWords = item['words'] as List?;
+    final rawWords = jsonListOrNull(item['words']);
     if (rawWords != null && rawWords.isNotEmpty) {
       for (final w in rawWords) {
         if (w is! Map<String, dynamic>) continue;
-        final wText = _cleanLyricText((w['text'] as String?) ?? '');
+        final wText = _cleanLyricText(jsonStringOrNull(w['text']) ?? '');
         if (wText.isEmpty) continue;
-        final wRomaji = (w['romaji'] as String?)?.trim();
+        final wRomaji = jsonStringOrNull(w['romaji'])?.trim();
         words.add(
           LyricWord(
             text: wText,
-            start: (w['start'] as num?)?.toDouble() ?? 0.0,
-            end: (w['end'] as num?)?.toDouble() ?? 0.0,
+            start: jsonNumOrNull(w['start'])?.toDouble() ?? 0.0,
+            end: jsonNumOrNull(w['end'])?.toDouble() ?? 0.0,
             romaji: (wRomaji != null && wRomaji.isNotEmpty) ? wRomaji : null,
           ),
         );
@@ -287,8 +292,8 @@ List<LyricLine> parsePayload(String jsonStr) {
           romaji: romaji,
           words: words,
           secondary: secondary,
-          speaker: (item['speaker'] as String?)?.trim().isNotEmpty == true
-              ? (item['speaker'] as String).trim()
+          speaker: jsonStringOrNull(item['speaker'])?.trim().isNotEmpty == true
+              ? jsonString(item['speaker']).trim()
               : null,
           isBg: item['isBg'] == true,
           isDuet: item['isDuet'] == true,
@@ -335,28 +340,28 @@ List<LyricLine> _normalizeBoundaries(List<LyricLine> lines) {
       return arr.whereType<Map>().map((m) {
         final rawWords = m['words'];
         return LyricLine(
-          timeMs: (m['time_ms'] as num?)?.toInt() ?? 0,
-          endTimeMs: (m['end_ms'] as num?)?.toInt() ?? 0,
-          text: (m['text'] as String?) ?? '',
-          translation: m['translation'] as String?,
-          romaji: m['romaji'] as String?,
+          timeMs: jsonNumOrNull(m['time_ms'])?.toInt() ?? 0,
+          endTimeMs: jsonNumOrNull(m['end_ms'])?.toInt() ?? 0,
+          text: jsonStringOrNull(m['text']) ?? '',
+          translation: jsonStringOrNull(m['translation']),
+          romaji: jsonStringOrNull(m['romaji']),
           words: rawWords is List
               ? rawWords
                     .whereType<Map>()
                     .map(
                       (w) => LyricWord(
-                        text: (w['text'] as String?) ?? '',
-                        start: (w['start'] as num?)?.toDouble() ?? 0.0,
-                        end: (w['end'] as num?)?.toDouble() ?? 0.0,
-                        romaji: w['romaji'] as String?,
+                        text: jsonStringOrNull(w['text']) ?? '',
+                        start: jsonNumOrNull(w['start'])?.toDouble() ?? 0.0,
+                        end: jsonNumOrNull(w['end'])?.toDouble() ?? 0.0,
+                        romaji: jsonStringOrNull(w['romaji']),
                       ),
                     )
                     .toList()
               : const <LyricWord>[],
           secondary:
-              (m['secondary'] as List?)?.whereType<String>().toList() ??
+              jsonListOrNull(m['secondary'])?.whereType<String>().toList() ??
               const [],
-          speaker: m['speaker'] as String?,
+          speaker: jsonStringOrNull(m['speaker']),
           isBg: m['isBg'] == true,
           isDuet: m['isDuet'] == true,
           isDuetPartner: m['isDuetPartner'] == true,

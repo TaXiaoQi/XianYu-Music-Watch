@@ -46,6 +46,7 @@ extension PlayerNotifierAudioChain on PlayerNotifier {
       if (e.toString().contains('libaaudio')) {
         _dspAvailable = false;
       }
+      AppLog.warn('player', '独占播放管线启动失败，回退普通播放: $e');
       return false;
     }
   }
@@ -74,14 +75,19 @@ extension PlayerNotifierAudioChain on PlayerNotifier {
   }
 
   Future<void> _pollDsp() async {
-    if (!_dspActive) return;
+    // 定时器每 250ms 触发；FFI 往返慢于周期时禁止重叠轮询，否则会重复
+    // 触发曲终/断连处理（连续 _playAt 跳歌）。
+    if (!_dspActive || _dspPollBusy) return;
+    _dspPollBusy = true;
     try {
       final pos = await getUsbExclusivePositionSecs();
+      if (!_dspActive) return;
       state = state.copyWith(position: pos);
       _persistPositionDebounced();
       final infoStr = await getUsbExclusiveDeviceInfo();
+      if (!_dspActive) return;
       final info = decodeJsonMap(infoStr);
-      final engineDur = (info['durationSecs'] as num?)?.toDouble() ?? 0.0;
+      final engineDur = jsonNumOrNull(info['durationSecs'])?.toDouble() ?? 0.0;
       if (engineDur > 0) {
         state = state.copyWith(duration: engineDur);
       }
@@ -99,6 +105,8 @@ extension PlayerNotifierAudioChain on PlayerNotifier {
       }
     } catch (e) {
       AppLog.warn('player', '独占管线轮询失败: $e');
+    } finally {
+      _dspPollBusy = false;
     }
   }
 

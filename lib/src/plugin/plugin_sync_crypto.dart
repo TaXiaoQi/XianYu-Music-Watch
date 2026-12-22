@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart' as enc;
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 
 /// 插件用户变量同步加密封装。
 abstract class PluginUserVarCrypto {
@@ -33,8 +34,8 @@ abstract class PluginUserVarCrypto {
   ) {
     if (block == null) return null;
     try {
-      final ivB64 = block['iv'] as String?;
-      final dataB64 = block['data'] as String?;
+      final ivB64 = jsonStringOrNull(block['iv']);
+      final dataB64 = jsonStringOrNull(block['data']);
       if (ivB64 == null || dataB64 == null) return null;
       final key = enc.Key(Uint8List.fromList(_key(ciyuanxiId)));
       final iv = enc.IV.fromBase64(ivB64);
@@ -44,8 +45,9 @@ abstract class PluginUserVarCrypto {
       if (json is Map) {
         return json.map((k, v) => MapEntry(k.toString(), v?.toString() ?? ''));
       }
-    } catch (_) {
-      // 解析兜底：密钥不匹配或数据损坏时按无变量处理
+    } catch (e) {
+      // 密钥不匹配或数据损坏时按无变量处理，但必须留痕便于定位
+      AppLog.warn('plugin', '插件用户变量同步解密失败（密钥不匹配或数据损坏）: $e');
     }
     return null;
   }

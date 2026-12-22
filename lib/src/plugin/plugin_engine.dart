@@ -461,7 +461,7 @@ class PluginEngine {
     }
     if (response is Map) {
       final obj = response.cast<String, dynamic>();
-      final url = (obj['url'] ?? obj['link'] ?? obj['playUrl']) as String?;
+      final url = jsonStringOrNull(obj['url'] ?? obj['link'] ?? obj['playUrl']);
       if (url != null &&
           url.isNotEmpty &&
           url.length <= 2048 &&
@@ -476,8 +476,8 @@ class PluginEngine {
         // ekey（QMC2，base64）与 cek（CENC，32-hex）是两种加密体系，
         // 必须分开提取——不能 `??` 合并，否则 CENC 密钥会被当成 QMC2
         // ekey 解析而必然失败（与桌面端 bakaPluginManagerMedia 一致）。
-        final ekey = obj['ekey'] as String?;
-        final cek = obj['cek'] as String?;
+        final ekey = jsonStringOrNull(obj['ekey']);
+        final cek = jsonStringOrNull(obj['cek']);
         return ResolvedMediaUrl(
           url: url,
           headers: h is Map ? h.cast<String, String>() : null,
@@ -510,7 +510,7 @@ class PluginEngine {
       url = response;
     } else if (response is Map) {
       final obj = response.cast<String, dynamic>();
-      url = (obj['url'] ?? obj['link'] ?? obj['playUrl']) as String?;
+      url = jsonStringOrNull(obj['url'] ?? obj['link'] ?? obj['playUrl']);
       if (obj['type'] != null) type = obj['type'].toString();
       final h = obj['headers'];
       if (h is Map) headers = h.cast<String, String>();

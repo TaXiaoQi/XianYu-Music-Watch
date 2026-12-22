@@ -99,7 +99,7 @@ extension PluginEngineLyrics on PluginEngine {
     }
     for (final plugin in candidates) {
       final result = await getMusicUrl(plugin, source, songInfo, quality);
-      final url = result?['url'] as String?;
+      final url = jsonStringOrNull(result?['url']);
       if (result == null || url == null || url.isEmpty) continue;
       if (_lxUrlCache.length >= 500) {
         final now = DateTime.now();
@@ -110,8 +110,8 @@ extension PluginEngineLyrics on PluginEngine {
       }
       _lxUrlCache[cacheKey] = (
         url: url,
-        type: (result['type'] as String?) ?? quality,
-        headers: result['headers'] as Map<String, String>?,
+        type: jsonStringOrNull(result['type']) ?? quality,
+        headers: jsonStringMapOrNull(result['headers']),
         expiresAt: DateTime.now().add(PluginEngine._lxUrlCacheTtl),
       );
       return result;

@@ -31,14 +31,14 @@ class Song {
   });
 
   factory Song.fromJson(Map<String, dynamic> j) => Song(
-    path: j['path'] as String? ?? '',
-    title: j['title'] as String? ?? '',
-    artist: j['artist'] as String? ?? '',
-    album: j['album'] as String? ?? '',
-    albumKey: j['album_key'] as String? ?? '',
-    duration: (j['duration'] as num?)?.toInt() ?? 0,
-    format: j['format'] as String? ?? '',
-    coverThumbPath: j['cover_thumb_path'] as String?,
+    path: jsonStringOrNull(j['path']) ?? '',
+    title: jsonStringOrNull(j['title']) ?? '',
+    artist: jsonStringOrNull(j['artist']) ?? '',
+    album: jsonStringOrNull(j['album']) ?? '',
+    albumKey: jsonStringOrNull(j['album_key']) ?? '',
+    duration: jsonNumOrNull(j['duration'])?.toInt() ?? 0,
+    format: jsonStringOrNull(j['format']) ?? '',
+    coverThumbPath: jsonStringOrNull(j['cover_thumb_path']),
   );
 
   QueueItem toQueueItem() => QueueItem(
@@ -67,12 +67,12 @@ class ArtistInfo {
   });
 
   factory ArtistInfo.fromJson(Map<String, dynamic> j) => ArtistInfo(
-    id: (j['id'] as num?)?.toInt() ?? 0,
-    name: j['name'] as String? ?? '',
-    count: (j['count'] as num?)?.toInt() ?? 0,
-    avatarPath: (j['avatar_path'] ?? j['avatarPath']) as String?,
+    id: jsonNumOrNull(j['id'])?.toInt() ?? 0,
+    name: jsonStringOrNull(j['name']) ?? '',
+    count: jsonNumOrNull(j['count'])?.toInt() ?? 0,
+    avatarPath: jsonStringOrNull(j['avatar_path'] ?? j['avatarPath']),
     firstSongPath:
-        ((j['first_song_path'] ?? j['firstSongPath']) as String?) ?? '',
+        jsonStringOrNull(j['first_song_path'] ?? j['firstSongPath']) ?? '',
   );
 }
 
@@ -92,12 +92,12 @@ class AlbumInfo {
   });
 
   factory AlbumInfo.fromJson(Map<String, dynamic> j) => AlbumInfo(
-    key: j['key'] as String? ?? '',
-    name: j['name'] as String? ?? '',
-    count: (j['count'] as num?)?.toInt() ?? 0,
-    artist: j['artist'] as String? ?? '',
+    key: jsonStringOrNull(j['key']) ?? '',
+    name: jsonStringOrNull(j['name']) ?? '',
+    count: jsonNumOrNull(j['count'])?.toInt() ?? 0,
+    artist: jsonStringOrNull(j['artist']) ?? '',
     firstSongPath:
-        ((j['first_song_path'] ?? j['firstSongPath']) as String?) ?? '',
+        jsonStringOrNull(j['first_song_path'] ?? j['firstSongPath']) ?? '',
   );
 }
 
@@ -117,13 +117,14 @@ class FolderNodeData {
   });
 
   factory FolderNodeData.fromJson(Map<String, dynamic> j) => FolderNodeData(
-    name: j['name'] as String? ?? '',
-    path: j['path'] as String? ?? '',
-    children: (j['children'] as List? ?? [])
+    name: jsonStringOrNull(j['name']) ?? '',
+    path: jsonStringOrNull(j['path']) ?? '',
+    children: (jsonListOrNull(j['children']) ?? [])
         .map((e) => FolderNodeData.fromJson(asJsonMap(e)))
         .toList(),
-    childCount: ((j['child_count'] ?? j['childCount']) as num?)?.toInt() ?? 0,
-    songCount: ((j['song_count'] ?? j['songCount']) as num?)?.toInt() ?? 0,
+    childCount:
+        jsonNumOrNull(j['child_count'] ?? j['childCount'])?.toInt() ?? 0,
+    songCount: jsonNumOrNull(j['song_count'] ?? j['songCount'])?.toInt() ?? 0,
   );
 }
 
@@ -198,7 +199,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
       final albumsJson = results[3];
       final treeJson = results[4];
       final folders = decodeJsonList(foldersJson)
-          .map((e) => asJsonMap(e)['path'] as String? ?? '')
+          .map((e) => jsonStringOrNull(asJsonMap(e)['path']) ?? '')
           .where((p) => p.isNotEmpty)
           .toList();
       state = LibraryState(
@@ -278,7 +279,7 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
 
     final foldersJson = await getLibraryFolders(dbPath: dbPath);
     final folders = decodeJsonList(foldersJson)
-        .map((e) => asJsonMap(e)['path'] as String? ?? '')
+        .map((e) => jsonStringOrNull(asJsonMap(e)['path']) ?? '')
         .where((p) => p.isNotEmpty)
         .toList();
 

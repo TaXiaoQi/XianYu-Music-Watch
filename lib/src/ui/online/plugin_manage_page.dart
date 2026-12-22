@@ -19,6 +19,7 @@ import '../common/press_scale.dart';
 import '../common/source_tag.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 
 part 'plugin_manage_widgets.dart';
 
@@ -115,25 +116,13 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
         await _store.removeAccount(providerId, account.accountId);
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            tr('已删除「{name}」音源并解绑 {n} 个账号', {
-              'name': name,
-              'n': accounts.length,
-            }),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
+      showWatchToast(
+        context,
+        tr('已删除「{name}」音源并解绑 {n} 个账号', {'name': name, 'n': accounts.length}),
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('删除失败：{e}', {'e': localizeError(e)})),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        showWatchToast(context, tr('删除失败：{e}', {'e': localizeError(e)}));
       }
     }
   }
@@ -164,25 +153,16 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       }
       final count = results.values.where((r) => r.hasUpdate).length;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            count > 0
-                ? tr('发现 {count} 个插件可更新', {'count': count})
-                : tr('所有插件均为最新版本'),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
+      showWatchToast(
+        context,
+        count > 0
+            ? tr('发现 {count} 个插件可更新', {'count': count})
+            : tr('所有插件均为最新版本'),
       );
       setState(() {});
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('检查更新失败：{e}', {'e': localizeError(e)})),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        showWatchToast(context, tr('检查更新失败：{e}', {'e': localizeError(e)}));
       }
     } finally {
       if (mounted) setState(() => _checking = false);
@@ -197,11 +177,10 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       final r = await service.checkPluginUpdate(s);
       if (r == null || !r.hasUpdate) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('已经是最新版本')),
-            duration: const Duration(seconds: 1),
-          ),
+        showWatchToast(
+          context,
+          tr('已经是最新版本'),
+          duration: const Duration(seconds: 1),
         );
         await ref
             .read(pluginManagerProvider.notifier)
@@ -210,21 +189,11 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       }
       final outcome = await service.performPluginUpdate(s, r);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(localizeMessage(outcome.message)),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showWatchToast(context, localizeMessage(outcome.message));
       setState(() {});
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('更新失败：{e}', {'e': localizeError(e)})),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        showWatchToast(context, tr('更新失败：{e}', {'e': localizeError(e)}));
       }
     } finally {
       if (mounted) setState(() => _updating.remove(s.id));
@@ -245,12 +214,7 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
       await ref.read(pluginManagerProvider.notifier).remove(src.id);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(tr('删除失败：{e}', {'e': localizeError(e)})),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showWatchToast(context, tr('删除失败：{e}', {'e': localizeError(e)}));
     }
   }
 
@@ -282,25 +246,19 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
           .read(pluginManagerProvider.notifier)
           .installFromUrl(url, cancelled: () => _installCancelled);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.success
-                ? tr('已安装 {names}', {'names': result.names.join('、')})
-                : tr('安装失败：{errors}', {
-                    'errors': localizeMessage(result.errors.join('；')),
-                  }),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
+      showWatchToast(
+        context,
+        result.success
+            ? tr('已安装 {names}', {'names': result.names.join('、')})
+            : tr('安装失败：{errors}', {
+                'errors': localizeMessage(result.errors.join('；')),
+              }),
       );
     } on PluginInstallCancelled {
       // 用户返回已取消：静默终止，不再弹失败提示
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('安装失败：{e}', {'e': localizeError(e)}))),
-        );
+        showWatchToast(context, tr('安装失败：{e}', {'e': localizeError(e)}));
       }
     } finally {
       if (mounted) setState(() => _installing = false);
@@ -315,7 +273,54 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
     final subs = ref.watch(pluginSubscriptionsProvider);
     final updateCount = sources.where((s) => s.updateAvailable).length;
 
-    final header = Column(
+    final header = _buildHeader(s, updateCount);
+    // 已绑定网盘的伪音源行（未绑定不显示），追加在插件行之后
+    final cloudRows = <String>[
+      for (final p in cloudProviders)
+        if ((_cloudAccountCounts[p.id] ?? 0) > 0) p.id,
+    ];
+    Widget? body;
+    if (sources.isEmpty && cloudRows.isEmpty) {
+      body = Column(
+        children: [
+          header,
+          Expanded(
+            child: Center(
+              child: Text(
+                tr('暂无插件\n点右上角 + 添加在线音源'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12 * s,
+                  height: 1.8,
+                  color: Colors.white.withValues(alpha: 0.4),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    } else {
+      body = SteppedListView(
+        header: header,
+        headerExtent: updateCount > 0 ? 96 : 56,
+        itemCount: sources.length + cloudRows.length,
+        itemBuilder: (context, i) => i < sources.length
+            ? _pluginTile(sources[i], s: s, subs: subs)
+            : _cloudTile(cloudRows[i - sources.length], s: s),
+      );
+    }
+    // 安装中允许返回，但返回语义 = 取消导入：终止后台安装，
+    // 避免页面已退安装仍在跑且无任何结果反馈（对齐移动端「返回=取消导入」）
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && _installing) _installCancelled = true;
+      },
+      child: Scaffold(body: SafeArea(child: body)),
+    );
+  }
+
+  Widget _buildHeader(double s, int updateCount) {
+    return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
@@ -405,49 +410,6 @@ class _PluginManagePageState extends ConsumerState<PluginManagePage> {
             ),
           ),
       ],
-    );
-    // 已绑定网盘的伪音源行（未绑定不显示），追加在插件行之后
-    final cloudRows = <String>[
-      for (final p in cloudProviders)
-        if ((_cloudAccountCounts[p.id] ?? 0) > 0) p.id,
-    ];
-    Widget? body;
-    if (sources.isEmpty && cloudRows.isEmpty) {
-      body = Column(
-        children: [
-          header,
-          Expanded(
-            child: Center(
-              child: Text(
-                tr('暂无插件\n点右上角 + 添加在线音源'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12 * s,
-                  height: 1.8,
-                  color: Colors.white.withValues(alpha: 0.4),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    } else {
-      body = SteppedListView(
-        header: header,
-        headerExtent: updateCount > 0 ? 96 : 56,
-        itemCount: sources.length + cloudRows.length,
-        itemBuilder: (context, i) => i < sources.length
-            ? _pluginTile(sources[i], s: s, subs: subs)
-            : _cloudTile(cloudRows[i - sources.length], s: s),
-      );
-    }
-    // 安装中允许返回，但返回语义 = 取消导入：终止后台安装，
-    // 避免页面已退安装仍在跑且无任何结果反馈（对齐移动端「返回=取消导入」）
-    return PopScope(
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop && _installing) _installCancelled = true;
-      },
-      child: Scaffold(body: SafeArea(child: body)),
     );
   }
 

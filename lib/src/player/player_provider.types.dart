@@ -125,7 +125,7 @@ class PlaybackState {
       duration: duration ?? this.duration,
       playMode: playMode ?? this.playMode,
       speed: speed ?? this.speed,
-      error: error == _noChange ? this.error : error as String?,
+      error: error == _noChange ? this.error : jsonStringOrNull(error),
       currentQuality: currentQuality ?? this.currentQuality,
       availableQualities: availableQualities ?? this.availableQualities,
       qualityMenuProbing: qualityMenuProbing ?? this.qualityMenuProbing,

@@ -16,21 +16,15 @@ class _LibraryPageState extends ConsumerState<_LibraryPage> {
     try {
       await ref.read(libraryProvider.notifier).scanAllFolders();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('扫描完成')),
-            duration: const Duration(seconds: 1),
-          ),
+        showWatchToast(
+          context,
+          tr('扫描完成'),
+          duration: const Duration(seconds: 1),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr('扫描失败：{e}', {'e': localizeError(e)})),
-            duration: const Duration(seconds: 2),
-          ),
-        );
+        showWatchToast(context, tr('扫描失败：{e}', {'e': localizeError(e)}));
       }
     } finally {
       if (mounted) setState(() => _scanning = false);
@@ -164,11 +158,10 @@ class _AppearancePageState extends ConsumerState<_AppearancePage> {
         .read(settingsProvider.notifier)
         .setHubEntryOrder(List<String>.from(kDefaultHubEntryOrder));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(tr('已恢复默认顺序')),
-        duration: const Duration(seconds: 1),
-      ),
+    showWatchToast(
+      context,
+      tr('已恢复默认顺序'),
+      duration: const Duration(seconds: 1),
     );
   }
 

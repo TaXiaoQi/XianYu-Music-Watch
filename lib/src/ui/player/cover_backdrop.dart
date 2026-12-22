@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ambient.dart';
+import '../../core/file_probe.dart';
 import 'player_source.dart' show CoverRef;
 
 /// 封面模糊背景组件。
@@ -26,20 +27,24 @@ class _CoverBackdropState extends ConsumerState<CoverBackdrop> {
     if (ref.watch(ambientModeProvider) || widget.cover.isEmpty) {
       return const SizedBox.expand();
     }
-    final key = '${widget.cover.filePath ?? ''}|${widget.cover.url ?? ''}';
+    final filePath = widget.cover.filePath;
+    final localExists = filePath != null && filePath.isNotEmpty
+        ? (ref.watch(localFileExistsProvider(filePath)).valueOrNull ?? false)
+        : false;
+    final key =
+        '${widget.cover.filePath ?? ''}|${widget.cover.url ?? ''}|$localExists';
     if (_cached == null || key != _cachedKey) {
       _cachedKey = key;
-      _cached = _buildBackdrop(widget.cover);
+      _cached = _buildBackdrop(widget.cover, localExists: localExists);
     }
     return _cached!;
   }
 
-  Widget _buildBackdrop(CoverRef cover) {
+  Widget _buildBackdrop(CoverRef cover, {required bool localExists}) {
     ImageProvider? provider;
     final filePath = cover.filePath;
-    if (filePath != null && filePath.isNotEmpty) {
-      final f = File(filePath);
-      if (f.existsSync()) provider = FileImage(f);
+    if (localExists && filePath != null && filePath.isNotEmpty) {
+      provider = FileImage(File(filePath));
     }
     final url = cover.url;
     provider ??= (url != null && url.isNotEmpty) ? NetworkImage(url) : null;

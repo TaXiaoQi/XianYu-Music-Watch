@@ -79,32 +79,32 @@ extension PlayerNotifierSession on PlayerNotifier {
       if (jsonStr.isEmpty || jsonStr == 'null') return;
 
       final data = decodeJsonMap(jsonStr);
-      final curPath = data['currentSongPath'] as String? ?? '';
-      final rawQueue = data['playQueuePaths'] as List? ?? [];
-      final rawMeta = data['queueSongMeta'] as Map? ?? {};
-      final mode = (data['playMode'] as num?)?.toInt() ?? 0;
-      final pos = (data['currentPositionSecs'] as num?)?.toDouble() ?? 0;
+      final curPath = jsonStringOrNull(data['currentSongPath']) ?? '';
+      final rawQueue = jsonListOrNull(data['playQueuePaths']) ?? [];
+      final rawMeta = jsonMapOrNull(data['queueSongMeta']) ?? {};
+      final mode = jsonNumOrNull(data['playMode'])?.toInt() ?? 0;
+      final pos = jsonNumOrNull(data['currentPositionSecs'])?.toDouble() ?? 0;
 
       if (rawQueue.isEmpty || curPath.isEmpty) return;
 
       final queue = <QueueItem>[];
       for (final p in rawQueue) {
-        final pathStr = p as String;
+        final pathStr = jsonString(p);
         final meta = asJsonMapOrNull(rawMeta[pathStr]);
         queue.add(
           QueueItem(
             path: pathStr,
-            title: meta?['title'] as String? ?? _titleFromPath(pathStr),
-            artist: meta?['artist'] as String? ?? '',
-            album: meta?['album'] as String? ?? '',
-            durationMs: (meta?['durationMs'] as num?)?.toInt() ?? 0,
-            coverPath: meta?['coverPath'] as String?,
-            coverUrl: meta?['coverUrl'] as String?,
-            onlineSongJson: meta?['onlineSongJson'] as String?,
-            onlineQuality: meta?['onlineQuality'] as String?,
-            source: meta?['source'] as String?,
-            onlineInfoJson: meta?['onlineInfoJson'] as String?,
-            cloudInfoJson: meta?['cloudInfoJson'] as String?,
+            title: jsonStringOrNull(meta?['title']) ?? _titleFromPath(pathStr),
+            artist: jsonStringOrNull(meta?['artist']) ?? '',
+            album: jsonStringOrNull(meta?['album']) ?? '',
+            durationMs: jsonNumOrNull(meta?['durationMs'])?.toInt() ?? 0,
+            coverPath: jsonStringOrNull(meta?['coverPath']),
+            coverUrl: jsonStringOrNull(meta?['coverUrl']),
+            onlineSongJson: jsonStringOrNull(meta?['onlineSongJson']),
+            onlineQuality: jsonStringOrNull(meta?['onlineQuality']),
+            source: jsonStringOrNull(meta?['source']),
+            onlineInfoJson: jsonStringOrNull(meta?['onlineInfoJson']),
+            cloudInfoJson: jsonStringOrNull(meta?['cloudInfoJson']),
           ),
         );
       }
@@ -123,7 +123,7 @@ extension PlayerNotifierSession on PlayerNotifier {
       );
       if (_playEpoch != epoch) return;
       try {
-        await _loadItemSource(currentItem);
+        await _loadItemSource(currentItem, epoch);
         if (_playEpoch != epoch) return;
         await seek(pos);
         await _player.setVolume(

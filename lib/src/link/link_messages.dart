@@ -56,8 +56,27 @@ extension LinkControllerMessages on LinkController {
 
   void _onRaw(Uint8List bytes) {
     _lastFrame = DateTime.now();
-    for (final msg in _decoder.feed(bytes)) {
-      _onMessage(msg);
+    for (final raw in _decoder.feed(bytes)) {
+      final msg = _openInbound(raw);
+      if (msg != null) _onMessage(msg);
+    }
+  }
+
+  /// 入站解密（fail-closed）：握手帧明文放行；鉴权通过后其余帧必须为
+  /// 合法加密信封，明文/篡改/错密钥帧一律丢弃。
+  LinkMessage? _openInbound(LinkMessage msg) {
+    if (kIsLinkHandshakeType(msg.type)) return msg;
+    if (!_peerAuthed) return msg; // 未鉴权：业务帧由 _onMessage 丢弃
+    final cipher = _recvCipher;
+    if (cipher == null) return null;
+    final plain = cipher.openPayload(msg.type, msg.payload);
+    if (plain == null) return null;
+    try {
+      final decoded = jsonDecode(plain);
+      if (decoded is! Map) return null;
+      return LinkMessage(msg.type, Map<String, dynamic>.from(decoded));
+    } catch (_) {
+      return null;
     }
   }
 
@@ -70,10 +89,12 @@ extension LinkControllerMessages on LinkController {
       case LinkMsgType.state:
         _linkState = _linkState.copyWith(
           isPlaying: msg.payload['isPlaying'] == true,
-          playMode: linkPlayModeFromString(msg.payload['playMode'] as String?),
+          playMode: linkPlayModeFromString(
+            jsonStringOrNull(msg.payload['playMode']),
+          ),
           liked: msg.payload['liked'] == true,
-          volume: (msg.payload['volume'] as num?)?.toDouble(),
-          mvPhase: msg.payload['mvPhase'] as String?,
+          volume: jsonNumOrNull(msg.payload['volume'])?.toDouble(),
+          mvPhase: jsonStringOrNull(msg.payload['mvPhase']),
         );
       case LinkMsgType.nowPlaying:
         final now = LinkNowPlaying.fromPayload(msg.payload);
@@ -87,10 +108,8 @@ extension LinkControllerMessages on LinkController {
           now: now,
           position: isSameTrack ? _linkState.position : 0,
         );
-        if (preCover != null &&
-            !_disposed &&
-            _linkState.now?.id == now.id &&
-            File(preCover).existsSync()) {
+        if (preCover != null && !_disposed && _linkState.now?.id == now.id) {
+          // 不在消息处理同步路径做 existsSync；封面缺失时由 Image errorBuilder 兜底
           _linkState = _linkState.copyWith(now: now.copyWith(cover: preCover));
         }
         final cachedLyric = _lyricCache[now.id];
@@ -100,7 +119,7 @@ extension LinkControllerMessages on LinkController {
             lyricPayload: cachedLyric,
           );
         }
-        final coverData = msg.payload['coverData'] as String?;
+        final coverData = jsonStringOrNull(msg.payload['coverData']);
         if (coverData != null && coverData.isNotEmpty) {
           unawaited(
             _saveLinkCover(now.id, coverData).then((path) {
@@ -118,15 +137,15 @@ extension LinkControllerMessages on LinkController {
         }
       case LinkMsgType.position:
         if (isAmbient?.call() ?? false) break;
-        final pos = (msg.payload['pos'] as num?)?.toDouble() ?? 0;
+        final pos = jsonNumOrNull(msg.payload['pos'])?.toDouble() ?? 0;
         _posBase = pos;
         _posAt = DateTime.now();
         _linkState = _linkState.copyWith(position: pos);
       case LinkMsgType.lyric:
         final lyric = msg.payload['lyric'];
         if (lyric is! Map) break;
-        final id = lyric['id'] as String?;
-        final payload = lyric['payload'] as String?;
+        final id = jsonStringOrNull(lyric['id']);
+        final payload = jsonStringOrNull(lyric['payload']);
         if (id == null || id.isEmpty || payload == null) break;
         _linkState = _linkState.copyWith(
           lyricSongId: id,
@@ -135,19 +154,19 @@ extension LinkControllerMessages on LinkController {
       case LinkMsgType.precache:
         final p = msg.payload['precache'];
         if (p is! Map) break;
-        final pid = p['id'] as String?;
+        final pid = jsonStringOrNull(p['id']);
         if (pid == null || pid.isEmpty) break;
-        final pcover = p['cover'] as String?;
+        final pcover = jsonStringOrNull(p['cover']);
         if (pcover != null && pcover.isNotEmpty) {
           unawaited(_saveLinkCover(pid, pcover));
         }
-        final plyric = p['lyric'] as String?;
+        final plyric = jsonStringOrNull(p['lyric']);
         if (plyric != null && plyric.isNotEmpty) {
           if (_lyricCache.length > 8) _lyricCache.clear();
           _lyricCache[pid] = plyric;
         }
       case LinkMsgType.hello:
-        final ver = msg.payload['ver'] as int?;
+        final ver = jsonIntOrNull(msg.payload['ver']);
         if (ver != null && ver < kLinkProtocolVersion) {
           AppLog.warn('link', '对端协议版本过低（$ver），断开重连');
           _killLink(reschedule: true);
@@ -173,7 +192,7 @@ extension LinkControllerMessages on LinkController {
       case LinkMsgType.cloudBind:
         unawaited(_onCloudBind(msg.payload['cloud_bind']));
       case LinkMsgType.backupAck:
-        final result = msg.payload['result'] as String? ?? '';
+        final result = jsonStringOrNull(msg.payload['result']) ?? '';
         final pending = _backupAckCompleter;
         if (pending != null && !pending.isCompleted) {
           pending.complete(result);
@@ -185,11 +204,23 @@ extension LinkControllerMessages on LinkController {
 
   Future<void> _onCloudBind(Object? bind) async {
     if (bind is! Map) return;
-    final key = bind['key'] as String?;
-    final url = bind['url'] as String?;
+    final key = jsonStringOrNull(bind['key']);
+    final url = jsonStringOrNull(bind['url']);
     if (key == null || key.isEmpty) return;
+    final trimmedUrl = url?.trim() ?? '';
+    if (trimmedUrl.isNotEmpty) {
+      // 中继地址来自对端帧：必须校验协议/主机归属，避免把登录 token
+      // 发往任意 WebSocket（含 ws:// 明文）。
+      final uri = Uri.tryParse(trimmedUrl);
+      final validator = relayUrlValidator;
+      final trusted = uri != null && validator != null && await validator(uri);
+      if (!trusted) {
+        AppLog.warn('link', '拒绝不可信的云中继地址: $trimmedUrl');
+        return;
+      }
+    }
     _cloudKey = key;
-    if (url != null && url.isNotEmpty) _cloudUrl = url;
+    if (trimmedUrl.isNotEmpty) _cloudUrl = trimmedUrl;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('watch.cloudKey', _cloudKey);
     if (_cloudUrl.isNotEmpty) {

@@ -68,7 +68,7 @@ class CloudPlayContext {
                 passcode: shareJson['passcode']?.toString(),
                 directPlayable: shareJson['directPlayable'] == true,
                 files:
-                    (shareJson['files'] as List?)
+                    jsonListOrNull(shareJson['files'])
                         ?.whereType<Map<String, dynamic>>()
                         .map(CloudFile.fromJson)
                         .toList() ??
@@ -124,7 +124,7 @@ QueueItem cloudPlayQueueItem(
 
 extension PlayerNotifierCloud on PlayerNotifier {
   /// 网盘曲目播放：直链缓存 → getDirectLink/getShareDirectLink → 在线管线。
-  Future<void> _playCloud(QueueItem item) async {
+  Future<void> _playCloud(QueueItem item, int epoch) async {
     final ctx = CloudPlayContext.tryParse(item.cloudInfoJson);
     if (ctx == null) throw StateError(tr('网盘歌曲信息缺失，请重新添加'));
     final provider = cloudProviderById(ctx.provider);
@@ -137,7 +137,9 @@ extension PlayerNotifierCloud on PlayerNotifier {
             provider.id,
             ctx.accountId,
           );
+    if (epoch != _playEpoch) return;
     cred ??= await CloudCredentialsStore.instance.soleCredFor(provider.id);
+    if (epoch != _playEpoch) return;
 
     final share = ctx.share;
     final fromShare = share != null && share.directPlayable;
@@ -151,20 +153,24 @@ extension PlayerNotifierCloud on PlayerNotifier {
 
     final key = item.path;
     var link = await DirectLinkCache.instance.get(key, provider.directLinkTtl);
+    if (epoch != _playEpoch) return;
     if (link == null) {
       link = await resolve();
+      if (epoch != _playEpoch) return;
       DirectLinkCache.instance.put(key, link);
     }
 
     try {
-      await _startCloudUrl(link.url, headers: link.headers);
+      await _startCloudUrl(link.url, headers: link.headers, epoch: epoch);
     } catch (e) {
+      if (epoch != _playEpoch) return;
       // 直链可能已过期：清缓存重取一次；仍失败交上层按播放失败处理
       AppLog.warn('cloud', '网盘直链起播失败，重取一次: $e');
       DirectLinkCache.instance.invalidate(key);
       final fresh = await resolve();
+      if (epoch != _playEpoch) return;
       DirectLinkCache.instance.put(key, fresh);
-      await _startCloudUrl(fresh.url, headers: fresh.headers);
+      await _startCloudUrl(fresh.url, headers: fresh.headers, epoch: epoch);
     }
   }
 
@@ -173,7 +179,9 @@ extension PlayerNotifierCloud on PlayerNotifier {
   Future<void> _startCloudUrl(
     String url, {
     Map<String, String>? headers,
+    required int epoch,
   }) async {
+    if (epoch != _playEpoch) return;
     final cleaned = sanitizeMediaUrl(url);
     if (cleaned.isEmpty) throw StateError(tr('无效的播放链接'));
     final h = normalizeMediaRequestHeaders(cleaned, headers);
@@ -187,6 +195,7 @@ extension PlayerNotifierCloud on PlayerNotifier {
       cleaned,
       headers: h,
     );
+    if (epoch != _playEpoch) return;
     if (cacheSource != null) {
       try {
         await _player.setAudioSource(cacheSource);
@@ -197,6 +206,7 @@ extension PlayerNotifierCloud on PlayerNotifier {
         await StreamCache.instance.evict(cleaned);
       }
     }
+    if (epoch != _playEpoch) return;
     await _player.setUrl(cleaned, headers: h);
   }
 }

@@ -16,6 +16,7 @@ import '../common/press_scale.dart';
 import '../common/rotary_input.dart';
 import '../common/stepped_list.dart';
 import '../common/theme_colors.dart';
+import '../common/watch_toast.dart';
 import 'effects_page.dart';
 import 'player_source.dart';
 import 'quality_label.dart';
@@ -290,9 +291,7 @@ class _PlayPageBodyState extends State<PlayPageBody> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final msg = localizeError(error);
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(msg), duration: const Duration(seconds: 3)),
-      );
+      showWatchToast(context, msg, duration: const Duration(seconds: 3));
     });
   }
 
@@ -326,305 +325,309 @@ class _PlayPageBodyState extends State<PlayPageBody> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12 * s),
-                    child: Column(
-                      children: [
-                        if (src.hasTrack)
-                          SizedBox(
-                            width: double.infinity,
-                            child: _MarqueeText(
-                              src.title ?? '',
-                              style: TextStyle(
-                                fontSize: 17.5 * s,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          )
-                        else if (widget.emptyActionLabel == null)
-                          SizedBox(
-                            width: double.infinity,
-                            child: _MarqueeText(
-                              tr(widget.emptyText),
-                              style: TextStyle(
-                                fontSize: 13 * s,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white.withValues(alpha: 0.5),
-                              ),
-                            ),
-                          ),
-                        if (!src.hasTrack && widget.emptyActionLabel != null)
-                          PressableScale(
-                            pressScale: 0.92,
-                            child: FilledButton.tonal(
-                              onPressed: widget.onEmptyAction,
-                              style: FilledButton.styleFrom(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 14 * s,
-                                  vertical: 4 * s,
-                                ),
-                                minimumSize: Size(0, 26 * s),
-                              ),
-                              child: Text(
-                                tr(widget.emptyActionLabel!),
-                                style: TextStyle(fontSize: 12 * s),
-                              ),
-                            ),
-                          ),
-                        if (src.hasTrack) ...[
-                          SizedBox(height: 2 * s),
-                          if (src.mvPhase != null) ...[
-                            SizedBox(
-                              width: double.infinity,
-                              child: _MarqueeText(
-                                src.mvPhase!,
-                                style: TextStyle(
-                                  fontSize: 11 * s,
-                                  fontWeight: FontWeight.w500,
-                                  color: kPlayerAccent.withValues(alpha: 0.9),
-                                ),
-                              ),
-                            ),
-                            SizedBox(height: 2 * s),
-                          ],
-                          SizedBox(height: 2 * s),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (widget.showCloudBadge) ...[
-                                Icon(
-                                  Icons.cloud_outlined,
-                                  size: 10 * s,
-                                  color: Colors.white.withValues(alpha: 0.45),
-                                ),
-                                SizedBox(width: 3.5 * s),
-                              ],
-                              Flexible(
-                                child: _MarqueeText(
-                                  src.artist ?? '',
-                                  style: TextStyle(
-                                    fontSize: 11 * s,
-                                    color: Colors.white.withValues(alpha: 0.6),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
+                  _buildHeaderInfo(src, s),
                   SizedBox(height: 3 * s),
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 44 * s,
-                        child: _sideBtn(
-                          s: s,
-                          icon: Icons.skip_previous_rounded,
-                          onTap: src.prev,
-                        ),
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: GestureDetector(
-                            onTap: src.toggle,
-                            onTapDown: (_) =>
-                                setState(() => _ringPressed = true),
-                            onTapUp: (_) =>
-                                setState(() => _ringPressed = false),
-                            onTapCancel: _onRingPanCancel,
-                            onPanStart: (d) => _onRingPanStart(d, ringSize),
-                            onPanUpdate: (d) => _onRingPanUpdate(d, ringSize),
-                            onPanEnd: (_) => _onRingPanEnd(),
-                            onPanCancel: _onRingPanCancel,
-                            onLongPressStart: (d) =>
-                                _onRingLongPressStart(d, ringSize),
-                            onLongPressMoveUpdate: (d) =>
-                                _onRingLongPressMoveUpdate(d, ringSize),
-                            onLongPressEnd: (_) => _onRingLongPressEnd(),
-                            onLongPressCancel: _onRingPanCancel,
-                            child: SizedBox(
-                              width: ringSize,
-                              height: ringSize,
-                              // 只缩放进度圆环：封面/图标放在独立层不参与缩放；
-                              // 关闭 Stack 裁剪，放大后的圆环可超出原边界
-                              child: Stack(
-                                fit: StackFit.expand,
-                                clipBehavior: Clip.none,
-                                children: [
-                                  AnimatedScale(
-                                    scale: _scrubActive
-                                        ? 1.12
-                                        : _ringPressed
-                                        ? 1.06
-                                        : 1.0,
-                                    duration: const Duration(milliseconds: 160),
-                                    curve: Curves.easeOutCubic,
-                                    child: CustomPaint(
-                                      painter: _RingPainter(
-                                        progress: displayProgress,
-                                        strokeWidth:
-                                            (_scrubActive ? 6.0 : 4.5) * s,
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: EdgeInsets.all(2.5 * s),
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      children: [
-                                        ClipOval(child: _cover(src.cover)),
-                                        if (src.resolving)
-                                          SizedBox(
-                                            width: ringSize * 0.3,
-                                            height: ringSize * 0.3,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.5 * s,
-                                              color: Colors.white.withValues(
-                                                alpha: 0.92,
-                                              ),
-                                            ),
-                                          )
-                                        else
-                                          PlayPauseMorphIcon(
-                                            playing: src.isPlaying,
-                                            size: ringSize * 0.42,
-                                            color: Colors.white,
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 44 * s,
-                        child: _sideBtn(
-                          s: s,
-                          icon: Icons.skip_next_rounded,
-                          onTap: src.next,
-                        ),
-                      ),
-                    ],
-                  ),
+                  _buildRingRow(src, s, ringSize, displayProgress),
                   SizedBox(height: 2 * s),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12 * s),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        if (src.liked != null)
-                          _bottomBtn(
-                            s: s,
-                            icon: src.liked!
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            color: src.liked!
-                                ? kPlayerAccent
-                                : Colors.white.withValues(alpha: 0.85),
-                            onTap: src.like,
-                            tooltip: tr('喜欢'),
-                          ),
-                        if (src.fromDaily)
-                          _bottomBtn(
-                            s: s,
-                            iconWidget: SizedBox(
-                              width: 21 * s,
-                              height: 21 * s,
-                              child: CustomPaint(
-                                painter: _DislikeStrokePainter(
-                                  color: Colors.white.withValues(alpha: 0.85),
-                                ),
-                                child: Icon(
-                                  Icons.favorite_border_rounded,
-                                  size: 19 * s,
-                                  color: Colors.white.withValues(alpha: 0.85),
-                                ),
-                              ),
-                            ),
-                            onTap: () async {
-                              final ok = await src.dislike();
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    ok ? tr('已减少此类推荐') : tr('请先登录后使用每日推荐'),
-                                  ),
-                                  duration: const Duration(seconds: 1),
-                                ),
-                              );
-                            },
-                            tooltip: tr('不喜欢'),
-                          ),
-                        _bottomBtn(
-                          s: s,
-                          icon: volume <= 0
-                              ? Icons.volume_off_rounded
-                              : volume < 0.5
-                              ? Icons.volume_down_rounded
-                              : Icons.volume_up_rounded,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => PlayerVolumePage(
-                                initial: volume,
-                                onChanged: _onVolumePageChanged,
-                              ),
-                            ),
-                          ),
-                          tooltip: tr('音量'),
-                        ),
-                        _bottomBtn(
-                          s: s,
-                          icon: Icons.apps_rounded,
-                          onTap: _openMoreSheet,
-                          tooltip: tr('更多（播放模式/倍速）'),
-                        ),
-                      ],
-                    ),
-                  ),
+                  _buildBottomBar(src, s, volume),
                 ],
               ),
             ),
           ),
-          if (_longSeeking)
-            Align(
-              alignment: Alignment.topCenter,
-              child: Container(
-                margin: EdgeInsets.only(top: 8 * s),
-                padding: EdgeInsets.symmetric(
-                  horizontal: 12 * s,
-                  vertical: 5 * s,
+          if (_longSeeking) _buildLongSeekOverlay(s),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeaderInfo(PlayerViewSource src, double s) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 12 * s),
+      child: Column(
+        children: [
+          if (src.hasTrack)
+            SizedBox(
+              width: double.infinity,
+              child: _MarqueeText(
+                src.title ?? '',
+                style: TextStyle(
+                  fontSize: 17.5 * s,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
                 ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(18 * s),
+              ),
+            )
+          else if (widget.emptyActionLabel == null)
+            SizedBox(
+              width: double.infinity,
+              child: _MarqueeText(
+                tr(widget.emptyText),
+                style: TextStyle(
+                  fontSize: 13 * s,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white.withValues(alpha: 0.5),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!_longSeekForward) ...[
-                      Icon(Icons.fast_rewind_rounded, size: 14 * s),
-                      SizedBox(width: 5 * s),
-                    ],
-                    Text(
-                      _longSeekForward ? '+10s' : '-10s',
-                      style: TextStyle(fontSize: 11.5 * s),
+              ),
+            ),
+          if (!src.hasTrack && widget.emptyActionLabel != null)
+            PressableScale(
+              pressScale: 0.92,
+              child: FilledButton.tonal(
+                onPressed: widget.onEmptyAction,
+                style: FilledButton.styleFrom(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 14 * s,
+                    vertical: 4 * s,
+                  ),
+                  minimumSize: Size(0, 26 * s),
+                ),
+                child: Text(
+                  tr(widget.emptyActionLabel!),
+                  style: TextStyle(fontSize: 12 * s),
+                ),
+              ),
+            ),
+          if (src.hasTrack) ...[
+            SizedBox(height: 2 * s),
+            if (src.mvPhase != null) ...[
+              SizedBox(
+                width: double.infinity,
+                child: _MarqueeText(
+                  src.mvPhase!,
+                  style: TextStyle(
+                    fontSize: 11 * s,
+                    fontWeight: FontWeight.w500,
+                    color: kPlayerAccent.withValues(alpha: 0.9),
+                  ),
+                ),
+              ),
+              SizedBox(height: 2 * s),
+            ],
+            SizedBox(height: 2 * s),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.showCloudBadge) ...[
+                  Icon(
+                    Icons.cloud_outlined,
+                    size: 10 * s,
+                    color: Colors.white.withValues(alpha: 0.45),
+                  ),
+                  SizedBox(width: 3.5 * s),
+                ],
+                Flexible(
+                  child: _MarqueeText(
+                    src.artist ?? '',
+                    style: TextStyle(
+                      fontSize: 11 * s,
+                      color: Colors.white.withValues(alpha: 0.6),
                     ),
-                    if (_longSeekForward) ...[
-                      SizedBox(width: 5 * s),
-                      Icon(Icons.fast_forward_rounded, size: 14 * s),
-                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRingRow(
+    PlayerViewSource src,
+    double s,
+    double ringSize,
+    double displayProgress,
+  ) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 44 * s,
+          child: _sideBtn(
+            s: s,
+            icon: Icons.skip_previous_rounded,
+            onTap: src.prev,
+          ),
+        ),
+        Expanded(
+          child: Center(
+            child: GestureDetector(
+              onTap: src.toggle,
+              onTapDown: (_) => setState(() => _ringPressed = true),
+              onTapUp: (_) => setState(() => _ringPressed = false),
+              onTapCancel: _onRingPanCancel,
+              onPanStart: (d) => _onRingPanStart(d, ringSize),
+              onPanUpdate: (d) => _onRingPanUpdate(d, ringSize),
+              onPanEnd: (_) => _onRingPanEnd(),
+              onPanCancel: _onRingPanCancel,
+              onLongPressStart: (d) => _onRingLongPressStart(d, ringSize),
+              onLongPressMoveUpdate: (d) =>
+                  _onRingLongPressMoveUpdate(d, ringSize),
+              onLongPressEnd: (_) => _onRingLongPressEnd(),
+              onLongPressCancel: _onRingPanCancel,
+              child: SizedBox(
+                width: ringSize,
+                height: ringSize,
+                // 只缩放进度圆环：封面/图标放在独立层不参与缩放；
+                // 关闭 Stack 裁剪，放大后的圆环可超出原边界
+                child: Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedScale(
+                      scale: _scrubActive
+                          ? 1.12
+                          : _ringPressed
+                          ? 1.06
+                          : 1.0,
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOutCubic,
+                      child: CustomPaint(
+                        painter: _RingPainter(
+                          progress: displayProgress,
+                          strokeWidth: (_scrubActive ? 6.0 : 4.5) * s,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.all(2.5 * s),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          ClipOval(child: _cover(src.cover)),
+                          if (src.resolving)
+                            SizedBox(
+                              width: ringSize * 0.3,
+                              height: ringSize * 0.3,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5 * s,
+                                color: Colors.white.withValues(alpha: 0.92),
+                              ),
+                            )
+                          else
+                            PlayPauseMorphIcon(
+                              playing: src.isPlaying,
+                              size: ringSize * 0.42,
+                              color: Colors.white,
+                            ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
+          ),
+        ),
+        SizedBox(
+          width: 44 * s,
+          child: _sideBtn(s: s, icon: Icons.skip_next_rounded, onTap: src.next),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBottomBar(PlayerViewSource src, double s, double volume) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 12 * s),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          if (src.liked != null)
+            _bottomBtn(
+              s: s,
+              icon: src.liked!
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              color: src.liked!
+                  ? kPlayerAccent
+                  : Colors.white.withValues(alpha: 0.85),
+              onTap: src.like,
+              tooltip: tr('喜欢'),
+            ),
+          if (src.fromDaily)
+            _bottomBtn(
+              s: s,
+              iconWidget: SizedBox(
+                width: 21 * s,
+                height: 21 * s,
+                child: CustomPaint(
+                  painter: _DislikeStrokePainter(
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                  child: Icon(
+                    Icons.favorite_border_rounded,
+                    size: 19 * s,
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                ),
+              ),
+              onTap: () async {
+                final ok = await src.dislike();
+                if (!mounted) return;
+                showWatchToast(
+                  context,
+                  ok ? tr('已减少此类推荐') : tr('请先登录后使用每日推荐'),
+                  duration: const Duration(seconds: 1),
+                );
+              },
+              tooltip: tr('不喜欢'),
+            ),
+          _bottomBtn(
+            s: s,
+            icon: volume <= 0
+                ? Icons.volume_off_rounded
+                : volume < 0.5
+                ? Icons.volume_down_rounded
+                : Icons.volume_up_rounded,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PlayerVolumePage(
+                  initial: volume,
+                  onChanged: _onVolumePageChanged,
+                ),
+              ),
+            ),
+            tooltip: tr('音量'),
+          ),
+          _bottomBtn(
+            s: s,
+            icon: Icons.apps_rounded,
+            onTap: _openMoreSheet,
+            tooltip: tr('更多（播放模式/倍速）'),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLongSeekOverlay(double s) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Container(
+        margin: EdgeInsets.only(top: 8 * s),
+        padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 5 * s),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(18 * s),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!_longSeekForward) ...[
+              Icon(Icons.fast_rewind_rounded, size: 14 * s),
+              SizedBox(width: 5 * s),
+            ],
+            Text(
+              _longSeekForward ? '+10s' : '-10s',
+              style: TextStyle(fontSize: 11.5 * s),
+            ),
+            if (_longSeekForward) ...[
+              SizedBox(width: 5 * s),
+              Icon(Icons.fast_forward_rounded, size: 14 * s),
+            ],
+          ],
+        ),
       ),
     );
   }

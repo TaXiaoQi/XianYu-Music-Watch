@@ -7,9 +7,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app.dart';
 import '../auth/auth_provider.dart';
 import '../core/application_logger.dart';
+import '../core/safe_url.dart';
 import '../core/watch_fit.dart';
 import '../i18n/i18n.dart';
 import '../ui/common/full_dialog.dart';
+import '../ui/common/watch_toast.dart';
 import 'plugin_engine.dart';
 import 'plugin_models.dart';
 import 'plugin_provider.dart';
@@ -145,9 +147,7 @@ class _LxUpdateAlertDialogState extends ConsumerState<_LxUpdateAlertDialog> {
       if (nav == null || !nav.mounted) return;
       final ctx = nav.context;
       if (ctx.mounted) {
-        ScaffoldMessenger.of(ctx).showSnackBar(
-          SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
-        );
+        showWatchToast(ctx, msg);
       }
     }
 
@@ -186,9 +186,15 @@ class _LxUpdateAlertDialogState extends ConsumerState<_LxUpdateAlertDialog> {
           );
         }
       } else if (url != null) {
-        // 非脚本链接：交给浏览器打开（LX 官方行为）
+        // 非脚本链接：交给浏览器打开（LX 官方行为），仅允许 http/https
+        final safeUri = parseSafeExternalUri(url);
+        if (safeUri == null) {
+          AppLog.warn('plugin', '[lxUpdateAlert] 拒绝非法更新链接: $url');
+          toastRoot(tr('更新链接无效'));
+          return;
+        }
         try {
-          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+          await launchUrl(safeUri, mode: LaunchMode.externalApplication);
         } catch (e) {
           AppLog.warn('plugin', '[lxUpdateAlert] 打开更新页失败: $e');
         }

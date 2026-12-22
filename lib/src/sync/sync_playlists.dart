@@ -5,17 +5,17 @@ extension _SyncPlaylists on SyncNotifier {
 
   Future<void> _syncPlaylistsDownload() async {
     final data = await _action('file_sync_download', {'user_id': _ciyuanxiId});
-    final cloud = ((data['playlists'] as List?) ?? const [])
+    final cloud = (jsonListOrNull(data['playlists']) ?? const [])
         .whereType<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
     final playlists = <CloudPlaylist>[];
     for (final pl in cloud) {
-      final songs = ((pl['songs'] as List?) ?? const [])
+      final songs = (jsonListOrNull(pl['songs']) ?? const [])
           .whereType<Map>()
           .map((e) => CloudSong.fromJson(e.cast<String, dynamic>()))
           .toList();
-      final deleted = ((pl['deletedSongPaths'] as List?) ?? const [])
+      final deleted = (jsonListOrNull(pl['deletedSongPaths']) ?? const [])
           .whereType<String>()
           .toSet();
       final visible = songs
@@ -28,11 +28,12 @@ extension _SyncPlaylists on SyncNotifier {
           cloudId: (pl['cloudId'] ?? pl['id'] ?? '').toString(),
           name: (pl['name'] ?? tr('未命名歌单')).toString(),
           songs: visible,
-          sourcePluginId: (pl['sourcePluginId'] as String?)?.isNotEmpty == true
-              ? pl['sourcePluginId'] as String
+          sourcePluginId:
+              jsonStringOrNull(pl['sourcePluginId'])?.isNotEmpty == true
+              ? jsonString(pl['sourcePluginId'])
               : null,
-          sourceUrl: (pl['sourceUrl'] as String?)?.isNotEmpty == true
-              ? pl['sourceUrl'] as String
+          sourceUrl: jsonStringOrNull(pl['sourceUrl'])?.isNotEmpty == true
+              ? jsonString(pl['sourceUrl'])
               : null,
           sourceRaw: raw is Map ? raw.cast<String, dynamic>() : null,
         ),

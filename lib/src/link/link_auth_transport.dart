@@ -6,6 +6,24 @@ extension LinkControllerAuthTransport on LinkController {
     _authTimer = null;
     _peerAuthed = false;
     _myAuthNonce = null;
+    _myEphKey?.wipe();
+    _myEphKey = null;
+    _myEphB64 = null;
+    _sendCipher = null;
+    _recvCipher = null;
+  }
+
+  /// 生成新的手表临时 X25519 密钥/nonce 并发出 v4 挑战（可携带 grant）。
+  void _sendChallenge({String? grant}) {
+    _myEphKey?.wipe();
+    final key = LinkX25519KeyPair.generate();
+    final nonce = randomNonceHex();
+    _myEphKey = key;
+    _myAuthNonce = nonce;
+    _myEphB64 = key.publicKeyBase64;
+    _send(
+      LinkMessage.authChallenge(nonce: nonce, eph: _myEphB64, grant: grant),
+    );
   }
 
   /// 链路建立后发起鉴权：手表是密钥唯一授予方，无密钥则生成并持久化。
@@ -29,9 +47,7 @@ extension LinkControllerAuthTransport on LinkController {
         _linkState.phase != LinkPhase.connected) {
       return;
     }
-    final nonce = randomNonceHex();
-    _myAuthNonce = nonce;
-    _send(LinkMessage.authChallenge(nonce: nonce));
+    _sendChallenge();
   }
 
   Future<String> _newPairSecret() async {
@@ -40,13 +56,29 @@ extension LinkControllerAuthTransport on LinkController {
     return fresh;
   }
 
+  /// 收到手机回应挑战：{nonce:P, eph:Ppub, proof:phoneProof}。
+  /// 验证手机持有配对密钥后，协商 X25519 共享密钥、派生会话密钥并回发确认证明。
   Future<void> _onAuthChallenge(LinkMessage msg) async {
-    final nonce = msg.payload['nonce'] as String? ?? '';
-    // grant 仅手机侧消费：手表是授予方，忽略该字段
+    // 已鉴权后到达的重复/重放挑战一律忽略（不得重置已建立的加密会话）
+    if (_peerAuthed) return;
+    final phoneNonce = jsonStringOrNull(msg.payload['nonce']) ?? '';
+    final phoneEph = jsonStringOrNull(msg.payload['eph']) ?? '';
+    final phoneProof = jsonStringOrNull(msg.payload['proof']) ?? '';
+    final watchNonce = _myAuthNonce;
+    final watchEph = _myEphB64;
+    final watchKey = _myEphKey;
+    if (phoneNonce.isEmpty ||
+        phoneEph.isEmpty ||
+        phoneProof.isEmpty ||
+        watchNonce == null ||
+        watchEph == null ||
+        watchKey == null) {
+      AppLog.warn('link', '收到不兼容的鉴权挑战（旧版对端？），断开重连');
+      _killLink(reschedule: true);
+      return;
+    }
     var secret = _pairSecret;
     if (secret == null) {
-      // _startAuth 的异步加载尚未完成时质询可能先到：按需重读而不是丢弃，
-      // 否则对端收不到 proof 会走 10s 超时判死（冷启动首连被踢的根源）
       try {
         secret = await readPairSecret();
         _pairSecret = secret;
@@ -54,61 +86,103 @@ extension LinkControllerAuthTransport on LinkController {
         AppLog.warn('link', '读取配对密钥失败: $e');
       }
     }
-    if (nonce.isEmpty || secret == null) {
-      AppLog.warn('link', '收到鉴权质询但无配对密钥，忽略');
+    if (secret == null) {
+      _killLink(reschedule: true);
       return;
     }
-    _send(
-      LinkMessage.authProof(
-        proof: authProofHex(nonceHex: nonce, secretBase64: secret),
-      ),
+    if (_disposed || _linkState.phase != LinkPhase.connected) return;
+    final expectedPhone = phoneAuthProofHex(
+      secretBase64: secret,
+      watchNonce: watchNonce,
+      watchEph: watchEph,
+      phoneNonce: phoneNonce,
+      phoneEph: phoneEph,
     );
+    if (!linkConstantTimeEqualsStr(expectedPhone, phoneProof)) {
+      AppLog.warn('link', '手机配对密钥校验失败，断开链路');
+      _killLink(reschedule: true);
+      return;
+    }
+    List<int> phonePub;
+    try {
+      phonePub = base64Decode(phoneEph);
+    } catch (_) {
+      _killLink(reschedule: true);
+      return;
+    }
+    if (phonePub.length != 32) {
+      _killLink(reschedule: true);
+      return;
+    }
+    final shared = watchKey.agree(phonePub);
+    if (shared == null) {
+      AppLog.warn('link', 'X25519 协商失败，断开链路');
+      _killLink(reschedule: true);
+      return;
+    }
+    try {
+      final master = watchLinkMasterKey(
+        secret: base64Decode(secret),
+        sharedSecret: shared,
+        watchNonce: watchNonce,
+        watchEph: watchEph,
+        phoneNonce: phoneNonce,
+        phoneEph: phoneEph,
+      );
+      // 手表 → 手机用 w2p 密钥，手机 → 手表用 p2w 密钥
+      _sendCipher = LinkFrameCipher.derive(master, 'xy-link-v4|w2p');
+      _recvCipher = LinkFrameCipher.derive(master, 'xy-link-v4|p2w');
+    } catch (e) {
+      AppLog.warn('link', '派生链路会话密钥失败: $e');
+      _killLink(reschedule: true);
+      return;
+    }
+    // 临时私钥用完即擦除（前向保密）
+    watchKey.wipe();
+    _myEphKey = null;
+    final watchProof = watchAuthProofHex(
+      secretBase64: secret,
+      watchNonce: watchNonce,
+      watchEph: watchEph,
+      phoneNonce: phoneNonce,
+      phoneEph: phoneEph,
+    );
+    // 先以明文回发确认证明，再切换到加密模式
+    _send(LinkMessage.authProof(proof: watchProof));
+    _onPeerAuthed();
   }
 
   void _onAuthProof(LinkMessage msg) {
     // 已鉴权后到达的重复/杂散 proof 一律忽略，不得拆除健康链路
     if (_peerAuthed) return;
-    final proof = msg.payload['proof'] as String? ?? '';
     final request = msg.payload['request'] == true;
-    final nonce = _myAuthNonce;
-    final secret = _pairSecret;
-    if (nonce != null &&
-        secret != null &&
-        verifyAuthProof(
-          nonceHex: nonce,
-          secretBase64: secret,
-          proofHex: proof,
-        )) {
-      _onPeerAuthed();
-      return;
-    }
-    // 对端无密钥（重装/清数据）：仅用户手动发起的链路才重新授予，
-    // 自动重连一律拒绝，防配对失效后被静默放行
-    if (request && _userInitiated && _linkState.phase == LinkPhase.connected) {
-      unawaited(_grantNewSecret());
-      return;
-    }
     if (request) {
-      AppLog.warn('link', '对端请求授予配对密钥，但本次非用户发起，拒绝');
-    } else {
-      AppLog.warn('link', '配对密钥校验失败，断开链路');
+      // 对端无密钥（重装/清数据）：仅用户手动发起的链路才重新授予，
+      // 自动重连一律拒绝，防配对失效后被静默放行
+      if (_userInitiated && _linkState.phase == LinkPhase.connected) {
+        unawaited(_grantNewSecret());
+      } else {
+        AppLog.warn('link', '对端请求授予配对密钥，但本次非用户发起，拒绝');
+        _killLink(reschedule: true);
+      }
+      return;
     }
-    _killLink(reschedule: true);
+    AppLog.warn('link', '收到非预期的鉴权证明，忽略');
   }
 
-  /// 重新生成密钥授予对端（仅用户手动发起的链路）。
+  /// 重新生成密钥并发送带 grant 的新挑战（仅用户手动发起的链路）。
   Future<void> _grantNewSecret() async {
+    String fresh;
     try {
-      _pairSecret = await _newPairSecret();
+      fresh = await _newPairSecret();
     } catch (e) {
       AppLog.warn('link', '生成新配对密钥失败: $e');
       _killLink(reschedule: true);
       return;
     }
+    _pairSecret = fresh;
     if (_disposed || _linkState.phase != LinkPhase.connected) return;
-    final nonce = randomNonceHex();
-    _myAuthNonce = nonce;
-    _send(LinkMessage.authChallenge(nonce: nonce, grant: _pairSecret));
+    _sendChallenge(grant: fresh);
   }
 
   void _onPeerAuthed() {
@@ -116,10 +190,14 @@ extension LinkControllerAuthTransport on LinkController {
     _authTimer = null;
     _myAuthNonce = null;
     _userInitiated = false;
-    if (!_peerAuthed) {
-      _peerAuthed = true;
-      AppLog.debug('link', '链路鉴权通过');
+    if (_peerAuthed) return;
+    if (_sendCipher == null || _recvCipher == null) {
+      AppLog.warn('link', '鉴权通过但会话密钥未就绪，断开重连');
+      _killLink(reschedule: true);
+      return;
     }
+    _peerAuthed = true;
+    AppLog.debug('link', '链路鉴权通过（已启用 v4 加密）');
   }
 
   // ---- 权限 ----
@@ -135,7 +213,16 @@ extension LinkControllerAuthTransport on LinkController {
 
   void _send(LinkMessage msg) {
     try {
-      for (final frame in encodeFrames(msg, nextSeq: _nextSeq)) {
+      // 握手帧保持明文；鉴权通过后所有业务/心跳帧载荷封进加密信封
+      final cipher = _sendCipher;
+      final outbound =
+          (_peerAuthed && cipher != null && !kIsLinkHandshakeType(msg.type))
+          ? LinkMessage(
+              msg.type,
+              cipher.sealPayload(msg.type, jsonEncode(msg.payload)),
+            )
+          : msg;
+      for (final frame in encodeFrames(outbound, nextSeq: _nextSeq)) {
         if (_viaCloud) {
           unawaited(_cloud.send(frame));
         } else {
@@ -170,17 +257,22 @@ extension LinkControllerAuthTransport on LinkController {
             olds.add(e);
           }
         }
-        final sorted = olds.map((e) {
+        final sorted = <({File file, DateTime modified})>[];
+        for (final e in olds) {
           try {
-            return (e, e.statSync().modified);
+            sorted.add((file: e, modified: await e.lastModified()));
           } catch (err) {
             AppLog.debug('link', '读取联动封面修改时间失败: $err');
-            return (e, DateTime.fromMillisecondsSinceEpoch(0));
+            sorted.add((
+              file: e,
+              modified: DateTime.fromMillisecondsSinceEpoch(0),
+            ));
           }
-        }).toList()..sort((a, b) => b.$2.compareTo(a.$2));
+        }
+        sorted.sort((a, b) => b.modified.compareTo(a.modified));
         for (var i = 2; i < sorted.length; i++) {
           try {
-            await sorted[i].$1.delete();
+            await sorted[i].file.delete();
           } catch (e) {
             AppLog.debug('link', '删除旧联动封面失败: $e');
           }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../rust/api.dart' as frb;
 import 'fallback_modules/registry.dart';
 import 'fallback_modules/types.dart'
@@ -64,10 +65,8 @@ PluginSearchResult _hostFallbackItemToResult(
       rawData: m,
     );
   }
-  final raw = m['rawData'] is Map
-      ? Map<String, dynamic>.from(m['rawData'] as Map)
-      : null;
-  final durationMs = (m['duration'] as num?)?.toInt() ?? 0;
+  final raw = m['rawData'] is Map ? jsonMapFrom(m['rawData']) : null;
+  final durationMs = jsonNumOrNull(m['duration'])?.toInt() ?? 0;
   final rawInterval = raw == null ? '' : (raw['interval'] ?? '').toString();
   return PluginSearchResult(
     name: (m['title'] ?? m['name'] ?? raw?['title'] ?? '').toString(),
@@ -105,6 +104,7 @@ Future<List<Map<String, dynamic>>> _qqHostSearchBuiltinItems(
         .where((m) => (m['songmid'] ?? '').toString().isNotEmpty)
         .toList();
   } catch (_) {
+    // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
     return const [];
   }
 }
@@ -168,6 +168,7 @@ Future<List<Map<String, dynamic>>> _qqHostAlbumSearchBuiltinItems(
         .where((m) => (m['albumMID'] ?? '').toString().isNotEmpty)
         .toList();
   } catch (_) {
+    // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
     return const [];
   }
 }
@@ -213,6 +214,7 @@ Future<List<Map<String, dynamic>>> _qqHostAlbumSongsBuiltinItems(
         .where((m) => (m['songmid'] ?? '').toString().isNotEmpty)
         .toList();
   } catch (_) {
+    // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
     return const [];
   }
 }
@@ -288,6 +290,7 @@ Future<List<PluginSearchResult>> _fillSongDurationsBuiltin(
       return r.copyWith(interval: _formatSeconds(secs.toInt()));
     }).toList();
   } catch (_) {
+    // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
     return results;
   }
 }
@@ -418,7 +421,7 @@ Future<List<Map<String, dynamic>>> lxHostPlaylistSearchFallback(
             '_lxPlaylistId': playlistId,
           };
         })
-        .where((m) => (m['title'] as String).isNotEmpty)
+        .where((m) => jsonString(m['title']).isNotEmpty)
         .toList();
   } catch (e, st) {
     AppLog.warn(

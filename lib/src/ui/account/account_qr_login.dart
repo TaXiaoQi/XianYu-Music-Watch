@@ -83,11 +83,9 @@ class _QrLoginPanelState extends ConsumerState<_QrLoginPanel> {
             );
         if (user != null && mounted) {
           t.cancel();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(tr('登录成功，欢迎 {name}', {'name': user.nickname})),
-              duration: const Duration(seconds: 2),
-            ),
+          showWatchToast(
+            context,
+            tr('登录成功，欢迎 {name}', {'name': user.nickname}),
           );
         }
       } finally {

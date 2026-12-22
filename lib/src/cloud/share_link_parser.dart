@@ -6,6 +6,7 @@
 // provider id 以 Dart 现值为准（当前两端取值一致）。
 import 'dart:convert';
 
+import '../core/json_parse.dart';
 import '../rust/api.dart' as frb;
 
 /// 分享链接归属与提取结果。
@@ -34,7 +35,7 @@ ShareLinkInfo? parseUrlToProvider(String raw) {
       final obj = jsonDecode(json);
       if (obj is Map && obj['providerId'] is String && obj['shareId'] != null) {
         return ShareLinkInfo(
-          providerId: obj['providerId'] as String,
+          providerId: jsonString(obj['providerId']),
           shareId: obj['shareId']?.toString() ?? '',
           passcode: obj['passcode']?.toString(),
           url: obj['url']?.toString() ?? raw.trim(),
@@ -43,6 +44,7 @@ ShareLinkInfo? parseUrlToProvider(String raw) {
     }
     return _parseUrlToProviderLocal(raw);
   } catch (_) {
+    // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
     return _parseUrlToProviderLocal(raw);
   }
 }

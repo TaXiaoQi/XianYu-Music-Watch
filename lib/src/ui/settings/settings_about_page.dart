@@ -202,26 +202,20 @@ class _AboutPageState extends ConsumerState<_AboutPage> {
     String url,
   ) async {
     var opened = false;
-    final u = url.trim();
-    if (u.isNotEmpty) {
+    final safeUri = parseSafeExternalUri(url);
+    if (safeUri != null) {
       try {
-        opened = await launchUrl(
-          Uri.parse(u),
-          mode: LaunchMode.externalApplication,
-        );
+        opened = await launchUrl(safeUri, mode: LaunchMode.externalApplication);
       } catch (e) {
         AppLog.debug('about', '打开外部链接失败: $e');
         opened = false;
       }
+    } else if (url.trim().isNotEmpty) {
+      AppLog.warn('about', '拒绝非法外部链接: $url');
     }
     if (opened || !context.mounted) return;
     // 手表无可用浏览器/无法打开时回落为提示去手机端打开
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(tr('请在手机端打开：{label}', {'label': label})),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    showWatchToast(context, tr('请在手机端打开：{label}', {'label': label}));
   }
 
   void _aboutShowAcknowledgements(BuildContext context, List<AboutAck> acks) {

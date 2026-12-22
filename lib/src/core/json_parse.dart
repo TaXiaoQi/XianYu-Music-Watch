@@ -64,3 +64,74 @@ bool jsonBool(Object? value, {bool fallback = false}) {
   }
   return fallback;
 }
+
+/// 可空数值读取：仅接受 num，其余返回 null。
+num? jsonNumOrNull(Object? value) => value is num ? value : null;
+
+/// 非空数值读取：num / 数字字符串，失败返回 fallback。
+num jsonNum(Object? value, {num fallback = 0}) {
+  if (value is num) return value;
+  if (value is String) return num.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
+/// 可空字符串读取：仅接受 String，其余（含数字）返回 null。
+String? jsonStringOrNull(Object? value) => value is String ? value : null;
+
+/// 可空整数读取：仅接受 num / 数字字符串，其余返回 null。
+int? jsonIntOrNull(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim());
+  return null;
+}
+
+/// 可空浮点读取：仅接受 num / 数字字符串，其余返回 null。
+double? jsonDoubleOrNull(Object? value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim());
+  return null;
+}
+
+/// 可空布尔读取：仅接受 bool / 0-1，其余返回 null。
+bool? jsonBoolOrNull(Object? value) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  if (value is String) {
+    final v = value.trim().toLowerCase();
+    if (v == 'true' || v == '1') return true;
+    if (v == 'false' || v == '0') return false;
+  }
+  return null;
+}
+
+/// 数组读取：非 List 返回 null。
+List<dynamic>? jsonListOrNull(Object? value) => value is List ? value : null;
+
+/// 数组读取：非 List 返回空列表。
+List<dynamic> jsonList(Object? value) => value is List ? value : const [];
+
+/// 字符串数组读取：丢弃非字符串元素。
+List<String> jsonStringList(Object? value) =>
+    value is List ? value.whereType<String>().toList() : const <String>[];
+
+/// 对象数组读取：只保留 Map 元素并归一化为字符串键。
+List<Map<String, dynamic>> jsonMapList(Object? value) => value is List
+    ? value
+          .whereType<Map<dynamic, dynamic>>()
+          .map(Map<String, dynamic>.from)
+          .toList()
+    : const <Map<String, dynamic>>[];
+
+/// 可空 JSON 对象读取：非 Map 返回 null，Map 归一化为字符串键。
+Map<String, dynamic>? jsonMapOrNull(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : null;
+
+/// 非空 JSON 对象读取：非 Map 返回空可变 Map。
+Map<String, dynamic> jsonMapFrom(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+/// 字符串键值对象读取（HTTP headers 等场景）：非 Map 返回 null。
+Map<String, String>? jsonStringMapOrNull(Object? value) => value is Map
+    ? value.map((k, v) => MapEntry(k.toString(), v.toString()))
+    : null;

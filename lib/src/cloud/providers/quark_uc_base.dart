@@ -6,6 +6,7 @@
 // 子类只声明常量。
 
 import '../../core/application_logger.dart';
+import '../../core/json_parse.dart';
 import '../cloud_http.dart';
 import '../cloud_provider.dart';
 import '../cloud_remote.dart';
@@ -95,7 +96,7 @@ abstract class QuarkUcBase extends CloudProvider {
     if (!resp.isOk) return null; // 瞬时错误，保持轮询
     final j = resp.json;
     // 2000000=已确认（携带 service_ticket）；50004001=待扫码/待确认。
-    final status = (j['status'] as num?)?.toInt() ?? 0;
+    final status = jsonNumOrNull(j['status'])?.toInt() ?? 0;
     if (status == 50004001) return null;
     if (status != 2000000) throw const CloudException('二维码已失效，请刷新');
     final data = j['data'];

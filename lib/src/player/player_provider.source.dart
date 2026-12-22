@@ -32,7 +32,7 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
       AppLog.debug('play', '解析在线歌曲元数据失败: $e');
       return false;
     }
-    final failedId = songJson['pluginId'] as String? ?? '';
+    final failedId = jsonStringOrNull(songJson['pluginId']) ?? '';
     if (failedId.isNotEmpty) _failedPluginIds.add(failedId);
 
     PluginEngine engine;
@@ -41,13 +41,14 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
       engine = await _ref.read(pluginEngineProvider.future);
       sources = await engine.store.loadSources();
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return false;
     }
     final enabled = sources.where((s) => s.enabled).toList();
     final quality = _preferredOnlineQuality;
 
-    if (!usesMfSandboxValue(songJson['format'] as String?)) {
-      final sourceKey = songJson['source'] as String? ?? '';
+    if (!usesMfSandboxValue(jsonStringOrNull(songJson['format']))) {
+      final sourceKey = jsonStringOrNull(songJson['source']) ?? '';
       final musicInfo = songJson['musicInfo'];
       if (sourceKey.isNotEmpty && musicInfo is Map && musicInfo.isNotEmpty) {
         for (final s in enabled) {
@@ -61,7 +62,7 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
               Map<String, dynamic>.from(musicInfo),
               quality,
             );
-            final url = result?['url'] as String?;
+            final url = jsonStringOrNull(result?['url']);
             if (result == null || !PlayerNotifier._isPlayableUrl(url)) {
               _failedPluginIds.add(s.id);
               continue;
@@ -148,6 +149,7 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
         }
         _failedPluginIds.add(s.id);
       } catch (_) {
+        // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
         _failedPluginIds.add(s.id);
       }
     }
@@ -162,6 +164,7 @@ extension PlayerNotifierSourceSwitch on PlayerNotifier {
     try {
       return await _playAt(index);
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return false;
     }
   }

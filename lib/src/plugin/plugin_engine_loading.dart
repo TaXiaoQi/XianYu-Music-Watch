@@ -78,7 +78,8 @@ extension PluginEngineLoading on PluginEngine {
     final nl = body.indexOf('\n');
     final first = nl < 0 ? body : body.substring(0, nl);
     final marker =
-        (PluginEngine._formatRules?['bakaV2Marker'] as String?)?.trim() ?? '';
+        jsonStringOrNull(PluginEngine._formatRules?['bakaV2Marker'])?.trim() ??
+        '';
     final effective = marker.isNotEmpty ? marker : '// @baka-provider 2';
     return first.replaceAll('\r', '') == effective;
   }

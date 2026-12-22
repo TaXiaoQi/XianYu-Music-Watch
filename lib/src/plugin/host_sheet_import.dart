@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../core/application_logger.dart';
+import '../core/json_parse.dart';
 import '../rust/api.dart' as frb;
 import 'fallback_modules/registry.dart';
 import 'fallback_modules/types.dart';
@@ -53,7 +54,7 @@ Future<HostSheetImportResult?> _importViaRust(
     if (obj == null) return null;
     final songs = obj['songs'];
     if (songs is! List || songs.isEmpty) return null;
-    final info = obj['info'] is Map ? obj['info'] as Map : const {};
+    final info = obj['info'] is Map ? jsonMapFrom(obj['info']) : const {};
     return HostSheetImportResult(
       tracks: songs
           .whereType<Map>()
@@ -79,14 +80,12 @@ Map<String, dynamic> _rustSongToItem(
   final id = song['id']?.toString() ?? '';
   final title = song['title']?.toString() ?? '';
   final artist = song['artist']?.toString() ?? '';
-  final durationMs = (song['duration'] as num?)?.toInt() ?? 0;
+  final durationMs = jsonNumOrNull(song['duration'])?.toInt() ?? 0;
   final src = song['platform']?.toString() ?? platform;
   return {
     // 透传 Rust 侧保留的平台原始字段（mg copyrightId/lrcUrl、kg hash 等）：
     // 播放链 getMusicFreeUrl 拿 rawData 调插件 getMediaSource，缺了取不到链接
-    ...?song['rawData'] is Map
-        ? Map<String, dynamic>.from(song['rawData'] as Map)
-        : null,
+    ...?song['rawData'] is Map ? jsonMapFrom(song['rawData']) : null,
     'id': id,
     'title': title,
     'artist': artist,

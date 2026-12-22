@@ -16,6 +16,8 @@ class _QualityPageState extends State<_QualityPage> {
   Map<String, QualitySizeInfo> _sizes = const {};
   bool _probing = false;
   bool _switching = false;
+  bool _sizesBusy = false;
+  bool _loadingOptions = false;
   Timer? _pollTimer;
   int _doneExtras = 0;
   bool _reloadedAfterProbe = false;
@@ -37,19 +39,23 @@ class _QualityPageState extends State<_QualityPage> {
   }
 
   Future<void> _loadOptions() async {
+    if (_loadingOptions) return;
+    _loadingOptions = true;
     List<String> opts;
     try {
       opts = await widget.sourceBuilder().qualityOptions();
     } catch (e) {
       AppLog.debug('play', '读取音质选项失败: $e');
       return;
+    } finally {
+      _loadingOptions = false;
     }
     if (!mounted) return;
     setState(() => _options = opts);
   }
 
   void _poll() {
-    if (!mounted) return;
+    if (!mounted || _sizesBusy) return;
     final src = widget.sourceBuilder();
     final probing = src.qualityMenuProbing;
     if (probing) {
@@ -64,6 +70,8 @@ class _QualityPageState extends State<_QualityPage> {
         unawaited(_loadOptions());
       }
     }
+    // 单飞：qualitySizes 可能包含最长 20s 的探测等待，600ms 轮询不得叠加请求
+    _sizesBusy = true;
     unawaited(
       src
           .qualitySizes()
@@ -76,7 +84,8 @@ class _QualityPageState extends State<_QualityPage> {
           })
           .catchError((_) {
             // 体积查询失败不影响档位选择；下一轮轮询重试
-          }),
+          })
+          .whenComplete(() => _sizesBusy = false),
     );
   }
 
@@ -112,9 +121,7 @@ class _QualityPageState extends State<_QualityPage> {
     if (!mounted) return;
     setState(() => _switching = false);
     if (failure != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failure), duration: const Duration(seconds: 2)),
-      );
+      showWatchToast(context, failure);
     }
   }
 

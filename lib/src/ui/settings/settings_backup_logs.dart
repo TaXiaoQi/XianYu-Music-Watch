@@ -75,14 +75,14 @@ class _BackupPageState extends ConsumerState<_BackupPage> {
       }
       final result = await ref.read(watchBackupProvider).importJson(json);
       if (!mounted) return;
-      final favCount = ((result['favorites'] as num?) ?? 0).toInt();
-      final plCount = ((result['playlists'] as num?) ?? 0).toInt();
-      final pluginCount = ((result['plugins'] as num?) ?? 0).toInt();
+      final favCount = (jsonNumOrNull(result['favorites']) ?? 0).toInt();
+      final plCount = (jsonNumOrNull(result['playlists']) ?? 0).toInt();
+      final pluginCount = (jsonNumOrNull(result['plugins']) ?? 0).toInt();
       final parts = <String>[
         if (favCount > 0) tr('收藏 {n} 条', {'n': favCount}),
         if (plCount > 0) tr('歌单 {n} 个', {'n': plCount}),
         if (pluginCount > 0) tr('插件 {n} 个', {'n': pluginCount}),
-        if (((result['settings'] as num?) ?? 0) > 0) tr('设置'),
+        if ((jsonNumOrNull(result['settings']) ?? 0) > 0) tr('设置'),
       ];
       if (parts.isEmpty) {
         showWatchToast(context, tr('恢复完成：无新数据需要导入'));

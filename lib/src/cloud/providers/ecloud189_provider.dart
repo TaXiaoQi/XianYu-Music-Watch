@@ -80,6 +80,7 @@ class Ecloud189Provider extends CloudProvider {
       HttpLoginGate.instance.recordFailure(id);
       rethrow;
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       HttpLoginGate.instance.recordFailure(id);
       throw const CloudException('账号或密码错误');
     }
@@ -180,7 +181,7 @@ class Ecloud189Provider extends CloudProvider {
       'ecloud189 loginSubmit status=${resp.status} body=$bodyPreview '
           'lt=${entry.lt.length} cookies=${jar.keys.join(',')}',
     );
-    final result = (body['result'] as num?)?.toInt() ?? -1;
+    final result = jsonNumOrNull(body['result'])?.toInt() ?? -1;
     final toUrl = (body['toUrl'] ?? '').toString();
     // 新客户端强制设备短信二次校验：用加密 mobile 发码并暂存会话。
     if (result == -133) {
@@ -276,7 +277,7 @@ class Ecloud189Provider extends CloudProvider {
       headers: {..._sessionHeadersOf(s), 'Cookie': cookieHeader(s.jar)},
     );
     if (!resp.isOk) throw const CloudException('验证码发送失败');
-    final result = (resp.json['result'] as num?)?.toInt() ?? -1;
+    final result = jsonNumOrNull(resp.json['result'])?.toInt() ?? -1;
     // 临时诊断：发码响应。
     final smsBody = jsonEncode(resp.json);
     final smsPreview = smsBody.length > 200
@@ -312,7 +313,7 @@ class Ecloud189Provider extends CloudProvider {
     );
     if (!resp.isOk) throw const CloudException('验证码校验失败');
     final body = resp.json;
-    final result = (body['result'] as num?)?.toInt() ?? -1;
+    final result = jsonNumOrNull(body['result'])?.toInt() ?? -1;
     if (result != 0) {
       throw CloudException((body['msg'] ?? '验证码错误').toString());
     }

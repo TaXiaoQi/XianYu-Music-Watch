@@ -9,6 +9,7 @@ import '../cloud/cloud_credentials_store.dart';
 import '../cloud/cloud_folder_selection_store.dart';
 import '../core/application_logger.dart';
 import '../core/db_path.dart';
+import '../core/json_parse.dart';
 import '../core/settings.dart';
 import '../favorites/favorites_provider.dart';
 import '../i18n/i18n.dart';
@@ -84,6 +85,7 @@ class SyncNotifier extends StateNotifier<SyncState> {
   static const _cloudPluginIdsKey = 'watch_sync_cloud_plugin_ids_v1';
 
   bool _loginSyncInProgress = false;
+  bool _pendingCredsUpload = false;
   Timer? _autoTimer;
   Timer? _cloudCredsUploadTimer;
 
@@ -91,6 +93,12 @@ class SyncNotifier extends StateNotifier<SyncState> {
   void dispose() {
     _autoTimer?.cancel();
     _cloudCredsUploadTimer?.cancel();
+    if (CloudCredentialsStore.onPersisted == _scheduleCloudCredsUpload) {
+      CloudCredentialsStore.onPersisted = null;
+    }
+    if (CloudFolderSelectionStore.onPersisted == _scheduleCloudCredsUpload) {
+      CloudFolderSelectionStore.onPersisted = null;
+    }
     super.dispose();
   }
 
@@ -119,8 +127,12 @@ class SyncNotifier extends StateNotifier<SyncState> {
     // 凭据先拉后传：其他端（手机/桌面）绑定/轮换的变更按周期到达本端；
     // LWW 门控在 _syncCloudCredsDownload 内部（本地较新跳过、无变化不落盘），
     // 密封串仅 KB 级，小时级周期不增加可感知流量
-    await _syncCloudCredsDownload();
-    await syncUpload();
+    try {
+      await _syncCloudCredsDownload();
+      await syncUpload();
+    } catch (e) {
+      AppLog.warn('sync', '自动同步失败（下个周期重试）: $e');
+    }
   }
 
   Future<void> syncOnLoginSuccess() async {
@@ -142,6 +154,7 @@ class SyncNotifier extends StateNotifier<SyncState> {
     _autoTimer = null;
     _cloudCredsUploadTimer?.cancel();
     _cloudCredsUploadTimer = null;
+    _pendingCredsUpload = false;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_loginSyncedKey);
     await prefs.remove(_syncedFavKey);
@@ -153,10 +166,23 @@ class SyncNotifier extends StateNotifier<SyncState> {
     if (_loginSyncInProgress) return; // 登录同步流程内会统一上传，避免重复
     _cloudCredsUploadTimer?.cancel();
     _cloudCredsUploadTimer = Timer(const Duration(seconds: 3), () {
+      _cloudCredsUploadTimer = null;
       if (!_ref.read(authProvider).isLoggedIn) return;
-      if (state.syncing) return;
-      unawaited(_syncCloudCredsUpload());
+      if (state.syncing) {
+        // 同步进行中不丢调度：本轮 _runSteps 结束后补传
+        _pendingCredsUpload = true;
+        return;
+      }
+      unawaited(_runScheduledCloudCredsUpload());
     });
+  }
+
+  Future<void> _runScheduledCloudCredsUpload() async {
+    try {
+      await _syncCloudCredsUpload();
+    } catch (e) {
+      AppLog.warn('sync', '网盘凭据自动上传失败（下次触发重试）: $e');
+    }
   }
 
   Future<Map<String, dynamic>> _action(
@@ -205,6 +231,12 @@ class SyncNotifier extends StateNotifier<SyncState> {
           : tr('部分完成（{e}）', {'e': errors.join(joiner)}),
       error: errors.isEmpty ? null : errors.join(joiner),
     );
+    if (_pendingCredsUpload &&
+        !_loginSyncInProgress &&
+        _ref.read(authProvider).isLoggedIn) {
+      _pendingCredsUpload = false;
+      _scheduleCloudCredsUpload();
+    }
   }
 
   Future<void> syncDownload() => _runSteps(tr('下载完成'), [

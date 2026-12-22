@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import '../core/json_parse.dart';
 
-const int kLinkProtocolVersion = 2;
+const int kLinkProtocolVersion = 4;
 
 const String kWatchLinkServiceUuid = 'f7a24b6c-9d3e-4f8a-b1c2-2e5d8a7f6b3a';
 
@@ -76,6 +76,12 @@ class LinkMsgType {
 }
 
 /// 播放模式：顺序 / 随机 / 单曲循环。
+/// v3 握手帧类型：明文传输（只含 nonce/HMAC 证明），其余帧鉴权后一律加密。
+bool kIsLinkHandshakeType(int t) =>
+    t == LinkMsgType.hello ||
+    t == LinkMsgType.authChallenge ||
+    t == LinkMsgType.authProof;
+
 enum LinkPlayMode { order, shuffle, one }
 
 /// 将协议字符串（order/shuffle/one）解析为 [LinkPlayMode]，未知值回落顺序。
@@ -124,7 +130,7 @@ class LinkMessage {
   final int type;
   final Map<String, dynamic> payload;
 
-  String? action() => payload['action'] as String?;
+  String? action() => jsonStringOrNull(payload['action']);
 
   static LinkMessage hello({
     required int ver,
@@ -133,14 +139,29 @@ class LinkMessage {
   }) =>
       LinkMessage(LinkMsgType.hello, {'ver': ver, 'role': role, 'name': name});
 
-  static LinkMessage authChallenge({required String nonce, String? grant}) =>
-      LinkMessage(LinkMsgType.authChallenge, {'nonce': nonce, 'grant': ?grant});
+  static LinkMessage authChallenge({
+    required String nonce,
+    String? grant,
+    String? eph,
+    String? proof,
+  }) => LinkMessage(LinkMsgType.authChallenge, {
+    'nonce': nonce,
+    'grant': ?grant,
+    'eph': ?eph,
+    'proof': ?proof,
+  });
 
-  static LinkMessage authProof({required String proof, bool request = false}) =>
-      LinkMessage(LinkMsgType.authProof, {
-        'proof': proof,
-        if (request) 'request': true,
-      });
+  static LinkMessage authProof({
+    required String proof,
+    bool request = false,
+    String? nonce,
+    String? eph,
+  }) => LinkMessage(LinkMsgType.authProof, {
+    'proof': proof,
+    if (request) 'request': true,
+    'nonce': ?nonce,
+    'eph': ?eph,
+  });
 
   static LinkMessage state({
     required bool isPlaying,
@@ -401,6 +422,7 @@ class FrameDecoder {
     try {
       return _decodeFrameInner(frame);
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return null;
     }
   }
@@ -425,20 +447,45 @@ class FrameDecoder {
 
   LinkMessage? _reassembleChunk(String payload) {
     final map = decodeJsonMap(payload);
-    final cid = map['cid'] as int;
-    final total = map['total'] as int;
-    final idx = map['idx'] as int;
-    final innerType = map['type'] as int;
-    final data = map['data'] as String;
+    final cid = jsonIntOrNull(map['cid']);
+    final total = jsonIntOrNull(map['total']);
+    final idx = jsonIntOrNull(map['idx']);
+    final innerType = jsonIntOrNull(map['type']);
+    final data = jsonStringOrNull(map['data']);
+    if (cid == null ||
+        total == null ||
+        idx == null ||
+        innerType == null ||
+        data == null) {
+      return null;
+    }
     if (total <= 0 || total > 8192) return null;
     if (idx < 0 || idx >= total) return null;
-    if (_chunks.length > 8 && !_chunks.containsKey(cid)) {
+    final now = DateTime.now();
+    _chunks.removeWhere(
+      (_, s) => now.difference(s.touched) > const Duration(minutes: 2),
+    );
+    final existing = _chunks[cid];
+    if (existing != null &&
+        (existing.total != total || existing.innerType != innerType)) {
+      return null;
+    }
+    if (existing == null && _chunks.length > _maxChunkSessions) {
+      // 淘汰最久未更新的会话（Map 保序）
       _chunks.remove(_chunks.keys.first);
     }
     final session = _chunks.putIfAbsent(
       cid,
       () => _ChunkSession(total, innerType),
     );
+    final previous = session.parts[idx];
+    session
+      ..touched = DateTime.now()
+      ..bytes += data.length - (previous?.length ?? 0);
+    if (session.bytes > _maxChunkSessionBytes) {
+      _chunks.remove(cid);
+      return null;
+    }
     session.parts[idx] = data;
     if (session.parts.length == total) {
       _chunks.remove(cid);
@@ -448,6 +495,9 @@ class FrameDecoder {
     }
     return null;
   }
+
+  static const int _maxChunkSessions = 8;
+  static const int _maxChunkSessionBytes = 4 * 1024 * 1024;
 
   static int _findMagic(Uint8List d) {
     outer:
@@ -466,6 +516,8 @@ class _ChunkSession {
   final int total;
   final int innerType;
   final Map<int, String> parts = {};
+  int bytes = 0;
+  DateTime touched = DateTime.now();
 }
 
 /// 轻量可增长字节缓冲区，支持写入多字节整数与按区间读取。

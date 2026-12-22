@@ -426,6 +426,7 @@ class Mobile139Provider extends CloudProvider {
       final seg = dec.split(':');
       return seg.length >= 3 && seg[2].split('|').length >= 4;
     } catch (_) {
+      // 兜底：解析/降级容错，异常按兜底值继续（不阻断主流程）。
       return false;
     }
   }

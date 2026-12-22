@@ -56,18 +56,18 @@ class FavoriteEntry {
 
   /// 从持久化 JSON 还原；缺失字段使用空串/0 兜底，兼容旧版本数据。
   factory FavoriteEntry.fromJson(Map<String, dynamic> j) => FavoriteEntry(
-    path: j['path'] as String? ?? '',
-    title: j['title'] as String? ?? '',
-    artist: j['artist'] as String? ?? '',
-    album: j['album'] as String? ?? '',
-    durationMs: (j['durationMs'] as num?)?.toInt() ?? 0,
-    coverPath: j['coverPath'] as String?,
-    coverUrl: j['coverUrl'] as String?,
-    onlineSongJson: j['onlineSongJson'] as String?,
-    onlineQuality: j['onlineQuality'] as String?,
-    source: j['source'] as String?,
-    onlineInfoJson: j['onlineInfoJson'] as String?,
-    addedAt: (j['addedAt'] as num?)?.toInt() ?? 0,
+    path: jsonStringOrNull(j['path']) ?? '',
+    title: jsonStringOrNull(j['title']) ?? '',
+    artist: jsonStringOrNull(j['artist']) ?? '',
+    album: jsonStringOrNull(j['album']) ?? '',
+    durationMs: jsonNumOrNull(j['durationMs'])?.toInt() ?? 0,
+    coverPath: jsonStringOrNull(j['coverPath']),
+    coverUrl: jsonStringOrNull(j['coverUrl']),
+    onlineSongJson: jsonStringOrNull(j['onlineSongJson']),
+    onlineQuality: jsonStringOrNull(j['onlineQuality']),
+    source: jsonStringOrNull(j['source']),
+    onlineInfoJson: jsonStringOrNull(j['onlineInfoJson']),
+    addedAt: jsonNumOrNull(j['addedAt'])?.toInt() ?? 0,
   );
 }
 

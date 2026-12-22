@@ -12,9 +12,9 @@ class WatchAudioHandler extends asrv.BaseAudioHandler with asrv.SeekHandler {
     mediaItem.add(
       asrv.MediaItem(
         id: item.path,
-        album: item.album.isEmpty ? '弦予音乐' : item.album,
+        album: item.album.isEmpty ? tr('弦予音乐') : item.album,
         title: item.title,
-        artist: item.artist.isEmpty ? '未知歌手' : item.artist,
+        artist: item.artist.isEmpty ? tr('未知歌手') : item.artist,
         duration: durationSecs > 0
             ? Duration(milliseconds: (durationSecs * 1000).round())
             : null,
@@ -25,10 +25,9 @@ class WatchAudioHandler extends asrv.BaseAudioHandler with asrv.SeekHandler {
 
   Uri? _artUriFor(QueueItem item) {
     final local = item.coverPath;
-    if (local != null &&
-        local.isNotEmpty &&
-        !local.startsWith('http') &&
-        File(local).existsSync()) {
+    if (local != null && local.isNotEmpty && !local.startsWith('http')) {
+      // 不在同步路径做 existsSync（阻塞播放线程）；本地封面缺失时
+      // 系统媒体会话由平台忽略无效 artUri，UI 侧另有 errorBuilder 兜底。
       return Uri.file(local);
     }
     final url = item.coverUrl;

@@ -9,8 +9,7 @@ import '../core/app_http.dart' show appGet;
 import '../core/application_logger.dart';
 import '../core/db_path.dart';
 import '../core/json_parse.dart';
-import '../core/secure_store.dart'
-    show kTokenSealPrefix, sealToken, unsealToken;
+import '../core/secure_store.dart' show isSealedText, sealToken, unsealToken;
 import '../i18n/i18n.dart';
 import '../rust/api.dart' as rust;
 
@@ -197,7 +196,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final credsJson = await rust.authGetCredentials(dataDir: dir);
       if (credsJson.trim().isNotEmpty && credsJson != 'null') {
         final j = decodeJsonMap(credsJson);
-        final stored = (j['token'] as String?) ?? '';
+        final stored = jsonStringOrNull(j['token']) ?? '';
         final userJson = j['user'];
         AuthUser? user;
         if (userJson is Map<String, dynamic>) {
@@ -218,7 +217,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             _token = token;
             // 只有 token 解封成功才恢复登录态，避免「有用户无 token」的伪登录
             if (user != null) state = AuthState(user: user);
-            if (!stored.startsWith(kTokenSealPrefix)) {
+            if (!isSealedText(stored)) {
               // 旧版明文 token：升级为加密落盘
               await rust.authSaveCredentials(
                 dataDir: dir,
@@ -257,8 +256,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       bodyJson: jsonEncode(finalBody),
     );
     final j = decodeJsonMap(res);
-    final code = (j['code'] as num?)?.toInt() ?? -1;
-    final msg = (j['msg'] as String?) ?? '';
+    final code = jsonNumOrNull(j['code'])?.toInt() ?? -1;
+    final msg = jsonStringOrNull(j['msg']) ?? '';
     if (code == 401 &&
         const ['登录状态已失效', '登录已过期', '登录状态与账号不匹配'].any(msg.contains)) {
       await _clearLocalAuth();
@@ -382,7 +381,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     });
     final code = (data['code'] ?? '').toString();
     if (code.isEmpty) throw AuthException(tr('二维码内容为空'));
-    final expire = (data['expire_seconds'] as num?)?.toInt() ?? 300;
+    final expire = jsonNumOrNull(data['expire_seconds'])?.toInt() ?? 300;
     return (code, expire);
   }
 
@@ -556,7 +555,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   ) async {
     final payloadDevice = (payload['device_id'] ?? '').toString().trim();
     if (payloadDevice.isEmpty || payloadDevice != deviceId) return null;
-    final exp = (payload['exp'] as num?)?.toInt() ?? 0;
+    final exp = jsonNumOrNull(payload['exp'])?.toInt() ?? 0;
     if (exp <= DateTime.now().millisecondsSinceEpoch ~/ 1000) return null;
     final signature = (payload['sig'] ?? '').toString();
     if (signature.isEmpty) return null;
@@ -629,18 +628,18 @@ class WatchAboutConfig {
   factory WatchAboutConfig.fromJson(Map<String, dynamic> j) => WatchAboutConfig(
     officialSiteUrl: (j['officialSiteUrl'] ?? 'https://xianyumusic.cn')
         .toString(),
-    updateEnabled: (j['updateEnabled'] as bool?) ?? true,
+    updateEnabled: jsonBoolOrNull(j['updateEnabled']) ?? true,
     projectUrl: (j['projectUrl'] ?? '').toString(),
     joinGroupUrl: (j['joinGroupUrl'] ?? '').toString(),
     referenceProjects:
-        (j['referenceProjects'] as List?)
-            ?.map((e) => AboutAck.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList() ??
+        jsonListOrNull(
+          j['referenceProjects'],
+        )?.map((e) => AboutAck.fromJson(jsonMapFrom(e))).toList() ??
         const [],
     acknowledgements:
-        (j['acknowledgements'] as List?)
-            ?.map((e) => AboutAck.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList() ??
+        jsonListOrNull(
+          j['acknowledgements'],
+        )?.map((e) => AboutAck.fromJson(jsonMapFrom(e))).toList() ??
         const [],
   );
 }
@@ -669,6 +668,6 @@ class LatestVersion {
     version: (j['version'] ?? '').toString(),
     content: (j['content'] ?? '').toString(),
     downloadUrl: (j['download_url'] ?? j['downloadUrl'] ?? '').toString(),
-    fileSize: (j['file_size'] as num?)?.toInt() ?? 0,
+    fileSize: jsonNumOrNull(j['file_size'])?.toInt() ?? 0,
   );
 }

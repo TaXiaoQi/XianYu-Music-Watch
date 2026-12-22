@@ -27,7 +27,8 @@ linter:
     avoid_dynamic_calls: true
     avoid_print: true
     avoid_redundant_argument_values: true
-    avoid_slow_async_io: true
+    # 与编程规范冲突：lib/ 禁止同步文件 I/O，统一走异步 API。
+    avoid_slow_async_io: false
     avoid_unnecessary_containers: true
     avoid_unused_constructor_parameters: true
     cancel_subscriptions: true
