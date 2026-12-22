@@ -13,6 +13,10 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Mobile/Watch 共享 Dart 工具（安全存储 / 链路加密 / 试用状态）
+  xianyu_client_shared:
+    path: rust/core/packages/xianyu_client_shared
+
   cupertino_icons: ^1.0.8
 
   # 状态管理（与移动端同栈）
