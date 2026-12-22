@@ -124,7 +124,7 @@ flutter build app            # 商店包（AppGallery 上架用 .app）
 | Rust FFI 接口 | **140 个** `pub fn` / `pub async fn` | `rust/src/api/mod.rs`，统一 JSON 字符串契约，经 `flutter_rust_bridge 2.12.0` 暴露给 Dart |
 | 网盘 Provider | **11 家** | 百度、阿里云盘、夸克、UC、天翼、移动云盘、迅雷、123 云盘、PikPak、蓝奏云、微云 |
 | 平台原生工程 | **2 套** | Android：3 个 Kotlin 文件；OHOS：6 个 ArkTS 文件（入口/表冠/联动/返回/页面/插件注册） |
-| 测试与门禁 | **19 个测试文件 / 145 个用例** | `test/` 下含协议、fixture 对齐、设置、备份、前端回归、Widget/Provider 测试；CI 见 `.github/workflows/ci.yml` |
+| 测试与门禁 | **21 个测试文件 / 162 个用例** | `test/` 下含协议、fixture 对齐、设置、备份、前端回归、安全加固、架构不变量、Widget/Provider 测试；CI 见 `.github/workflows/ci.yml` |
 
 ### 1. 总体架构图
 
@@ -506,7 +506,7 @@ XianYu-Music-Watch/
 ├─ android/                             # Kotlin: MainActivity / WatchLinkClient / KeepAliveService
 ├─ ohos/                                # ArkTS: EntryAbility / Rotary / WatchLink / BackDispatcher
 ├─ rust/                                # xianyu_watch 薄壳 FFI crate + core 子模块
-├─ test/                                # 19 个测试文件（协议/fixture/设置/备份/回归/Widget/规范回归）
+├─ test/                                # 21 个测试文件（协议/fixture/设置/备份/回归/安全加固/架构不变量/Widget）
 ├─ tool/                                # check.ps1 / check.sh / sync_version.dart
 ├─ scripts/                             # 开发、Gradle Rust hook、OHOS 构建/签名/补丁脚本
 ├─ third_party/                         # wearable_rotary、flutter_secure_storage_ohos
@@ -530,7 +530,8 @@ XianYu-Music-Watch/
 - `analysis_options.yaml`：在 `flutter_lints` 上启用严格规则（`discarded_futures`、`unawaited_futures`、`use_build_context_synchronously`、`prefer_final_locals`、`prefer_const_constructors`、`directives_ordering`、`lines_longer_than_80_chars`、`cascade_invocations`、`use_colored_box` 等）；排除 `build/`、`android/`、`ios/`、`ohos/`、`third_party/`、`lib/src/rust/**` 等生成/平台/第三方目录。
 - **格式化**：`dart format --output=none --set-exit-if-changed lib test tool`；词典数据文件对长行使用 `ignore_for_file: lines_longer_than_80_chars`。
 - **静态检查**：`flutter analyze --no-pub` 零问题。
-- **测试**：`flutter test --no-pub`，当前 145 个用例全部通过（协议/分片/CRC、Core fixture 对齐、凭据账本、设置读写与分节映射、备份恢复、前端回归、Widget/Provider 页面与持久化测试）。新增 Widget 测试在 `test/watch_pages_widget_test.dart`。
+- **测试**：`flutter test --no-pub`，当前 162 个用例全部通过（协议/分片/CRC、Core fixture 对齐、凭据账本、设置读写与分节映射、备份恢复、前端回归、安全加固（重定向脱敏/中继校验/GCM 本地密封/备份 clamp）、架构不变量（禁裸 `as`、直接 `showSnackBar`、同步文件 I/O、静默 catch）、Widget/Provider 页面与持久化测试）。新增 Widget 测试在 `test/watch_pages_widget_test.dart`，安全回归在 `test/hardening_regression_test.dart`，规范门禁在 `test/architecture_invariants_test.dart`。
+- **安全加固摘要**：迅雷网盘账密登录改由服务端 `thunder_login` 中转（客户端不再内置 `client_secret`，需服务端配置 `THUNDER_CLIENT_SECRET`）；联动 `cloudBind` 下发的云中继地址仅允许 `wss` 且与认证后端同主机；外部链接经 `parseSafeExternalUri` 限制为 `http/https`；Android 明文流量改为媒体/CDN 白名单；`appRequest` 跨源重定向剥离敏感头并拒绝携带请求体的跨域跳转；本地登录 token/网盘凭据使用 AES-256-GCM（`xy2:`，兼容读取历史 `xy1:`）。
 - **CI / 本地门禁**：`.github/workflows/ci.yml` 在 Ubuntu 上执行 `flutter pub get` → 格式检查 → `flutter analyze --no-pub` → `flutter test --no-pub`；本地可用 `tool/check.ps1` / `tool/check.sh`（与 CI 一致）。`dependabot.yml` 按月检查 pub 与 GitHub Actions 更新。
 - **代码规范约定**：
   - 业务层/UI 层错误统一使用 `AppException`（UI 出口经 `localizeError` 本地化），避免裸 `throw String`；
@@ -544,3 +545,8 @@ XianYu-Music-Watch/
 ---
 
 *更新日期：2026-12-21*
+
+## 官方构建渠道
+
+- 社区自编译（默认）：直接执行 `flutter build apk` / `flutter build hap`，渠道为 `community`，默认账号服务器地址为空，需在应用内填写自部署服务器地址与 API 密钥。
+- 官方打包：构建前设置 `XY_BUILD_CHANNEL=official`、`XY_OFFICIAL_API_SECRET`（官方 `API_SECRET`，仅放 CI/本地环境变量，禁止入 Git）、`XY_BUILD_COMMIT`（可选）。环境变量会由 Gradle 钩子传给 Cargo。
