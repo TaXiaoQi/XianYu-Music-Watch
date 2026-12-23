@@ -95,7 +95,8 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
   Future<void> _openLogin(CloudProvider p) async {
     final kind = p.loginKind;
     if (kind == CloudLoginKind.webviewCookie ||
-        kind == CloudLoginKind.webviewToken) {
+        kind == CloudLoginKind.webviewToken ||
+        kind == CloudLoginKind.webviewFields) {
       await showFullConfirm(
         context,
         title: tr('去手机端绑定'),
