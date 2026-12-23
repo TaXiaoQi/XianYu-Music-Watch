@@ -3,12 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../auth/auth_provider.dart';
 import '../../cloud/cloud_credentials_store.dart';
 import '../../cloud/cloud_provider.dart';
 import '../../cloud/cloud_registry.dart';
 import '../../cloud/cloud_types.dart';
-import '../../cloud/providers/thunder_provider.dart';
 import '../../core/application_logger.dart';
 import '../../i18n/i18n.dart';
 import '../common/stepped_list.dart';
@@ -83,13 +81,7 @@ class _CloudPasswordLoginPageState
     try {
       // 迅雷账密登录的 client_secret 仅存服务端：客户端走服务器中转，
       // 避免把迅雷 client_secret 写进客户端源码/二进制。
-      final account = _provider is ThunderProvider
-          ? await ThunderProvider.loginViaServer(
-              (action, body) =>
-                  ref.read(authProvider.notifier).requestAction(action, body),
-              fields,
-            )
-          : await _provider.loginWithFields(fields);
+      final account = await _provider.loginWithFields(fields);
       await ref.read(cloudCredentialsStoreProvider).saveAccount(account);
       if (!mounted) return;
       showWatchToast(context, tr('绑定成功'));

@@ -1,31 +1,9 @@
-// 网盘注册表：集中注册 11 盘实现，提供按 id 查找与分享链接归属识别。
+import 'package:xianyu_client_shared/cloud_registry_core.dart';
 
 import 'cloud_provider.dart';
-import 'providers/aliyun_provider.dart';
-import 'providers/baidu_provider.dart';
-import 'providers/ecloud189_provider.dart';
-import 'providers/lanzou_provider.dart';
-import 'providers/mobile139_provider.dart';
-import 'providers/pan123_provider.dart';
-import 'providers/pikpak_provider.dart';
-import 'providers/quark_provider.dart';
-import 'providers/thunder_provider.dart';
-import 'providers/uc_provider.dart';
-import 'providers/weiyun_provider.dart';
 
-final List<CloudProvider> cloudProviders = [
-  BaiduProvider(),
-  AliyunProvider(),
-  QuarkProvider(),
-  UcProvider(),
-  Ecloud189Provider(),
-  Mobile139Provider(),
-  ThunderProvider(),
-  Pan123Provider(),
-  PikpakProvider(),
-  LanzouProvider(),
-  WeiyunProvider(),
-];
+export 'package:xianyu_client_shared/cloud_registry_core.dart'
+    show cloudProviderByIdIn, cloudProviders, createCloudProviders;
 
 /// 按 id 取已注册 Provider；非法 id 以明确 ArgumentError 暴露给调用方。
 CloudProvider requireCloudProvider(String id) {
@@ -38,8 +16,5 @@ CloudProvider requireCloudProvider(String id) {
 
 /// 按 id 查找；未注册返回 null。
 CloudProvider? cloudProviderById(String id) {
-  for (final p in cloudProviders) {
-    if (p.id == id) return p;
-  }
-  return null;
+  return cloudProviderByIdIn(cloudProviders, id);
 }
