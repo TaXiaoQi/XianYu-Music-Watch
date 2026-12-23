@@ -29,18 +29,7 @@ Future<String?> decryptPluginLyricText(String hex) async {
 }
 
 /// 插件引擎异常基类。
-class PluginEngineException implements Exception {
-  final String message;
-  PluginEngineException(this.message);
 
-  @override
-  String toString() => message;
-}
-
-/// LX 歌曲级错误（音质不可用等）。
-class LxSongLevelError extends PluginEngineException {
-  LxSongLevelError(super.message);
-}
 
 bool isSongLevelError(String message) {
   // 服务端下发规则优先（plugin_format_rules.songLevelErrorPatterns），内置留 fallback

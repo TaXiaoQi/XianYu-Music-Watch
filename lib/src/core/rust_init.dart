@@ -32,6 +32,12 @@ final rustInitProvider = FutureProvider<void>((ref) async {
       final p = api.parseSpkiPublicKey(b64Key: b64Key);
       return p == null ? null : (p.modulusHex, p.exponentHex);
     },
+    getLibraryFolders: api.getLibraryFolders,
+    addLibraryFolder: api.addLibraryFolder,
+    removeLibraryFolder: api.removeLibraryFolder,
+    resolveQsPlay: api.resolveQsPlay,
+    normalizeMediaRequestHeaders: api.mediaNormalizeRequestHeaders,
+    pluginCookieHeader: api.pluginEngineCookieHeaderForDomain,
     lxSearch: api.lxSearch,
     txSearchAlbums: api.txSearchAlbums,
     txAlbumSongs: api.txAlbumSongs,

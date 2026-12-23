@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:xianyu_client_shared/plugin_engine_exceptions.dart';
 import 'package:xianyu_client_shared/plugin_quality_rules.dart';
 
 import '../core/application_logger.dart';
@@ -12,6 +13,8 @@ import '../rust/api.dart' as frb;
 import 'plugin_host_fallback.dart';
 import 'plugin_models.dart';
 import 'plugin_store.dart';
+
+export 'package:xianyu_client_shared/plugin_engine_exceptions.dart';
 
 part 'plugin_engine_helpers.dart';
 part 'plugin_engine_loading.dart';
@@ -66,6 +69,40 @@ class PluginEngine {
   static const int _requestTimeout = 30000;
   static const int _lyricTimeout = 8000;
   static const int _maxPluginSize = 2 * 1024 * 1024;
+
+  String? normalizeQuality(dynamic raw) =>
+      PluginEngine.normalizeQualityKey(raw);
+
+  List<String> get bakaQualityLadder => PluginEngine.qualityLadder;
+
+  String pluginQualityString(String q) =>
+      PluginEngine.qualityKeyToPluginString(q);
+
+  ResolvedMediaUrl? extractPlayableUrl(
+    dynamic response, {
+    String? requestedKey,
+  }) => PluginEngine.extractMfPlayableUrl(response, requestedKey: requestedKey);
+
+  bool isAuthFailure(String msg) => PluginEngine.isAuthFailureMessage(msg);
+
+  String? bakaLegacyQuality(String q) {
+    try {
+      final rust = frb.bakaToMfQuality(q: q);
+      if (rust != null) return rust;
+    } catch (_) {}
+    return pluginQualityBakaLegacyFallback[q];
+  }
+
+  List<String> bakaQualityCandidates(
+    String preferred,
+    String fallback,
+    Set<String> declaredKeys,
+  ) => pluginBakaQualityCandidatesFallback(
+    preferred,
+    fallback,
+    declaredKeys,
+    ladder: qualityLadder,
+  );
 
   PluginEngine(this.dataDir, this.store);
 
