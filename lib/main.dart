@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:xianyu_client_shared/client_hooks.dart';
+import 'package:xianyu_client_shared/online_quality_probe.dart' as shared_probe;
 import 'package:xianyu_client_shared/plugin_catalog_core.dart'
     show PluginCatalogCoreHooks, configurePluginCatalogCoreHooks;
 
@@ -13,6 +14,7 @@ import 'src/core/rust_init.dart';
 import 'src/core/screen_shape.dart';
 import 'src/i18n/i18n.dart';
 import 'src/player/listen_stats.dart';
+import 'src/player/online_quality_probe.dart' show kQualityLadder;
 import 'src/player/watch_audio_service.dart';
 import 'src/rust/api.dart' as rust;
 
@@ -33,6 +35,7 @@ Future<void> main() async {
           rust.getLxCover(songInfoJson: songInfoJson),
     ),
   );
+  shared_probe.configureOnlineQualityLadderProvider(() => kQualityLadder);
   await WatchScreenShape.probe();
   final appMode = await readAppMode();
   final linkMode = appMode == appModeLink;
