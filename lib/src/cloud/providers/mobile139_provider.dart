@@ -37,7 +37,7 @@ import 'http_login_support.dart';
 
 /// 移动云盘 Provider（短信/服务密码登录 + 网页兜底）。
 class Mobile139Provider extends CloudProvider {
-  const Mobile139Provider();
+  Mobile139Provider();
 
   @override
   String get id => 'mobile139';

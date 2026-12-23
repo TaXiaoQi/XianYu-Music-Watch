@@ -14,17 +14,17 @@ import 'providers/uc_provider.dart';
 import 'providers/weiyun_provider.dart';
 
 final List<CloudProvider> cloudProviders = [
-  const BaiduProvider(),
+  BaiduProvider(),
   AliyunProvider(),
-  const QuarkProvider(),
-  const UcProvider(),
-  const Ecloud189Provider(),
-  const Mobile139Provider(),
-  const ThunderProvider(),
-  const Pan123Provider(),
-  const PikpakProvider(),
-  const LanzouProvider(),
-  const WeiyunProvider(),
+  QuarkProvider(),
+  UcProvider(),
+  Ecloud189Provider(),
+  Mobile139Provider(),
+  ThunderProvider(),
+  Pan123Provider(),
+  PikpakProvider(),
+  LanzouProvider(),
+  WeiyunProvider(),
 ];
 
 /// 按 id 取已注册 Provider；非法 id 以明确 ArgumentError 暴露给调用方。

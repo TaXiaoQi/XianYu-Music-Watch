@@ -17,7 +17,7 @@ import 'http_login_support.dart';
 
 /// 百度网盘 Provider（扫码登录，直链 8h）。
 class BaiduProvider extends CloudProvider {
-  const BaiduProvider();
+  BaiduProvider();
 
   static const _ua =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '

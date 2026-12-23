@@ -73,9 +73,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
       }
     });
     // 网盘凭据变更（绑定/解绑/轮换）→ 防抖后自动上传
-    CloudCredentialsStore.onPersisted = _scheduleCloudCredsUpload;
+    CloudCredentialsStore.instance.onPersisted = _scheduleCloudCredsUpload;
     // 网盘目录选择变更（同步合并）→ 随凭据密封串一并上传
-    CloudFolderSelectionStore.onPersisted = _scheduleCloudCredsUpload;
+    CloudFolderSelectionStore.instance.onPersisted = _scheduleCloudCredsUpload;
     // sync 层向 core 注册设置变更打点（避免 core/settings 反向依赖 sync）
     settingsChangedListener = markWatchSettingsChanged;
   }
@@ -95,11 +95,13 @@ class SyncNotifier extends StateNotifier<SyncState> {
   void dispose() {
     _autoTimer?.cancel();
     _cloudCredsUploadTimer?.cancel();
-    if (CloudCredentialsStore.onPersisted == _scheduleCloudCredsUpload) {
-      CloudCredentialsStore.onPersisted = null;
+    final credsStore = CloudCredentialsStore.instance;
+    if (credsStore.onPersisted == _scheduleCloudCredsUpload) {
+      credsStore.onPersisted = null;
     }
-    if (CloudFolderSelectionStore.onPersisted == _scheduleCloudCredsUpload) {
-      CloudFolderSelectionStore.onPersisted = null;
+    final folderStore = CloudFolderSelectionStore.instance;
+    if (folderStore.onPersisted == _scheduleCloudCredsUpload) {
+      folderStore.onPersisted = null;
     }
     if (settingsChangedListener == markWatchSettingsChanged) {
       settingsChangedListener = null;

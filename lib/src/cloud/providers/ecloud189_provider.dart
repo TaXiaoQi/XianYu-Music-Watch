@@ -28,7 +28,7 @@ import 'http_login_support.dart';
 
 /// 天翼云盘 Provider（账密 + 设备短信二次校验）。
 class Ecloud189Provider extends CloudProvider {
-  const Ecloud189Provider();
+  Ecloud189Provider();
 
   /// 设备二次校验暂存：username → 会话（cookie jar + 会话参数）。
   static final Map<String, _SmsSession> _pendingSms = {};

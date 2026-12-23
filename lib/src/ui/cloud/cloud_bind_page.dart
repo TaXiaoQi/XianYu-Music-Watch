@@ -85,7 +85,8 @@ class _CloudBindPageState extends ConsumerState<CloudBindPage> {
 
   String _kindLabel(CloudLoginKind kind) => switch (kind) {
     CloudLoginKind.webviewCookie ||
-    CloudLoginKind.webviewToken => tr('网页登录 · 请在手机端绑定'),
+    CloudLoginKind.webviewToken ||
+    CloudLoginKind.webviewFields => tr('网页登录 · 请在手机端绑定'),
     CloudLoginKind.httpPassword => tr('账号密码'),
     CloudLoginKind.smsPassword => tr('手机号 + 验证码'),
     CloudLoginKind.qrCode => tr('扫码登录'),

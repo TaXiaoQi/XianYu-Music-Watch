@@ -31,7 +31,7 @@ void main() {
         '__fnames__',
       ]);
       final store = File(
-        'lib/src/cloud/cloud_credentials_store.dart',
+        'rust/core/packages/xianyu_client_shared/lib/cloud_credentials_store.dart',
       ).readAsStringSync();
       expect(store, contains("const String _kCloudSealPrefix = 'xy1:';"));
       expect(store, contains("const String _kFolderSelSyncKey = '__fsel__';"));
@@ -52,7 +52,7 @@ void main() {
 
     test('遗留兜底账号 ID 判定向量：12 位小写 hex', () {
       final store = File(
-        'lib/src/cloud/cloud_credentials_store.dart',
+        'rust/core/packages/xianyu_client_shared/lib/cloud_credentials_store.dart',
       ).readAsStringSync();
       expect(store, contains(r"RegExp(r'^[0-9a-f]{12}$')"));
       final vectors = (fixture['legacy_id_vectors'] as List)
@@ -69,7 +69,7 @@ void main() {
 
     test('v1 兼容回退源码锁： accountId upsert + __fsel__/__fnames__ 并集', () {
       final store = File(
-        'lib/src/cloud/cloud_credentials_store.dart',
+        'rust/core/packages/xianyu_client_shared/lib/cloud_credentials_store.dart',
       ).readAsStringSync();
       expect(store, contains('indexWhere((x) => x.accountId == a.accountId)'));
       expect(store, contains('mergePaths(sel)'));
@@ -78,7 +78,7 @@ void main() {
 
     test('v2 正向源码锁：__ts__ 双钟 LWW + needs_upload + sync_meta', () {
       final store = File(
-        'lib/src/cloud/cloud_credentials_store.dart',
+        'rust/core/packages/xianyu_client_shared/lib/cloud_credentials_store.dart',
       ).readAsStringSync();
       // 导出携带 __ts__（协议 v2）
       expect(store, contains("const String _kTsSyncKey = '__ts__';"));
