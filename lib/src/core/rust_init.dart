@@ -25,6 +25,21 @@ final rustInitProvider = FutureProvider<void>((ref) async {
   );
   bindCloudRustBridge(
     cloudProxy: api.cloudProxy,
+    rsaPkcs1Hex: api.rsaPkcs1EncryptHex,
+    rsaPkcs1B64: api.rsaPkcs1EncryptB64,
+    aesEcbPkcs7B64: api.aesEcbPkcs7EncryptB64,
+    parseSpki: ({required String b64Key}) {
+      final p = api.parseSpkiPublicKey(b64Key: b64Key);
+      return p == null ? null : (p.modulusHex, p.exponentHex);
+    },
+    lxSearch: api.lxSearch,
+    txSearchAlbums: api.txSearchAlbums,
+    txAlbumSongs: api.txAlbumSongs,
+    txBatchTrackInterval: api.txBatchTrackInterval,
+    lxSearchPlaylists: api.lxSearchPlaylists,
+    lxPlaylistTracks: api.lxPlaylistTracks,
+    lxToplistBoards: api.lxToplistBoards,
+    lxToplistBoardSongs: api.lxToplistBoardSongs,
     fetchPlaylist: api.fetchPlaylistFromSource,
     verifyFallbackConfig: api.verifyFallbackConfigSignature,
   );

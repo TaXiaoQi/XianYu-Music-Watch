@@ -1564,6 +1564,50 @@ pub fn s2t_convert(text: String, word_map_json: String, char_map_json: String) -
     xianyu_core::s2t::s2t_convert(&text, &word_map, &char_map)
 }
 
+
+// =========================================================================
+// 云盘登录加密纯函数（Core cloud::auth_crypto 单点）
+// =========================================================================
+
+#[frb(sync)]
+pub fn rsa_pkcs1_encrypt_hex(
+    plain: String,
+    modulus_hex: String,
+    exponent_hex: String,
+) -> Result<String, String> {
+    xianyu_core::cloud::auth_crypto::rsa_pkcs1_encrypt_hex(&plain, &modulus_hex, &exponent_hex)
+        .map_err(String::from)
+}
+
+#[frb(sync)]
+pub fn rsa_pkcs1_encrypt_b64(
+    plain: String,
+    modulus_hex: String,
+    exponent_hex: String,
+) -> Result<String, String> {
+    xianyu_core::cloud::auth_crypto::rsa_pkcs1_encrypt_b64(&plain, &modulus_hex, &exponent_hex)
+        .map_err(String::from)
+}
+
+#[frb(sync)]
+pub fn aes_ecb_pkcs7_encrypt_b64(plain: String, key: String) -> Result<String, String> {
+    xianyu_core::cloud::auth_crypto::aes_ecb_pkcs7_encrypt_b64(&plain, &key).map_err(String::from)
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SpkiPublicKey {
+    pub modulus_hex: String,
+    pub exponent_hex: String,
+}
+
+#[frb(sync)]
+pub fn parse_spki_public_key(b64_key: String) -> Option<SpkiPublicKey> {
+    xianyu_core::cloud::auth_crypto::parse_spki_public_key(&b64_key).map(|(n, e)| SpkiPublicKey {
+        modulus_hex: n,
+        exponent_hex: e,
+    })
+}
+
 #[cfg(test)]
 mod recommend_quality_api_tests {
     use super::*;
