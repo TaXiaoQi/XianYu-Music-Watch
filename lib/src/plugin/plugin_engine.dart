@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:xianyu_client_shared/plugin_quality_rules.dart';
+
 import '../core/application_logger.dart';
 import '../core/json_parse.dart';
 import '../core/media_url.dart';
 import '../i18n/i18n.dart';
 import '../rust/api.dart' as frb;
+
 import 'plugin_host_fallback.dart';
 import 'plugin_models.dart';
 import 'plugin_store.dart';
@@ -186,63 +189,10 @@ class PluginEngine {
   // ====== 音质（单点逻辑在 Rust core，内置常量留 fallback） ======
 
   /// 内置 fallback：Rust 不可用（测试环境/加载失败）时的兜底常量。
-  static const List<String> _qualityLadder = [
-    'mgg',
-    '128k',
-    '192k',
-    '320k',
-    'flac',
-    'flac24bit',
-    'hires',
-    'vinyl',
-    'dolby',
-    'dts',
-    'atmos',
-    'atmos_plus',
-    'atmos_pro',
-    'master',
-  ];
+  static const List<String> _qualityLadder = pluginQualityLadderFallback;
 
-  static const Map<String, String> _qualityAliases = {
-    '96k': 'mgg',
-    'ogg96': 'mgg',
-    'mgg': 'mgg',
-    '128': '128k',
-    '128k': '128k',
-    '192': '192k',
-    '192k': '192k',
-    'ogg192': '192k',
-    '320': '320k',
-    '320k': '320k',
-    'ogg320': '320k',
-    'exhigh': '320k',
-    'flac': 'flac',
-    'sq': 'flac',
-    'super': 'flac',
-    'lossless': 'flac',
-    'flac24': 'flac24bit',
-    '24bit': 'flac24bit',
-    '24bits': 'flac24bit',
-    '24_bit': 'flac24bit',
-    'flac24bit': 'flac24bit',
-    'hires': 'hires',
-    'hi-res': 'hires',
-    'hi_res': 'hires',
-    'hr': 'hires',
-    'vinyl': 'vinyl',
-    'dolby': 'dolby',
-    'dts': 'dts',
-    'atmos': 'atmos',
-    'galaxy': 'atmos',
-    'atmosplus': 'atmos_plus',
-    'atmos_plus': 'atmos_plus',
-    'atmos+': 'atmos_plus',
-    'galaxy51': 'atmos_plus',
-    'atmospro': 'atmos_pro',
-    'atmos_pro': 'atmos_pro',
-    'galaxy916': 'atmos_pro',
-    'master': 'master',
-  };
+  static const Map<String, String> _qualityAliases =
+      pluginQualityAliasesFallback;
 
   /// Rust 侧调用状态：null=未探测，true=可用，false=不可用（走内置 fallback）。
   static bool? _rustQualityOk;
@@ -311,23 +261,12 @@ class PluginEngine {
       _localQualityKeyToMfQuality(q);
 
   /// 本地 fallback：梯子排名 → MF 档位（对齐 Core quality.rs）。
-  static String _localQualityKeyToMfQuality(String q) {
-    final rank = _ladder.indexOf(q);
-    if (rank < 0) return 'standard';
-    if (rank >= 5) return 'super';
-    if (rank >= 4) return 'high';
-    if (rank >= 3) return 'standard';
-    return 'low';
-  }
+  static String _localQualityKeyToMfQuality(String q) =>
+      pluginQualityKeyToMfQualityFallback(q);
 
   static String qualityKeyToMfQuality(String q) => _qualityKeyToMfQuality(q);
 
-  static const List<String> _mfQualityOrder = [
-    'low',
-    'standard',
-    'high',
-    'super',
-  ];
+  static const List<String> _mfQualityOrder = pluginMfQualityOrder;
 
   static List<String> _musicFreeQualityCandidates(
     String preferred,
