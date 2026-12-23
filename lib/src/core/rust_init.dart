@@ -25,5 +25,17 @@ final rustInitProvider = FutureProvider<void>((ref) async {
   );
   bindCloudRustBridge(
     cloudProxy: api.cloudProxy,
+    fetchPlaylist: ({required String source, required String rawId}) =>
+        api.fetchPlaylistFromSource(source: source, rawId: rawId),
+    verifyFallbackConfig:
+        ({
+          required String configJson,
+          required String signature,
+          String? keyId,
+        }) => api.verifyFallbackConfigSignature(
+          configJson: configJson,
+          signature: signature,
+          keyId: keyId,
+        ),
   );
 });

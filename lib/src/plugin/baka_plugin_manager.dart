@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:xianyu_client_shared/plugin_quality_rules.dart';
+
 import '../core/media_url.dart';
 import '../rust/api.dart' as frb;
 import 'plugin_engine.dart';
@@ -196,56 +198,15 @@ class BakaPluginManager {
     } catch (_) {
       // native 库未加载：走内置 fallback
     }
-    final ladder = PluginEngine.qualityLadder;
-    final ladderDesc = ladder.reversed.toList();
-    final native = <String>[];
-    final seen = <String>{};
-    void add(String qk) {
-      if (seen.add(qk)) native.add(qk);
-    }
-
-    if (fallback == 'pause') {
-      add(preferred);
-    } else if (fallback == 'higher') {
-      final start = ladder.indexOf(preferred);
-      if (start >= 0) {
-        for (var i = start; i < ladder.length; i++) {
-          add(ladder[i]);
-        }
-      } else {
-        add(preferred);
-      }
-    } else {
-      final start = ladderDesc.indexOf(preferred);
-      if (start >= 0) {
-        for (var i = start; i < ladderDesc.length; i++) {
-          add(ladderDesc[i]);
-        }
-      } else {
-        add(preferred);
-      }
-    }
-
-    if (declaredKeys.isNotEmpty) {
-      final filtered = native.where(declaredKeys.contains).toList();
-      if (filtered.isNotEmpty) {
-        native
-          ..clear()
-          ..addAll(filtered);
-      }
-    } else {
-      final idx = ladder.indexOf(preferred);
-      if (idx >= 0) {
-        final adj = fallback == 'higher'
-            ? (idx + 1 < ladder.length ? ladder[idx + 1] : null)
-            : (idx - 1 >= 0 ? ladder[idx - 1] : null);
-        if (adj != null) add(adj);
-      }
-    }
-    return native;
+    return pluginBakaQualityCandidatesFallback(
+      preferred,
+      fallback,
+      declaredKeys,
+      ladder: PluginEngine.qualityLadder,
+    );
   }
 
-  /// legacy 音质映射：Rust 单点优先，失败回退内置 switch。
+  /// legacy 音质映射：Rust 单点优先，失败回退共享 fallback 常量。
   static String? _legacyQuality(String q) {
     try {
       final rust = frb.bakaToMfQuality(q: q);
@@ -253,26 +214,6 @@ class BakaPluginManager {
     } catch (_) {
       // native 库未加载：走内置 fallback
     }
-    switch (q) {
-      case 'mgg':
-      case '128k':
-        return 'low';
-      case '192k':
-        return 'standard';
-      case '320k':
-        return 'high';
-      case 'flac':
-      case 'flac24bit':
-      case 'hires':
-      case 'vinyl':
-      case 'dolby':
-      case 'dts':
-      case 'atmos':
-      case 'atmos_plus':
-      case 'atmos_pro':
-      case 'master':
-        return 'super';
-    }
-    return null;
+    return pluginQualityBakaLegacyFallback[q];
   }
 }
