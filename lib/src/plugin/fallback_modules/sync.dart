@@ -34,7 +34,9 @@ void _initFallbackModuleSync(AuthNotifier Function() auth) {
             page: 'fallback_module',
           ),
         );
-      } catch (_) {}
+      } catch (_) {
+        // 上报失败不影响兜底模块主流程
+      }
     },
   );
   unawaited(() async {

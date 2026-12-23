@@ -89,7 +89,9 @@ class PluginEngine {
     try {
       final rust = frb.bakaToMfQuality(q: q);
       if (rust != null) return rust;
-    } catch (_) {}
+    } catch (_) {
+      // native 库未加载：回退共享 fallback 常量
+    }
     return pluginQualityBakaLegacyFallback[q];
   }
 

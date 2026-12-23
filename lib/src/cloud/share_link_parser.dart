@@ -25,6 +25,7 @@ ShareLinkInfo? parseUrlToProvider(String raw) {
     }
     return parseShareLinkLocal(raw);
   } catch (_) {
+    // 兜底：Rust 未初始化/调用失败时走共享 Dart 正则
     return parseShareLinkLocal(raw);
   }
 }
