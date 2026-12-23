@@ -8,7 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `audio_head_entry_to_dto`, `open_scan_conn`, `open_stats_conn`, `parse_remote_source`, `stats_schema_ready`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LxToplistDetailResult`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
 
 Future<String> parseLyrics({required String rawLyrics}) =>
     RustLib.instance.api.crateApiParseLyrics(rawLyrics: rawLyrics);
@@ -1005,6 +1005,32 @@ String s2TConvert({
   charMapJson: charMapJson,
 );
 
+String rsaPkcs1EncryptHex({
+  required String plain,
+  required String modulusHex,
+  required String exponentHex,
+}) => RustLib.instance.api.crateApiRsaPkcs1EncryptHex(
+  plain: plain,
+  modulusHex: modulusHex,
+  exponentHex: exponentHex,
+);
+
+String rsaPkcs1EncryptB64({
+  required String plain,
+  required String modulusHex,
+  required String exponentHex,
+}) => RustLib.instance.api.crateApiRsaPkcs1EncryptB64(
+  plain: plain,
+  modulusHex: modulusHex,
+  exponentHex: exponentHex,
+);
+
+String aesEcbPkcs7EncryptB64({required String plain, required String key}) =>
+    RustLib.instance.api.crateApiAesEcbPkcs7EncryptB64(plain: plain, key: key);
+
+SpkiPublicKey? parseSpkiPublicKey({required String b64Key}) =>
+    RustLib.instance.api.crateApiParseSpkiPublicKey(b64Key: b64Key);
+
 /// 全量读取设置 kv，返回 `{ "字段名": 原始JSON值, ... }` 对象 JSON 串。
 Future<String> settingsKvGetAll({required String dbPath}) =>
     RustLib.instance.api.crateApiSettingsKvGetAll(dbPath: dbPath);
@@ -1091,6 +1117,24 @@ class AudioHeadEntryDto {
           totalLength == other.totalLength &&
           contentType == other.contentType &&
           storedAtMs == other.storedAtMs;
+}
+
+class SpkiPublicKey {
+  final String modulusHex;
+  final String exponentHex;
+
+  const SpkiPublicKey({required this.modulusHex, required this.exponentHex});
+
+  @override
+  int get hashCode => modulusHex.hashCode ^ exponentHex.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpkiPublicKey &&
+          runtimeType == other.runtimeType &&
+          modulusHex == other.modulusHex &&
+          exponentHex == other.exponentHex;
 }
 
 class WebdavSourceOverrides {
