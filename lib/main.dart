@@ -31,8 +31,7 @@ Future<void> main() async {
     PluginCatalogCoreHooks(
       encryptNeteasePicId: (picId) => rust.encryptNeteasePicId(picId: picId),
       normalizeKuwoCoverUrl: (url) => rust.normalizeKuwoCoverUrl(url: url),
-      getLxCover: (songInfoJson) =>
-          rust.getLxCover(songInfoJson: songInfoJson),
+      getLxCover: (songInfoJson) => rust.getLxCover(songInfoJson: songInfoJson),
     ),
   );
   shared_probe.configureOnlineQualityLadderProvider(() => kQualityLadder);

@@ -19,6 +19,8 @@ analyzer:
     - third_party/**
     # flutter_rust_bridge generated bindings (formatted, but not hand-edited).
     - lib/src/rust/**
+    # Core submodule's shared Dart package (owned/tested by XianYu-Music-Core).
+    - rust/**
 
 linter:
   rules:

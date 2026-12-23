@@ -9,7 +9,8 @@ import 'en_dict_manual.dart';
 import 'en_dict_watch.dart';
 import 'tw_dict.dart';
 
-export 'package:xianyu_client_shared/i18n_engine.dart' show I18nEngine, I18nMode;
+export 'package:xianyu_client_shared/i18n_engine.dart'
+    show I18nEngine, I18nMode;
 
 /// 将设置中的 `language` 值（system/zhCN/zhTW/en）解析为运行模式。
 I18nMode i18nModeForLanguage(String lang) => switch (lang) {

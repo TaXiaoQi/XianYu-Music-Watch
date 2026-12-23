@@ -241,5 +241,4 @@ extension PluginEngineLyrics on PluginEngine {
       }
     }).toList();
   }
-
 }

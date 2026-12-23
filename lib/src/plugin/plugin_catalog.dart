@@ -44,9 +44,5 @@ class PluginCatalogService extends PluginCatalogServiceCore {
     PluginSource source,
     Map<String, dynamic> item, {
     int page = 1,
-  }) async => (await getAlbumSongsWithEnd(
-    source,
-    item,
-    page: page,
-  )).songs;
+  }) async => (await getAlbumSongsWithEnd(source, item, page: page)).songs;
 }
