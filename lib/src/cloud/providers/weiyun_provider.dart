@@ -15,7 +15,7 @@ import 'http_login_support.dart';
 
 /// 腾讯微云 Provider（网页 token 登录）。
 class WeiyunProvider extends CloudProvider {
-  const WeiyunProvider();
+  WeiyunProvider();
 
   @override
   String get id => 'weiyun';

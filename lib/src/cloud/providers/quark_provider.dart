@@ -4,7 +4,7 @@ import 'quark_uc_base.dart';
 
 /// 夸克网盘 Provider（继承 QuarkUcBase，扫码登录）。
 class QuarkProvider extends QuarkUcBase {
-  const QuarkProvider();
+  QuarkProvider();
 
   @override
   String get id => 'quark';

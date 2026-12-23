@@ -16,7 +16,7 @@ import 'http_login_support.dart' show HttpLoginGate, md5Hex;
 
 /// 迅雷云盘 Provider（HTTP 账密登录由服务端中转）。
 class ThunderProvider extends CloudProvider {
-  const ThunderProvider();
+  ThunderProvider();
 
   @override
   String get id => 'thunder';

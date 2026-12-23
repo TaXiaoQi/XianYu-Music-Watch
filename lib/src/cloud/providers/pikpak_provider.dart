@@ -11,7 +11,7 @@ import 'http_login_support.dart';
 
 /// PikPak Provider（HTTP 账密登录）。
 class PikpakProvider extends CloudProvider {
-  const PikpakProvider();
+  PikpakProvider();
 
   static const _ua = 'ANDROID-com.pikcloud.pikpak/1.47.1';
   static const _clientId = 'YNxT9w7GMdWvEOKa';

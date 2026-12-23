@@ -12,7 +12,7 @@ import 'http_login_support.dart';
 
 /// 蓝奏云 Provider（HTTP 账密登录）。
 class LanzouProvider extends CloudProvider {
-  const LanzouProvider();
+  LanzouProvider();
 
   static const _ua =
       'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) '

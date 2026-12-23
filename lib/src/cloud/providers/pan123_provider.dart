@@ -13,7 +13,7 @@ import 'http_login_support.dart';
 
 /// 123 云盘 Provider（扫码登录 + 账密兜底）。
 class Pan123Provider extends CloudProvider {
-  const Pan123Provider();
+  Pan123Provider();
 
   static const _ua =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
