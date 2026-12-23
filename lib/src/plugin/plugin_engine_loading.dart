@@ -4,99 +4,41 @@ extension PluginEngineLoading on PluginEngine {
   // ==================== 脚本格式检测 / 头信息解析 ====================
 
   bool isLxPluginScript(String script) {
-    final trimmed = script.trim();
-
-    final hasMusicFreeExport =
-        RegExp(r'\bmodule\.exports\s*[.=]').hasMatch(trimmed) ||
-        RegExp(r'\bexports\s*\.\s*default\s*=').hasMatch(trimmed);
-    final hasMusicFreePlatform = RegExp(
-      r"""\bplatform\s*[=:]\s*['"]""",
-    ).hasMatch(trimmed);
-    final hasMusicFreeSearch = RegExp(
-      r'''\bsearch\s*[=:]\s*function|\.search\s*=\s*(async\s+)?\(''',
-    ).hasMatch(trimmed);
-
-    if (hasMusicFreeExport || (hasMusicFreePlatform && hasMusicFreeSearch)) {
-      return false;
-    }
-
     // 服务端下发规则优先（ensureFormatRules 缓存），未拉到/为空回退内置
-    final lxPatterns = PluginEngine._formatRules?['lxPatterns'];
-    if (lxPatterns is List && lxPatterns.isNotEmpty) {
-      for (final entry in lxPatterns) {
+    final raw = PluginEngine._formatRules?['lxPatterns'];
+    final lxPatterns = <PluginLxScriptPattern>[];
+    if (raw is List) {
+      for (final entry in raw) {
         if (entry is! Map) continue;
         final pattern = entry['pattern']?.toString() ?? '';
         if (pattern.isEmpty) continue;
-        if (!RegExp(pattern).hasMatch(trimmed)) continue;
         final require = entry['require']?.toString() ?? '';
-        if (require.isNotEmpty && !RegExp(require).hasMatch(trimmed)) {
-          continue;
-        }
-        return true;
+        lxPatterns.add((
+          pattern: pattern,
+          require: require.isEmpty ? null : require,
+        ));
       }
-      return false;
+      // 下发了规则但全部非法：保持旧语义（非 LX），不回落内置
+      if (raw.isNotEmpty && lxPatterns.isEmpty) return false;
     }
-
-    if (RegExp(r'\blx\s*\.\s*(on|send)\s*\(').hasMatch(trimmed)) return true;
-    if (RegExp(r'EVENT_NAMES\s*\.\s*request').hasMatch(trimmed)) return true;
-    if (RegExp(r"""globalThis\s*\[\s*['"]lx['"]\s*]""").hasMatch(trimmed)) {
-      return true;
-    }
-    if (RegExp(r'globalThis\s*\.\s*lx\b').hasMatch(trimmed)) return true;
-    if (RegExp(r'globalThis').hasMatch(trimmed) &&
-        RegExp(r'\bEVENT_NAMES\b').hasMatch(trimmed)) {
-      return true;
-    }
-    if (RegExp(r'SERVER_SCRIPT_CONFIG').hasMatch(trimmed)) return true;
-    if (RegExp(
-      r'\\u0053\\u0043\\u0052\\u0049\\u0050\\u0054\\u005f\\u004d\\u0044\\u0035',
-    ).hasMatch(trimmed)) {
-      return true;
-    }
-    if (RegExp(r'\\u006c\\u0078').hasMatch(trimmed) &&
-        RegExp(
-          r'\\u0067\\u006c\\u006f\\u0062\\u0061\\u006c\\u0054\\u0068\\u0069\\u0073',
-        ).hasMatch(trimmed)) {
-      return true;
-    }
-    // 新一代 VM 加壳混淆插件（如 ikun 等加密音源）：脚本体被 VM 字节码
-    // 完全隐藏，但头部保留明文模板常量 SCRIPT_MD5 / MUSIC_QUALITY
-    if (RegExp(r'SCRIPT_MD5|MUSIC_QUALITY\s*=').hasMatch(trimmed)) {
-      return true;
-    }
-    return false;
+    return pluginScriptIsLx(script, lxPatterns: lxPatterns);
   }
 
   /// animemusic/1 格式识别（meta + call 统一入口）
-  bool isAnimePluginScript(String script) =>
-      RegExp(r"""["']animemusic\/1["']""").hasMatch(script);
+  bool isAnimePluginScript(String script) => pluginScriptIsAnime(script);
 
   /// Baka V2 插件：首行精确等于标记（服务端下发 bakaV2Marker 优先，
   /// 默认 `// @baka-provider 2`，允许 BOM/\r）
-  bool isBakaV2PluginScript(String script) {
-    final body = script.startsWith('\uFEFF') ? script.substring(1) : script;
-    final nl = body.indexOf('\n');
-    final first = nl < 0 ? body : body.substring(0, nl);
-    final marker =
-        jsonStringOrNull(PluginEngine._formatRules?['bakaV2Marker'])?.trim() ??
-        '';
-    final effective = marker.isNotEmpty ? marker : '// @baka-provider 2';
-    return first.replaceAll('\r', '') == effective;
-  }
+  bool isBakaV2PluginScript(String script) => pluginScriptIsBakaV2(
+    script,
+    marker: jsonStringOrNull(
+      PluginEngine._formatRules?['bakaV2Marker'],
+    )?.trim(),
+    exact: true,
+  );
 
-  Map<String, String> parseLxScriptInfo(String script) {
-    final match = RegExp(r'^/\*[\S|\s]+?\*/').firstMatch(script);
-    final result = <String, String>{};
-    if (match == null) return result;
-    final header = match.group(0)!;
-    final rxp = RegExp(r'^\s?\*\s?@(\w+)\s(.+)$');
-    for (final line in header.split(RegExp(r'\r?\n'))) {
-      final m = rxp.firstMatch(line);
-      if (m == null) continue;
-      result[m.group(1)!] = m.group(2)!.trim();
-    }
-    return result;
-  }
+  Map<String, String> parseLxScriptInfo(String script) =>
+      pluginParseLxScriptInfo(script);
 
   // ==================== 加载 ====================
 

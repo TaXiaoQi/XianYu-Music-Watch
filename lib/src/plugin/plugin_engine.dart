@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:xianyu_client_shared/plugin_engine_core.dart';
 import 'package:xianyu_client_shared/plugin_engine_exceptions.dart';
 import 'package:xianyu_client_shared/plugin_quality_rules.dart';
 
@@ -126,11 +127,6 @@ class PluginEngine {
   static Map<String, dynamic>? get _formatRules =>
       _PluginFormatRules._formatRules;
 
-  static List<String> _errorPatternsWithFallback(
-    String kind,
-    List<String> fallback,
-  ) => _PluginFormatRules._errorPatternsWithFallback(kind, fallback);
-
   static void ensureErrorPatterns() => _PluginFormatRules.ensureErrorPatterns();
 
   String _resolveId(String pluginId) => _aliases[pluginId] ?? pluginId;
@@ -147,83 +143,23 @@ class PluginEngine {
 
   // ==================== LX 请求协议 ====================
 
-  static String lxQualityKeyFor(String q) => q == 'mgg' ? '128k' : q;
+  static String lxQualityKeyFor(String q) => pluginLxQualityKeyFor(q);
 
   Future<dynamic> lxRequest(
     PluginSource source,
     String action,
     Map<String, dynamic> data, {
     int timeoutMs = _requestTimeout,
-  }) async {
-    if (!source.enabled) return null;
-    final info = await ensureLoaded(source);
-    if (info == null) {
-      AppLog.warn('plugin', '[lxRequest] ${source.name}/$action 跳过：插件未加载或未启用');
-      return null;
-    }
-    final platformKey = (data['source'] ?? '').toString();
-    final qualityKey = (data['type'] ?? '').toString();
-    // 确定性失败负缓存短路（仅 musicUrl：歌词/封面与音质阶梯无关，能力缺失
-    // 不代表歌词也被拒），与移动端一致
-    if (action == 'musicUrl' &&
-        (_PluginAuthCircuit._isDeterministicBanned(source.id) ||
-            _PluginAuthCircuit._isCapabilityBanned(
-              source.id,
-              platformKey,
-              qualityKey,
-            ))) {
-      AppLog.debug(
-        'plugin',
-        '[lxRequest] ${source.name}/$action 短路：失败冷却中 ($platformKey/$qualityKey)',
-      );
-      return null;
-    }
-
-    try {
-      final response = await call(source.id, 'request', [
-        {
-          'source': data['source'],
-          'action': action,
-          'info': {
-            'type': data['type'],
-            'quality': data['type'],
-            'musicInfo': data['musicInfo'],
-          },
-        },
-      ], timeoutMs: timeoutMs);
-      // 请求成功说明插件实例存活且链路可用：解除插件级确定性失败冷却
-      _PluginAuthCircuit._clearDeterministicBan(source.id);
-      AppLog.debug(
-        'plugin',
-        '[lxRequest] ${source.name}/$action source=${data['source']} type=${data['type']} 完成',
-      );
-      return response;
-    } catch (e) {
-      final msg = e is PluginEngineException ? e.message : e.toString();
-      AppLog.warn('plugin', '[lxRequest] ${source.name}/$action 失败: $msg');
-      // 失败记账（仅 musicUrl）：命中确定性/能力型特征才生效，60s 冷却内同请求短路
-      if (action == 'musicUrl') {
-        _PluginAuthCircuit._markDeterministicFailure(source.id, msg);
-        _PluginAuthCircuit._markCapabilityFailure(
-          source.id,
-          platformKey,
-          qualityKey,
-          msg,
-        );
-      }
-      if (action == 'lyric' &&
-          RegExp(
-            r'action\s+not\s+support|not\s+support',
-            caseSensitive: false,
-          ).hasMatch(msg)) {
-        return null;
-      }
-      if (action == 'musicUrl' && isSongLevelError(msg)) {
-        throw LxSongLevelError(msg);
-      }
-      return null;
-    }
-  }
+  }) => runPluginLxRequest(
+    source: source,
+    action: action,
+    data: data,
+    timeoutMs: timeoutMs,
+    circuit: pluginEngineCircuit,
+    ensureLoaded: () => ensureLoaded(source),
+    call: call,
+    isSongLevelError: isSongLevelError,
+  );
 
   // ====== 音质（单点逻辑在 Rust core，内置常量留 fallback） ======
 
@@ -403,70 +339,14 @@ class PluginEngine {
   static bool isCapabilityFailureMessage(String msg) =>
       _PluginAuthCircuit.isCapabilityFailureMessage(msg);
 
-  Future<dynamic> _callGetMediaSourceWithRetry(
-    String pluginId,
-    Map<String, dynamic> musicItem,
-    String q,
-  ) async {
-    try {
-      return await call(pluginId, 'getMediaSource', [musicItem, q]);
-    } catch (e) {
-      final msg = e is PluginEngineException ? e.message : e.toString();
-      if (isUnsupportedQualityError(msg)) rethrow;
-      // 鉴权失效不重试，直接抛出
-      if (_PluginAuthCircuit.isAuthFailureMessage(msg)) rethrow;
-      await Future<void>.delayed(const Duration(milliseconds: 800));
-      return call(pluginId, 'getMediaSource', [musicItem, q]);
-    }
-  }
-
   static ResolvedMediaUrl? extractMfPlayableUrl(
     dynamic response, {
     String? requestedKey,
-  }) {
-    if (response == null) return null;
-    bool notQqTrial(String url) => !isQqTrialMediaUrl(url);
-    final requestedNorm = requestedKey == null
-        ? null
-        : _normalizeQualityKey(requestedKey);
-    if (response is String) {
-      return response.isNotEmpty &&
-              response.length <= 2048 &&
-              RegExp(r'^https?:').hasMatch(response) &&
-              notQqTrial(response)
-          ? ResolvedMediaUrl(url: response, quality: requestedNorm)
-          : null;
-    }
-    if (response is Map) {
-      final obj = response.cast<String, dynamic>();
-      final url = jsonStringOrNull(obj['url'] ?? obj['link'] ?? obj['playUrl']);
-      if (url != null &&
-          url.isNotEmpty &&
-          url.length <= 2048 &&
-          RegExp(r'^https?:').hasMatch(url) &&
-          notQqTrial(url)) {
-        String? reported;
-        final qField = obj['quality'] ?? obj['type'] ?? obj['actualQuality'];
-        if (qField is String && qField.isNotEmpty) {
-          reported = _normalizeQualityKey(qField);
-        }
-        final h = obj['headers'];
-        // ekey（QMC2，base64）与 cek（CENC，32-hex）是两种加密体系，
-        // 必须分开提取——不能 `??` 合并，否则 CENC 密钥会被当成 QMC2
-        // ekey 解析而必然失败（与桌面端 bakaPluginManagerMedia 一致）。
-        final ekey = jsonStringOrNull(obj['ekey']);
-        final cek = jsonStringOrNull(obj['cek']);
-        return ResolvedMediaUrl(
-          url: url,
-          headers: h is Map ? h.cast<String, String>() : null,
-          quality: reported ?? requestedNorm,
-          ekey: (ekey != null && ekey.isNotEmpty) ? ekey : null,
-          cek: (cek != null && cek.isNotEmpty) ? cek : null,
-        );
-      }
-    }
-    return null;
-  }
+  }) => extractPluginMfPlayableUrl(
+    response,
+    requestedKey: requestedKey,
+    normalizeQuality: _normalizeQualityKey,
+  );
 
   Future<Map<String, dynamic>?> getMusicUrl(
     PluginSource source,
@@ -525,34 +405,13 @@ class PluginEngine {
     } catch (e) {
       AppLog.debug('plugin', 'Core 缓存歌曲 ID 解析失败，回退 Dart: $e');
     }
-    final songmid = songInfo['songmid']?.toString() ?? '';
-    switch (songInfo['source']?.toString() ?? '') {
-      case 'kg':
-        final types = songInfo['_types'];
-        if (types is Map) {
-          final entry = types[lxQualityKeyFor(quality)];
-          final hash = entry is Map ? entry['hash'] : null;
-          if (hash is String && hash.isNotEmpty) return hash;
-        }
-        final hash = songInfo['hash'];
-        return hash is String && hash.isNotEmpty ? hash : songmid;
-      case 'mg':
-        final cid = songInfo['copyrightId'];
-        return cid is String && cid.isNotEmpty ? cid : songmid;
-      default:
-        return songmid;
-    }
+    return pluginLxCacheSongIdFallback(songInfo, quality);
   }
 
   // ====== kg 分档 hash（对齐桌面端 lxUrlResolver.withKgQualityHash） ======
 
-  String _kgHashField(Map<String, dynamic> songInfo, String field) {
-    final v = songInfo[field];
-    return v is String ? v.trim() : '';
-  }
-
   /// kg 源按请求档位改写 hash：core 单点（plugins::resolve_plan），
-  /// native 不可用回退 Dart 内置实现。
+  /// native 不可用回退共享 fallback。
   Future<Map<String, dynamic>> _kgQualityHashSongInfo(
     Map<String, dynamic> songInfo,
     String quality,
@@ -567,76 +426,6 @@ class PluginEngine {
     } catch (e) {
       AppLog.debug('plugin', 'Core kg 分档 hash 解析失败，回退 Dart: $e');
     }
-    return _kgQualityHashSongInfoDart(songInfo, quality);
-  }
-
-  /// Dart 内置兜底实现（对齐桌面端 lxUrlResolver.withKgQualityHash）
-  Map<String, dynamic> _kgQualityHashSongInfoDart(
-    Map<String, dynamic> songInfo,
-    String quality,
-  ) {
-    String selected = '';
-    final types = songInfo['_types'];
-    if (types is Map) {
-      final entry = types[lxQualityKeyFor(quality)];
-      if (entry is Map) {
-        final hash = entry['hash'];
-        if (hash is String && hash.trim().isNotEmpty) selected = hash.trim();
-      }
-    }
-    if (selected.isEmpty) {
-      switch (quality) {
-        case '320k':
-          selected = _kgHashField(songInfo, '320hash');
-          break;
-        case 'flac':
-          selected = _kgHashField(songInfo, 'sqhash');
-          if (selected.isEmpty) selected = _kgHashField(songInfo, 'SQFileHash');
-          break;
-        case 'flac24bit':
-        case 'hires':
-        case 'master':
-        case 'vinyl':
-        case 'dolby':
-        case 'dts':
-        case 'atmos':
-        case 'atmos_plus':
-        case 'atmos_pro':
-          selected = _kgHashField(songInfo, 'ResFileHash');
-          if (selected.isEmpty) {
-            selected = _kgHashField(songInfo, 'origin_hash');
-          }
-          if (selected.isEmpty) selected = _kgHashField(songInfo, 'sqhash');
-          if (selected.isEmpty) selected = _kgHashField(songInfo, 'SQFileHash');
-          break;
-        default:
-          // 128k/192k/mgg 走默认 hash，无需改写
-          return songInfo;
-      }
-    }
-    if (selected.isEmpty) return songInfo;
-
-    final adapted = Map<String, dynamic>.of(songInfo);
-    adapted['hash'] = selected;
-    switch (quality) {
-      case '128k':
-      case '192k':
-      case 'mgg':
-        adapted['sqhash'] = null;
-        adapted['ResFileHash'] = null;
-        break;
-      case '320k':
-        adapted['320hash'] = selected;
-        adapted['sqhash'] = null;
-        adapted['ResFileHash'] = null;
-        break;
-      case 'flac':
-        adapted['sqhash'] = selected;
-        break;
-      default:
-        adapted['ResFileHash'] = selected;
-        adapted['sqhash'] = selected;
-    }
-    return adapted;
+    return pluginKgQualityHashSongInfoFallback(songInfo, quality);
   }
 }

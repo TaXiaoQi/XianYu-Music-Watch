@@ -131,7 +131,11 @@ extension PluginEngineLyrics on PluginEngine {
       'source': sourceKey,
       'musicInfo': songInfo,
     }, timeoutMs: PluginEngine._lyricTimeout);
-    return _normalizeLyricResponse(response);
+    return normalizePluginLyricResponse(
+      response,
+      decryptEncrypted: true,
+      decryptLyric: decryptPluginLyricText,
+    );
   }
 
   Future<Map<String, dynamic>?> getMusicFreeLyric(
@@ -140,103 +144,20 @@ extension PluginEngineLyrics on PluginEngine {
   ) async {
     await ensureLoaded(source);
     if (songInfo.isEmpty) return null;
-    final raw = songInfo['rawData'];
-    final musicItem = raw is Map<String, dynamic>
-        ? Map<String, dynamic>.from(raw)
-        : Map<String, dynamic>.from(songInfo);
-    if (musicItem['platform'] == null) {
-      musicItem['platform'] = source.name;
-    }
-    if (!musicItem.containsKey('title') && songInfo.containsKey('name')) {
-      musicItem['title'] = songInfo['name'];
-    }
-    if (!musicItem.containsKey('artist') && songInfo.containsKey('singer')) {
-      musicItem['artist'] = songInfo['singer'];
-    }
-    if (!musicItem.containsKey('id') && songInfo.containsKey('songmid')) {
-      musicItem['id'] = songInfo['songmid'];
-    }
+    final musicItem = normalizePluginMusicItem(source.name, songInfo);
     try {
       final response = await call(source.id, 'getLyric', [
         musicItem,
       ], timeoutMs: PluginEngine._lyricTimeout);
-      return await _normalizeLyricResponse(response);
+      return await normalizePluginLyricResponse(
+        response,
+        decryptEncrypted: true,
+        decryptLyric: decryptPluginLyricText,
+      );
     } catch (e) {
       AppLog.warn('plugin', '获取歌词失败: $e');
       return null;
     }
-  }
-
-  Future<Map<String, dynamic>?> _normalizeLyricResponse(
-    dynamic response,
-  ) async {
-    if (response == null) return null;
-    if (response is String) {
-      final text = response.trim();
-      return text.isEmpty
-          ? null
-          : {
-              'lyric': text,
-              'tlyric': null,
-              'rlyric': null,
-              'lxlyric': null,
-              'yrc': null,
-              'qrc': null,
-              'eslrc': null,
-            };
-    }
-    if (response is! Map) return null;
-    final obj = response.cast<String, dynamic>();
-    final mainRaw = _pickString([obj['lyric'], obj['rawLrc'], obj['lrc']]);
-    // Baka 系 crypt:1 返回未解密 QRC/e-lrc hex 密文（主文/译文/罗马音同批
-    // 加密）——调后端 qrc_decrypt 解密复用（三端同一能力）；失败置空走无歌词
-    final encrypted = pluginLyricLooksEncrypted(mainRaw);
-    final lyric = encrypted ? '' : mainRaw;
-    var tlyric = _pickString([
-      obj['tlyric'],
-      obj['translation'],
-      obj['translateLyric'],
-    ]);
-    var rlyric = _pickString([obj['rlyric'], obj['romanization']]);
-    final lxlyric = _pickString([obj['lxlyric']]);
-    final yrc = _pickString([obj['yrc']]);
-    var qrc = _pickString([obj['qrc']]);
-    final eslrc = _pickString([
-      obj['eslrc'],
-      obj['enhancedLrc'],
-      obj['enh_lrc'],
-    ]);
-    if (encrypted) {
-      final decrypted = await decryptPluginLyricText(mainRaw);
-      if (decrypted != null && decrypted.trim().isNotEmpty) {
-        qrc = decrypted;
-        if (tlyric.isNotEmpty && pluginLyricLooksEncrypted(tlyric)) {
-          tlyric = await decryptPluginLyricText(tlyric) ?? '';
-        }
-        if (rlyric.isNotEmpty && pluginLyricLooksEncrypted(rlyric)) {
-          rlyric = await decryptPluginLyricText(rlyric) ?? '';
-        }
-      } else {
-        tlyric = '';
-        rlyric = '';
-      }
-    }
-    if (lyric.isEmpty &&
-        lxlyric.isEmpty &&
-        yrc.isEmpty &&
-        qrc.isEmpty &&
-        eslrc.isEmpty) {
-      return null;
-    }
-    return {
-      'lyric': lyric,
-      'tlyric': tlyric.isEmpty ? null : tlyric,
-      'rlyric': rlyric.isEmpty ? null : rlyric,
-      'lxlyric': lxlyric.isEmpty ? null : lxlyric,
-      'yrc': yrc.isEmpty ? null : yrc,
-      'qrc': qrc.isEmpty ? null : qrc,
-      'eslrc': eslrc.isEmpty ? null : eslrc,
-    };
   }
 
   Future<String?> getPic(
@@ -321,10 +242,4 @@ extension PluginEngineLyrics on PluginEngine {
     }).toList();
   }
 
-  String _pickString(List<dynamic> values) {
-    for (final v in values) {
-      if (v is String && v.isNotEmpty) return v;
-    }
-    return '';
-  }
 }

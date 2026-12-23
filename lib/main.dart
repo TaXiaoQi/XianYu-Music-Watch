@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:xianyu_client_shared/client_hooks.dart';
+import 'package:xianyu_client_shared/plugin_catalog_core.dart'
+    show PluginCatalogCoreHooks, configurePluginCatalogCoreHooks;
 
 import 'app.dart';
 import 'src/core/app_mode.dart';
@@ -12,6 +14,7 @@ import 'src/core/screen_shape.dart';
 import 'src/i18n/i18n.dart';
 import 'src/player/listen_stats.dart';
 import 'src/player/watch_audio_service.dart';
+import 'src/rust/api.dart' as rust;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +24,14 @@ Future<void> main() async {
     info: AppLog.info,
     warn: AppLog.warn,
     error: AppLog.error,
+  );
+  configurePluginCatalogCoreHooks(
+    PluginCatalogCoreHooks(
+      encryptNeteasePicId: (picId) => rust.encryptNeteasePicId(picId: picId),
+      normalizeKuwoCoverUrl: (url) => rust.normalizeKuwoCoverUrl(url: url),
+      getLxCover: (songInfoJson) =>
+          rust.getLxCover(songInfoJson: songInfoJson),
+    ),
   );
   await WatchScreenShape.probe();
   final appMode = await readAppMode();
