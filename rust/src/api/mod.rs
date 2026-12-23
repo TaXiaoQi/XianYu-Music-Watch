@@ -287,7 +287,7 @@ pub async fn sync_remote_source(
     let conn = open_scan_conn(&db_path)?;
     let source = xianyu_core::remote::repository::get_source(&conn, &source_id)?;
     let db_conn = std::sync::Arc::new(std::sync::Mutex::new(conn));
-    let result = xianyu_core::remote::scanner::sync_source(
+    let result = xianyu_core::music::remote_scanner::sync_source(
         std::path::Path::new(&cache_root),
         &db_path,
         db_conn,
