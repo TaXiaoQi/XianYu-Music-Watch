@@ -1,5 +1,8 @@
 import java.util.Properties
 import java.io.FileInputStream
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
 
 plugins {
     id("com.android.application")
@@ -81,6 +84,9 @@ android {
     }
 
     // 安装包压缩：.so 在 APK 内 deflate（安装时解压到本地），体积约省 40%。
+    // 注：不设 dex.useLegacyPackaging=false——AGP 9 的 getDexPackagingMode 在
+    // 非 debuggable release 下无论该值为何都返回 UNCOMPRESSED，仅靠
+    // 下方 compressDexAndArsc task 在打包后对 dex/arsc 重 deflate + 重签名。
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -233,3 +239,103 @@ tasks.matching { it.name == "assembleProdRelease" || it.name == "assembleBetaRel
     .configureEach {
         finalizedBy("archiveReleaseApk")
     }
+
+// dex 压缩优化：AGP 9 的 PackagingUtils.getDexPackagingMode(useLegacy, debuggable)
+// 在非 debuggable release 下恒返回 UNCOMPRESSED（官方 dex.useLegacyPackaging=false
+// 实测无效），故在 PackageAndroidArtifact 打包+zipalign+apksigner 完成后，对输出
+// APK 内的 *.dex 与 resources.arsc 用 DEFLATE 重写，再依次 zipalign -p 4 与官方
+// apksigner sign（v2/v3 在签名前对最终 zip 哈希，签名链完整），最后 verify 自检。
+// 挂在本任务 doLast，早于 FlutterPlugin 复制到 outputs/flutter-apk 及 archiveReleaseApk 归档。
+afterEvaluate {
+    tasks.withType<com.android.build.gradle.tasks.PackageAndroidArtifact>().configureEach {
+        if (!name.endsWith("Release")) return@configureEach
+        doLast {
+            val releaseSc = android.buildTypes.getByName("release").signingConfig
+            val ksFile = releaseSc?.storeFile
+            if (releaseSc == null || ksFile == null || !ksFile.exists()) {
+                logger.lifecycle("[dexCompress] 无 release keystore，跳过 ${name}")
+                return@doLast
+            }
+            val ksAlias = releaseSc.keyAlias ?: ""
+            val ksStorePass = releaseSc.storePassword ?: ""
+            val ksKeyPass = releaseSc.keyPassword ?: ""
+            val androidHome = System.getenv("ANDROID_HOME")
+                ?: System.getenv("ANDROID_SDK_ROOT")
+                ?: "${System.getProperty("user.home")}/AppData/Local/Android/Sdk"
+            val btDir = File(androidHome, "build-tools").listFiles()
+                ?.filter { File(it, "apksigner.bat").exists() && File(it, "zipalign.exe").exists() }
+                ?.maxByOrNull { it.name }
+                ?: throw GradleException("未找到含 apksigner/zipalign 的 build-tools")
+            val zipalignExe = File(btDir, "zipalign.exe").absolutePath
+            val apksignerBat = File(btDir, "apksigner.bat").absolutePath
+
+            outputDirectory.get().asFile.listFiles { f -> f.extension == "apk" }?.forEach { apkFile ->
+                val tmpUnsigned = File(apkFile.parentFile, "${apkFile.name}.unsigned.tmp")
+                val tmpAligned = File(apkFile.parentFile, "${apkFile.name}.aligned.tmp")
+                val tmpSigned = File(apkFile.parentFile, "${apkFile.name}.resigned.tmp")
+                ZipFile(apkFile).use { zin ->
+                    ZipOutputStream(tmpUnsigned.outputStream().buffered()).use { zout ->
+                        zout.setLevel(9)
+                        val entries = zin.entries()
+                        while (entries.hasMoreElements()) {
+                            val e = entries.nextElement()
+                            val n = e.name
+                            if (n.startsWith("META-INF/") &&
+                                (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".DSA") || n.endsWith(".EC"))) continue
+                            val target = n == "resources.arsc" || (n.startsWith("classes") && n.endsWith(".dex") && n.drop(7).dropLast(4).let { it.isEmpty() || it.all { c -> c.isDigit() } })
+                            val ne = ZipEntry(n)
+                            ne.time = e.time
+                            if (target) {
+                                ne.method = ZipEntry.DEFLATED
+                            } else {
+                                ne.method = e.method
+                                if (e.method == ZipEntry.STORED) {
+                                    ne.size = e.size; ne.compressedSize = e.compressedSize; ne.crc = e.crc
+                                }
+                            }
+                            zout.putNextEntry(ne)
+                            zin.getInputStream(e).use { it.copyTo(zout) }
+                            zout.closeEntry()
+                        }
+                    }
+                }
+                try {
+                    val za = ProcessBuilder(zipalignExe, "-p", "-f", "4", tmpUnsigned.absolutePath, tmpAligned.absolutePath)
+                        .redirectErrorStream(true).start()
+                    val zaLog = za.inputStream.bufferedReader().readText()
+                    if (za.waitFor() != 0) throw GradleException("zipalign 失败: $zaLog")
+
+                    val sign = ProcessBuilder(
+                        "cmd", "/c", apksignerBat, "sign",
+                        "--ks", ksFile.absolutePath,
+                        "--ks-key-alias", ksAlias,
+                        "--ks-pass", "pass:$ksStorePass",
+                        "--key-pass", "pass:$ksKeyPass",
+                        "--v1-signing-enabled", "false",
+                        "--v2-signing-enabled", "true",
+                        "--v3-signing-enabled", "false",
+                        "--out", tmpSigned.absolutePath,
+                        tmpAligned.absolutePath,
+                    ).redirectErrorStream(true).start()
+                    val signLog = sign.inputStream.bufferedReader().readText()
+                    if (sign.waitFor() != 0) throw GradleException("apksigner sign 失败: $signLog")
+
+                    val ver = ProcessBuilder("cmd", "/c", apksignerBat, "verify", "--verbose", tmpSigned.absolutePath)
+                        .redirectErrorStream(true).start()
+                    val verLog = ver.inputStream.bufferedReader().readText()
+                    if (ver.waitFor() != 0 || !verLog.contains("Verified using v2 scheme (APK Signature Scheme v2): true")) {
+                        throw GradleException("apksigner verify 失败: $verLog")
+                    }
+                    tmpSigned.copyTo(apkFile, overwrite = true)
+                    ZipFile(apkFile).use { z ->
+                        val dex = z.getEntry("classes.dex")
+                        check(dex == null || dex.method == ZipEntry.DEFLATED) { "classes.dex 未压缩" }
+                    }
+                    logger.lifecycle("[dexCompress] ${apkFile.name} → ${apkFile.length()} B（classes.dex/arsc deflate，apksigner v2 verify 通过）")
+                } finally {
+                    listOf(tmpUnsigned, tmpAligned, tmpSigned).forEach { if (it.exists()) it.delete() }
+                }
+            }
+        }
+    }
+}
