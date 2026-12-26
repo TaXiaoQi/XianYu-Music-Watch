@@ -107,6 +107,8 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
   bool _dspSkipNextStart = false;
   bool _dspActive = false;
   bool _dspPollBusy = false;
+  String? _lastDspInfoRaw;
+  Map<String, dynamic>? _lastDspInfo;
   Timer? _dspTimer;
   Timer? _sfxSyncTimer;
 
@@ -122,13 +124,17 @@ class PlayerNotifier extends StateNotifier<PlaybackState>
     _initAudioFocus();
     _posSub = _player.positionStream.listen((pos) {
       final secs = pos.inMilliseconds / 1000.0;
-      state = state.copyWith(position: secs);
+      // 暂停或位置未推进时的重复 position 事件不通知全局 StateNotifier
+      if (state.position != secs) {
+        state = state.copyWith(position: secs);
+      }
       _persistPositionDebounced();
     });
     _durSub = _player.durationStream.listen((d) {
-      state = state.copyWith(
-        duration: (d ?? Duration.zero).inMilliseconds / 1000.0,
-      );
+      final secs = (d ?? Duration.zero).inMilliseconds / 1000.0;
+      if (state.duration != secs) {
+        state = state.copyWith(duration: secs);
+      }
     });
     _stateSub = _player.playerStateStream.listen((ps) {
       if (ps.playing != state.isPlaying) {

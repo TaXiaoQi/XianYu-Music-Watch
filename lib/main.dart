@@ -35,8 +35,13 @@ Future<void> main() async {
     ),
   );
   shared_probe.configureOnlineQualityLadderProvider(() => kQualityLadder);
-  await WatchScreenShape.probe();
-  final appMode = await readAppMode();
+  // 屏幕形状 MethodChannel 与本地 SharedPreferences 读取互不依赖，
+  // 冷启动并行执行，首帧前少串行等待一次平台通道往返。
+  final startup = await Future.wait<Object?>([
+    WatchScreenShape.probe().then<Object?>((_) => null),
+    readAppMode(),
+  ]);
+  final appMode = startup[1] as String;
   final linkMode = appMode == appModeLink;
   AppModeNotifier.seed(appMode);
   final container = ProviderContainer();

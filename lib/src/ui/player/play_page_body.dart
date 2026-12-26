@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:wearable_rotary/wearable_rotary.dart';
 
@@ -39,9 +40,13 @@ class PlayPageBody extends StatefulWidget {
     this.emptyActionLabel,
     this.onEmptyAction,
     this.rotaryGuard,
+    this.progressListenable,
   });
 
   final PlayerViewSource Function() sourceBuilder;
+
+  /// 可选进度通知器：提供后进度环局部刷新，不触发整个播放页 build。
+  final ValueListenable<double>? progressListenable;
 
   final bool showCloudBadge;
 
@@ -482,19 +487,14 @@ class _PlayPageBodyState extends State<PlayPageBody> {
                           : 1.0,
                       duration: const Duration(milliseconds: 160),
                       curve: Curves.easeOutCubic,
-                      child: CustomPaint(
-                        painter: _RingPainter(
-                          progress: displayProgress,
-                          strokeWidth: (_scrubActive ? 6.0 : 4.5) * s,
-                        ),
-                      ),
+                      child: _ringProgressPaint(s, displayProgress),
                     ),
                     Padding(
                       padding: EdgeInsets.all(2.5 * s),
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          ClipOval(child: _cover(src.cover)),
+                          ClipOval(child: _cover(src.cover, s)),
                           if (src.resolving)
                             SizedBox(
                               width: ringSize * 0.3,
@@ -632,12 +632,39 @@ class _PlayPageBodyState extends State<PlayPageBody> {
     );
   }
 
-  Widget _cover(CoverRef cover) {
+  Widget _ringProgressPaint(double s, double fallbackProgress) {
+    final stroke = (_scrubActive ? 6.0 : 4.5) * s;
+    final listenable = widget.progressListenable;
+    if (listenable == null) {
+      return CustomPaint(
+        painter: _RingPainter(progress: fallbackProgress, strokeWidth: stroke),
+      );
+    }
+    return ValueListenableBuilder<double>(
+      valueListenable: listenable,
+      builder: (context, _, _) {
+        final live = widget.sourceBuilder();
+        final p =
+            _scrubTarget ??
+            (live.duration > 0 ? (live.position / live.duration) : 0.0);
+        return CustomPaint(
+          painter: _RingPainter(progress: p, strokeWidth: stroke),
+        );
+      },
+    );
+  }
+
+  Widget _cover(CoverRef cover, double s) {
+    // 封面实际显示在约 87*s 直径圆环内：限制解码宽度避免把 1000px+
+    // 原图解码成数 MB 位图驻留手表小内存，并显著减少解码像素量。
+    final cacheW = (92 * s * MediaQuery.devicePixelRatioOf(context)).round();
+    final decodeW = cacheW.clamp(96, 384);
     if (!cover.isEmpty) {
       final filePath = cover.filePath;
       if (filePath != null && filePath.isNotEmpty) {
         return Image.file(
           File(filePath),
+          cacheWidth: decodeW,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => const _CoverFallback(),
         );
@@ -646,6 +673,7 @@ class _PlayPageBodyState extends State<PlayPageBody> {
       if (url != null && url.isNotEmpty) {
         return Image.network(
           url,
+          cacheWidth: decodeW,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => const _CoverFallback(),
         );
