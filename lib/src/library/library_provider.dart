@@ -308,70 +308,8 @@ class LibraryNotifier extends StateNotifier<LibraryState> {
     return total;
   }
 
-  Future<List<Song>> songsByArtist(String name) async {
-    final dbPath = await _ref.read(dbPathProvider.future);
-    final pathsJson = await getLibrarySongPathsByArtist(
-      dbPath: dbPath,
-      artistName: name,
-    );
-    final paths = decodeJsonList(pathsJson).cast<String>();
-    final songsJson = await getLibrarySongsByPaths(
-      dbPath: dbPath,
-      paths: paths,
-    );
-    return _parseSongs(songsJson);
-  }
-
-  Future<List<Song>> songsByAlbum(String key) async {
-    if (!state.loading && state.songs.isNotEmpty) {
-      final hit = state.songs.where((s) => s.albumKey == key).toList();
-      if (hit.isNotEmpty) return hit;
-    }
-    final dbPath = await _ref.read(dbPathProvider.future);
-    final pathsJson = await getLibrarySongPathsByAlbum(
-      dbPath: dbPath,
-      albumKey: key,
-    );
-    final paths = decodeJsonList(pathsJson).cast<String>();
-    final songsJson = await getLibrarySongsByPaths(
-      dbPath: dbPath,
-      paths: paths,
-    );
-    return _parseSongs(songsJson);
-  }
-
-  Future<List<Song>> songsByFolder(String path) async {
-    final dbPath = await _ref.read(dbPathProvider.future);
-    final pathsJson = await getLibrarySongPathsForFolderView(
-      dbPath: dbPath,
-      folderPath: path,
-      sortMode: 'title',
-    );
-    final paths = decodeJsonList(pathsJson).cast<String>();
-    final songsJson = await getLibrarySongsByPaths(
-      dbPath: dbPath,
-      paths: paths,
-    );
-    return _parseSongs(songsJson);
-  }
-
-  Future<List<Song>> songsByPaths(List<String> paths) async {
-    if (paths.isEmpty) return const [];
-    final dbPath = await _ref.read(dbPathProvider.future);
-    final songsJson = await getLibrarySongsByPaths(
-      dbPath: dbPath,
-      paths: paths,
-    );
-    return _parseSongs(songsJson);
-  }
-
   Future<void> playFrom(int index) async {
     final songs = state.songs;
-    if (songs.isEmpty) return;
-    await _playList(songs, index);
-  }
-
-  Future<void> playList(List<Song> songs, int index) async {
     if (songs.isEmpty) return;
     await _playList(songs, index);
   }

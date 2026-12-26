@@ -22,28 +22,6 @@ extension PlayerNotifierQueue on PlayerNotifier {
     }
   }
 
-  Future<void> removeFromQueue(int index) async {
-    final queue = [...state.queue];
-    if (index < 0 || index >= queue.length) return;
-    final wasCurrent = index == state.queueIndex;
-    queue.removeAt(index);
-    if (queue.isEmpty) {
-      await clearQueue();
-      return;
-    }
-    var newIndex = state.queueIndex;
-    if (index < state.queueIndex) {
-      newIndex = state.queueIndex - 1;
-    } else if (index == state.queueIndex) {
-      newIndex = index.clamp(0, queue.length - 1);
-    }
-    if (wasCurrent) {
-      await _playAt(newIndex);
-    } else {
-      state = state.copyWith(queue: queue, queueIndex: newIndex);
-    }
-  }
-
   Future<void> clearQueue() async {
     _playEpoch++;
     final activeProbeKey = _activeProbeKey;
@@ -64,28 +42,6 @@ extension PlayerNotifierQueue on PlayerNotifier {
     }
     state = const PlaybackState();
     audioHandler?.clearNowPlaying();
-  }
-
-  Future<void> reorderQueue(int oldIndex, int newIndex) async {
-    if (oldIndex < 0 || oldIndex >= state.queue.length) return;
-    if (newIndex < 0 || newIndex >= state.queue.length) return;
-    final queue = [...state.queue];
-    final item = queue.removeAt(oldIndex);
-    queue.insert(newIndex, item);
-    var qi = state.queueIndex;
-    if (oldIndex == qi) {
-      qi = newIndex;
-    } else if (oldIndex < qi && newIndex >= qi) {
-      qi--;
-    } else if (oldIndex > qi && newIndex <= qi) {
-      qi++;
-    }
-    state = state.copyWith(queue: queue, queueIndex: qi);
-  }
-
-  Future<void> playQueueItem(int index) async {
-    if (index < 0 || index >= state.queue.length) return;
-    await _playAt(index);
   }
 
   int _pickNextIndex() {

@@ -1,5 +1,3 @@
-import '../../core/application_logger.dart';
-import '../../core/json_parse.dart';
 import '../../i18n/i18n.dart';
 import '../../plugin/plugin_models.dart';
 import '../../plugin/plugin_subscriptions.dart';
@@ -32,17 +30,6 @@ String? _sourceValue(String? url) {
 /// 标识（如 quandouyao）——归属判定前统一去掉 .json 再比较
 String _normSourceValue(String v) =>
     v.toLowerCase().replaceFirst(RegExp(r'\.json$'), '');
-
-String? pluginIdFromOnlineSongJson(String? onlineSongJson) {
-  if (onlineSongJson == null || onlineSongJson.isEmpty) return null;
-  try {
-    final json = decodeJsonMap(onlineSongJson);
-    return jsonStringOrNull(json['pluginId']);
-  } on FormatException catch (e) {
-    AppLog.debug('source', '解析在线歌曲来源标签失败: $e');
-    return null;
-  }
-}
 
 /// 插件名/作者内置品牌词（ikun 插件 URL 只有 key 无 source，靠名称识别）
 const List<(String, String)> _kSubSourceBrandKeywords = [

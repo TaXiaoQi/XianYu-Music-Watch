@@ -163,12 +163,6 @@ class SoundEffectManager extends StateNotifier<SoundEffectState> {
     }
   }
 
-  Future<void> resetEq() async {
-    await _update(
-      state.settings.copyWith(eqGains: const [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-    );
-  }
-
   Future<void> resetAll() async {
     await _update(const SoundEffectSettings());
   }
