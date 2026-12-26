@@ -73,3 +73,6 @@ app.*.map.json
 
 # 软著申请材料不入库
 软著申请材料/
+
+/ohos/signing.local.json
+signing.local.json
