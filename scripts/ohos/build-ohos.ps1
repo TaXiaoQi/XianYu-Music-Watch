@@ -151,14 +151,25 @@ try {
     # 3. none -> UNSIGNED build (canonical profile omits "signingConfig").
     $sign = '[]'
     foreach ($src in @(
-        @{ Label = 'MAIN project build-profile'; Path = (Join-Path $ProjectRoot 'ohos\build-profile.json5') },
-        @{ Label = 'mirror build-profile';       Path = $bpJson5 }
+        @{ Label = 'MAIN project signing.local.json'; Path = (Join-Path $ProjectRoot 'ohos\signing.local.json') },
+        @{ Label = 'mirror signing.local.json';       Path = (Join-Path $MirrorDir 'ohos\signing.local.json') },
+        @{ Label = 'MAIN project build-profile';      Path = (Join-Path $ProjectRoot 'ohos\build-profile.json5') },
+        @{ Label = 'mirror build-profile';            Path = $bpJson5 }
     )) {
         if ($sign -eq '[]' -and (Test-Path $src.Path)) {
             $content = [System.IO.File]::ReadAllText($src.Path, [System.Text.UTF8Encoding]::new($false))
-            if ($content -match '"signingConfigs"\s*:\s*(\[[^\]]*\])') {
-                $sign = $Matches[1].Trim()
-                Write-Host "[ohos] signingConfigs imported from $($src.Label)"
+            if ($src.Label -like '*signing.local.json') {
+                $trimmed = $content.Trim()
+                if ($trimmed.StartsWith('[') -and $trimmed -ne '[]') {
+                    $sign = $trimmed
+                    Write-Host "[ohos] signingConfigs imported from $($src.Label)"
+                }
+            } elseif ($content -match '"signingConfigs"\s*:\s*(\[[^\]]*\])') {
+                $candidate = $Matches[1].Trim()
+                if ($candidate -ne '[]') {
+                    $sign = $candidate
+                    Write-Host "[ohos] signingConfigs imported from $($src.Label)"
+                }
             }
         }
     }
@@ -170,6 +181,7 @@ try {
     $hasSigning = $sign -ne '[]' -and $sign -ne ''
     if (Test-Path $bpJson5) {
         $existing = [System.IO.File]::ReadAllText($bpJson5, [System.Text.UTF8Encoding]::new($false))
+        $script:OrigBpRawForRestore = $existing
         $canonical = @'
 
 {
@@ -385,9 +397,19 @@ try {
     }
 } finally { Pop-Location }
 } finally {
-    # 无论成败：仅释放互斥标记，依赖态驻留 ohos（DevEco/hvigor 的 FlutterTask
+    # 无论成败：先恢复构建前（不含签名密钥）的 build-profile.json5，再释放互斥标记。
+    # 依赖态驻留 ohos（DevEco/hvigor 的 FlutterTask
     # 需要 fork 态 package_config 才能编译）；切回 android 由下一次安卓命令的
     # Restore-XianyuAndroidPubState 自愈（见 pub-state.ps1 头注释）
+    try {
+        $cleanBpPath = Join-Path $MirrorDir 'ohos\build-profile.json5'
+        if ($script:OrigBpRawForRestore -and (Test-Path $cleanBpPath)) {
+            [System.IO.File]::WriteAllText($cleanBpPath, $script:OrigBpRawForRestore, [System.Text.UTF8Encoding]::new($false))
+            Write-Host '[ohos] build-profile.json5 restored to pre-build (secret-free) content'
+        }
+    } catch {
+        Write-Host "[ohos] WARNING: failed to clean build-profile.json5: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
     Exit-XianyuOhosPubState -Root $MirrorDir -KeepState
 }
 
