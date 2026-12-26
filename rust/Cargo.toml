@@ -38,7 +38,7 @@ strip = "symbols"
 # fat LTO + 单 codegen unit：跨 crate 最大化内联去重（比 thin 再省约 1~3MB，编译更慢）
 lto = "fat"
 codegen-units = 1
-# 包体压缩：按体积优先优化（-Oz），并裁掉 unwind 表（panic=abort）
-# 体积优先会轻微牺牲少数热路径速度，DSP/FFT 热函数用 #[inline]/#[target_feature] 兜底
-opt-level = "z"
+# 速度优先（-O3）：与 Mobile 对齐，牺牲少量腕上包体换取归一化/正则/解析热路径提速；
+# 保留 strip/fat LTO/panic=abort 控制包体，DSP 热函数另有 #[target_feature] 加速
+opt-level = 3
 panic = "abort"
