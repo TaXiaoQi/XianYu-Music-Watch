@@ -132,18 +132,20 @@ class _SteppedListViewState extends State<SteppedListView> {
 
   DateTime _lastCrownTickAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  bool _thumbVisible = false;
+  /// 滚动条显隐走独立 ValueNotifier：显隐切换只重建滚动条小部件，
+  /// 不再 setState 整棵列表（避免重跑 LayoutBuilder/_computeSlots/item 树）。
+  final ValueNotifier<double> _thumbLevel = ValueNotifier(0);
   Timer? _thumbHideTimer;
 
   void _showThumb() {
     _thumbHideTimer?.cancel();
-    if (!_thumbVisible && mounted) setState(() => _thumbVisible = true);
+    _thumbLevel.value = 1.0;
   }
 
   void _scheduleThumbHide() {
     _thumbHideTimer?.cancel();
     _thumbHideTimer = Timer(const Duration(milliseconds: 900), () {
-      if (mounted) setState(() => _thumbVisible = false);
+      if (mounted) _thumbLevel.value = 0.0;
     });
   }
 
@@ -174,6 +176,7 @@ class _SteppedListViewState extends State<SteppedListView> {
   void dispose() {
     _settleTimer?.cancel();
     _thumbHideTimer?.cancel();
+    _thumbLevel.dispose();
     _rotary.dispose();
     _scroll.dispose();
     super.dispose();
@@ -203,6 +206,15 @@ class _SteppedListViewState extends State<SteppedListView> {
   /// 间距绑定相邻条尺寸。从分数锚点行向两侧外推，吸附后焦点行严格
   /// 居中；仅用于绘制位移/缩放/亮度，滚动/构建/吸附仍在定距槽坐标系，
   /// 列表两端不存在参考布局漂移，行不会因裁剪消失。
+  // 复用的工作数组：滚动帧只在窗口长度 m 变化时重新分配，
+  // 避免每个滚动 offset 分配 7 个 List<double> 造成 GC 压力。
+  List<double> _posWork = <double>[];
+  List<double> _hWork = <double>[];
+  List<double> _scWork = <double>[];
+  List<double> _centersOut = <double>[];
+  List<double> _scalesOut = <double>[];
+  List<double> _heightsOut = <double>[];
+
   ({int lo, List<double> centers, List<double> scales, List<double> heights})?
   _paintCache;
   double _paintCacheOffset = double.negativeInfinity;
@@ -277,12 +289,20 @@ class _SteppedListViewState extends State<SteppedListView> {
       lo = math.max(0, i0 - 8);
       final hi = math.min(n - 1, i0 + 9);
       final m = hi - lo + 1;
-      final pos = List<double>.generate(
-        m,
-        (k) => vh / 2 + (lo + k - a) * pitch0,
-      );
-      final h = List<double>.filled(m, 0.0);
-      final sc = List<double>.filled(m, 1.0);
+      if (_posWork.length != m) {
+        _posWork = List<double>.filled(m, 0.0);
+        _hWork = List<double>.filled(m, 0.0);
+        _scWork = List<double>.filled(m, 1.0);
+        _scalesOut = List<double>.filled(m, 1.0);
+        _centersOut = List<double>.filled(m, 0.0);
+        _heightsOut = List<double>.filled(m, 0.0);
+      }
+      final pos = _posWork;
+      final h = _hWork;
+      final sc = _scWork;
+      for (var k = 0; k < m; k++) {
+        pos[k] = vh / 2 + (lo + k - a) * pitch0;
+      }
       for (var it = 0; it < 5; it++) {
         for (var k = 0; k < m; k++) {
           sc[k] = _scaleFromDist((pos[k] - vh / 2).abs() / pitch0);
@@ -304,9 +324,9 @@ class _SteppedListViewState extends State<SteppedListView> {
           pos[j - lo] = up;
         }
       }
-      final c = List<double>.filled(m, 0.0);
-      final sc2 = List<double>.filled(m, 1.0);
-      final hh = List<double>.filled(m, 0.0);
+      final c = _centersOut;
+      final sc2 = _scalesOut;
+      final hh = _heightsOut;
       for (var k = 0; k < m; k++) {
         final row = lo + k;
         final scale = _scaleFromDist((pos[k] - vh / 2).abs() / pitch0);
@@ -331,12 +351,28 @@ class _SteppedListViewState extends State<SteppedListView> {
     return cache;
   }
 
-  /// 每次构建重算槽位表（O(n)，只在 build 时执行一次；滚动帧不再遍历全表）
+  // 槽位表缓存键：只有行数/缩放/起始留白/表头/行高回调变化才 O(n) 重算
+  int _slotsCount = -1;
+  double _slotsS = -1;
+  double _slotsStart = -1;
+  double _slotsHeader = -1;
+  double? Function(int)? _slotsRowExtent;
+
+  /// 每次构建按缓存键决定是否需要重算槽位表（常态零分配零遍历）
   void _computeSlots() {
     final n = widget.itemCount;
+    final hBand = _headerBand;
+    if (n == _slotsCount &&
+        _s == _slotsS &&
+        _startPad == _slotsStart &&
+        hBand == _slotsHeader &&
+        identical(widget.rowExtent, _slotsRowExtent) &&
+        _slotTops.length == n) {
+      return;
+    }
     final tops = List<double>.filled(n, 0);
     final hs = List<double>.filled(n, 0);
-    var acc = _startPad + _headerBand;
+    var acc = _startPad + hBand;
     for (var i = 0; i < n; i++) {
       tops[i] = acc;
       hs[i] = _slotOf(i);
@@ -344,9 +380,33 @@ class _SteppedListViewState extends State<SteppedListView> {
     }
     _slotTops = tops;
     _slotHeights = hs;
+    _slotsCount = n;
+    _slotsS = _s;
+    _slotsStart = _startPad;
+    _slotsHeader = hBand;
+    _slotsRowExtent = widget.rowExtent;
   }
 
+  // _scaleFromDist 在 [0,16] 上的 4096 等分查找表（整数 d 恰为格点），
+  // 消除每帧数百次 math.pow 调用；格间线性插值误差 < 1e-5。
+  static final List<double> _scaleLut = List<double>.generate(
+    4097,
+    (i) => _scaleFromDistRaw(i * 16.0 / 4096),
+  );
+
   double _scaleFromDist(double d) {
+    if (d >= 0 && d <= 16) {
+      final f = d * 256.0;
+      final i = f.floor();
+      if (i >= 4096) return _scaleLut[4096];
+      final frac = f - i;
+      final a = _scaleLut[i];
+      return a + (_scaleLut[i + 1] - a) * frac;
+    }
+    return _scaleFromDistRaw(d);
+  }
+
+  static double _scaleFromDistRaw(double d) {
     final base =
         (_minScale +
                 (1 - _minScale) /
@@ -483,15 +543,19 @@ class _SteppedListViewState extends State<SteppedListView> {
             ),
             Positioned.fill(
               child: IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: _thumbVisible ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 250),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _thumbLevel,
                   child: CustomPaint(
                     painter: _ScrollThumbPainter(
                       controller: _scroll,
                       strokeWidth: 3.5 * s,
                       round: round,
                     ),
+                  ),
+                  builder: (context, level, child) => AnimatedOpacity(
+                    opacity: level,
+                    duration: const Duration(milliseconds: 250),
+                    child: child,
                   ),
                 ),
               ),

@@ -82,13 +82,22 @@ extension PlayerNotifierAudioChain on PlayerNotifier {
     try {
       final pos = await getUsbExclusivePositionSecs();
       if (!_dspActive) return;
-      state = state.copyWith(position: pos);
-      _persistPositionDebounced();
+      // 暂停或未推进时位置未变不触发 StateNotifier 通知整页重建
+      if (state.position != pos) {
+        state = state.copyWith(position: pos);
+        _persistPositionDebounced();
+      }
       final infoStr = await getUsbExclusiveDeviceInfo();
       if (!_dspActive) return;
-      final info = decodeJsonMap(infoStr);
+      // 设备信息 JSON 串未变化时复用解析结果，避免每 250ms 重复解码分配
+      var info = infoStr == _lastDspInfoRaw ? _lastDspInfo : null;
+      if (info == null) {
+        info = decodeJsonMap(infoStr);
+        _lastDspInfoRaw = infoStr;
+        _lastDspInfo = info;
+      }
       final engineDur = jsonNumOrNull(info['durationSecs'])?.toDouble() ?? 0.0;
-      if (engineDur > 0) {
+      if (engineDur > 0 && engineDur != state.duration) {
         state = state.copyWith(duration: engineDur);
       }
       final dur = state.duration;

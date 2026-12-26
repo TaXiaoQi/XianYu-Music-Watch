@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,7 @@ class LyricsView extends ConsumerStatefulWidget {
     required this.lines,
     required this.position,
     required this.isPlaying,
+    this.positionListenable,
     this.onSeek,
     this.emptyText = '暂无歌词',
     this.rotaryGuard,
@@ -30,6 +32,9 @@ class LyricsView extends ConsumerStatefulWidget {
   final List<LyricLine> lines;
 
   final double position;
+
+  /// 可选位置流：用于隔离外壳高频进度 tick，仅在行号变化时 setState。
+  final ValueListenable<double>? positionListenable;
 
   final bool isPlaying;
   final ValueChanged<double>? onSeek;
@@ -70,14 +75,22 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   double _basePos = 0;
   double _baseTime = 0;
 
+  /// 无逐字歌词时不跑平滑动画 Ticker（普通 LRC 无需每帧推进）
+  bool _hasKaraoke = false;
+  bool _posDirty = true;
+  bool _posScheduled = false;
+
   @override
   void initState() {
     super.initState();
-    _basePos = widget.position;
+    _basePos = widget.positionListenable?.value ?? widget.position;
     _baseTime = _nowSec();
     _smoothPos.value = _basePos;
     _ticker = createTicker((_) => _pushSmooth());
     _syncLines();
+    widget.positionListenable?.addListener(_onExternalPos);
+    _updateTicker();
+    _schedulePosSync();
     _rotary = RotaryScroller(
       controller: _scroll,
       stepPixelsBuilder: () => _rowExtent * 0.75,
@@ -106,21 +119,32 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   @override
   void didUpdateWidget(LyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.positionListenable != widget.positionListenable) {
+      oldWidget.positionListenable?.removeListener(_onExternalPos);
+      widget.positionListenable?.addListener(_onExternalPos);
+    }
     if (!identical(oldWidget.lines, widget.lines) &&
         oldWidget.lines != widget.lines) {
       _syncLines();
     }
+    if (widget.positionListenable == null &&
+        widget.position != oldWidget.position) {
+      _posDirty = true;
+    }
     if (widget.position != oldWidget.position ||
-        widget.isPlaying != oldWidget.isPlaying) {
-      _basePos = widget.position;
+        widget.isPlaying != oldWidget.isPlaying ||
+        widget.rotaryGuard != oldWidget.rotaryGuard) {
+      _basePos = widget.positionListenable?.value ?? widget.position;
       _baseTime = _nowSec();
       if (!_ticker.isActive) _smoothPos.value = _basePos;
       _updateTicker();
     }
+    if (_posDirty) _schedulePosSync();
   }
 
   @override
   void dispose() {
+    widget.positionListenable?.removeListener(_onExternalPos);
     _rotary.dispose();
     _hapticDebounce?.cancel();
     _ticker.dispose();
@@ -144,6 +168,7 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   void _updateTicker() {
     final shouldRun =
         widget.isPlaying &&
+        _hasKaraoke &&
         !ref.read(ambientModeProvider) &&
         (widget.rotaryGuard?.call() ?? true);
     if (shouldRun && !_ticker.isActive) {
@@ -163,8 +188,30 @@ class _LyricsViewState extends ConsumerState<LyricsView>
   void _syncLines() {
     _lines = _localizedLines(widget.lines);
     _navigator = _lines.isEmpty ? null : TimingNavigator(_lines);
+    _hasKaraoke = _lines.any((l) => l.words.isNotEmpty);
     _currentIndex = -1;
     _hapticRow = 0;
+    _posDirty = true;
+  }
+
+  void _onExternalPos() {
+    final pos = widget.positionListenable?.value;
+    if (!mounted || pos == null) return;
+    _basePos = pos;
+    _baseTime = _nowSec();
+    if (!_ticker.isActive) _smoothPos.value = pos;
+    _applyPosition(pos);
+  }
+
+  void _schedulePosSync() {
+    if (_posScheduled || !_posDirty) return;
+    _posScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _posScheduled = false;
+      if (!mounted || !_posDirty) return;
+      _posDirty = false;
+      _applyPosition();
+    });
   }
 
   /// 歌词原文渲染入口：繁体模式下原文行（含逐字词）统一过一遍简→繁
@@ -188,13 +235,14 @@ class _LyricsViewState extends ConsumerState<LyricsView>
     ];
   }
 
-  void _applyPosition() {
+  void _applyPosition([double? overrideSec]) {
     if (_navigator == null) return;
     final offsetMs = _offsetMs;
-    final idx = _navigator!.findIndex(
-      (widget.position * 1000).round() - offsetMs,
-    );
+    final posSec =
+        overrideSec ?? widget.positionListenable?.value ?? widget.position;
+    final idx = _navigator!.findIndex((posSec * 1000).round() - offsetMs);
     if (idx == _currentIndex) return;
+    _posDirty = false;
     _currentIndex = idx;
     setState(() {});
     if (idx < 0) return;
@@ -234,10 +282,8 @@ class _LyricsViewState extends ConsumerState<LyricsView>
     _vPad = MediaQuery.sizeOf(context).height * 0.3;
 
     ref.watch(ambientModeProvider);
-    _updateTicker();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _applyPosition();
-    });
+    // 仅在 position/lines 变化时于 didUpdateWidget 触发一次 post-frame 同步，
+    // 普通 build（如滚动/主题刷新）不再每帧注册回调。
 
     if (_lines.isEmpty) {
       return Center(

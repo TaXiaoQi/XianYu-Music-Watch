@@ -31,6 +31,15 @@ class WatchControllerPage extends ConsumerStatefulWidget {
       _WatchControllerPageState();
 }
 
+/// 外壳真正关心的非进度状态；1s 插值 position 变化不触发外壳重建。
+typedef _LinkShell = ({
+  LinkNowPlaying? now,
+  bool viaCloud,
+  bool isPlaying,
+  String? lyricSongId,
+  String? lyricPayload,
+});
+
 class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
   bool get _hasFront => widget.frontBuilder != null;
   int get _playIndex => _hasFront ? 1 : 0;
@@ -38,6 +47,10 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
 
   late final PageController _pageCtrl;
   late int _page;
+
+  /// 位置高频更新专用通道：只通知进度环重绘与歌词行索引核对，
+  /// 不再通过整棵外壳 setState 重建首页/封面背景/播放页主体。
+  late final ValueNotifier<double> _linkPos;
 
   /// 解析缓存：key 为歌曲 id，值同时记录来源 payload，歌词负载更新
   ///（如译文补发）时不会命中旧缓存。
@@ -50,15 +63,23 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
     super.initState();
     _page = _hasFront ? 1 : 0;
     _pageCtrl = PageController(initialPage: _page);
+    _linkPos = ValueNotifier(ref.read(linkControllerProvider).position);
+    ref.listenManual<double>(linkControllerProvider.select((s) => s.position), (
+      _,
+      pos,
+    ) {
+      _linkPos.value = pos;
+    });
   }
 
   @override
   void dispose() {
+    _linkPos.dispose();
     _pageCtrl.dispose();
     super.dispose();
   }
 
-  ({String id, String payload, String key})? _lyricData(LinkState link) {
+  ({String id, String payload, String key})? _lyricData(_LinkShell link) {
     final id = link.lyricSongId;
     final payload = link.lyricPayload;
     if (id == null || payload == null || id != (link.now?.id ?? '')) {
@@ -71,7 +92,7 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
     );
   }
 
-  List<LyricLine> _lyricsOf(LinkState link) {
+  List<LyricLine> _lyricsOf(_LinkShell link) {
     final data = _lyricData(link);
     if (data == null) return const [];
     final id = data.id;
@@ -109,7 +130,17 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final link = ref.watch(linkControllerProvider);
+    final link = ref.watch(
+      linkControllerProvider.select(
+        (s) => (
+          now: s.now,
+          viaCloud: s.viaCloud,
+          isPlaying: s.isPlaying,
+          lyricSongId: s.lyricSongId,
+          lyricPayload: s.lyricPayload,
+        ),
+      ),
+    );
     final lyrics = _lyricsOf(link);
     final parsingLyrics =
         lyrics.isEmpty &&
@@ -135,10 +166,14 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
             children: [
               if (_hasFront) widget.frontBuilder!(isCurrent: () => _page == 0),
               PlayPageBody(
-                sourceBuilder: () => LinkPlayerSource(
-                  link,
-                  ref.read(linkControllerProvider.notifier),
-                ),
+                sourceBuilder: () {
+                  final cur = ref.read(linkControllerProvider);
+                  return LinkPlayerSource(
+                    cur,
+                    ref.read(linkControllerProvider.notifier),
+                  );
+                },
+                progressListenable: _linkPos,
                 showCloudBadge: link.viaCloud,
                 emptyText: '手机未在播放',
                 rotaryGuard: () => _page == _playIndex,
@@ -146,7 +181,8 @@ class _WatchControllerPageState extends ConsumerState<WatchControllerPage> {
               LyricsView(
                 lines: lyrics,
                 emptyText: parsingLyrics ? '歌词加载中…' : '暂无歌词',
-                position: link.position,
+                position: _linkPos.value,
+                positionListenable: _linkPos,
                 isPlaying: link.isPlaying,
                 onSeek: (secs) =>
                     ref.read(linkControllerProvider.notifier).seek(secs),
