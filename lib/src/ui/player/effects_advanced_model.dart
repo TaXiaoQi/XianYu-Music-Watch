@@ -9,14 +9,14 @@ class _FxParam {
   final double Function(SoundEffectSettings) get;
   final SoundEffectSettings Function(SoundEffectSettings, double) set;
   const _FxParam(
-    this.label, {
-    required this.min,
-    required this.max,
-    required this.divisions,
-    required this.fmt,
-    required this.get,
-    required this.set,
-  });
+    this.label,
+    this.min,
+    this.max,
+    this.divisions,
+    this.fmt,
+    this.get,
+    this.set,
+  );
 }
 
 class _FxChoice {
@@ -24,19 +24,14 @@ class _FxChoice {
   final List<(String, String)> options;
   final String Function(SoundEffectSettings) get;
   final SoundEffectSettings Function(SoundEffectSettings, String) set;
-  const _FxChoice(
-    this.label, {
-    required this.options,
-    required this.get,
-    required this.set,
-  });
+  const _FxChoice(this.label, this.options, this.get, this.set);
 }
 
 class _FxFlag {
   final String label;
   final bool Function(SoundEffectSettings) get;
   final SoundEffectSettings Function(SoundEffectSettings, bool) set;
-  const _FxFlag(this.label, {required this.get, required this.set});
+  const _FxFlag(this.label, this.get, this.set);
 }
 
 class _FxSpec {
@@ -59,573 +54,435 @@ class _FxSpec {
       flags.isNotEmpty || choices.isNotEmpty || params.isNotEmpty;
 }
 
-const List<_FxSpec> _kAdvancedFx = [
-  _FxSpec('消人声', enabled: _enVocalRemoval, toggle: _tgVocalRemoval),
+final List<_FxSpec> _kAdvancedFx = [
+  _FxSpec(
+    '消人声',
+    enabled: (s) => s.vocalRemoval,
+    toggle: (s) => s.copyWith(vocalRemoval: !s.vocalRemoval),
+  ),
   _FxSpec(
     '颤音',
-    enabled: _enVibrato,
-    toggle: _tgVibrato,
+    enabled: (s) => s.vibratoEnabled,
+    toggle: (s) => s.copyWith(vibratoEnabled: !s.vibratoEnabled),
     params: [
       _FxParam(
         '速率',
-        min: 0.5,
-        max: 10,
-        divisions: 38,
-        fmt: _fmtHz2,
-        get: _getVibratoRate,
-        set: _setVibratoRate,
+        0.5,
+        10,
+        38,
+        _fmtHz2,
+        (s) => s.vibratoRate,
+        (s, v) => s.copyWith(vibratoRate: v),
       ),
       _FxParam(
         '深度',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtPct,
-        get: _getVibratoDepth,
-        set: _setVibratoDepth,
+        0,
+        100,
+        100,
+        _fmtPct,
+        (s) => s.vibratoDepth,
+        (s, v) => s.copyWith(vibratoDepth: v),
       ),
     ],
   ),
   _FxSpec(
     '抖音',
-    enabled: _enTremolo,
-    toggle: _tgTremolo,
+    enabled: (s) => s.tremoloEnabled,
+    toggle: (s) => s.copyWith(tremoloEnabled: !s.tremoloEnabled),
     params: [
       _FxParam(
         '速率',
-        min: 0.5,
-        max: 10,
-        divisions: 38,
-        fmt: _fmtHz2,
-        get: _getTremoloRate,
-        set: _setTremoloRate,
+        0.5,
+        10,
+        38,
+        _fmtHz2,
+        (s) => s.tremoloRate,
+        (s, v) => s.copyWith(tremoloRate: v),
       ),
       _FxParam(
         '深度',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtPct,
-        get: _getTremoloDepth,
-        set: _setTremoloDepth,
+        0,
+        100,
+        100,
+        _fmtPct,
+        (s) => s.tremoloDepth,
+        (s, v) => s.copyWith(tremoloDepth: v),
       ),
     ],
   ),
   _FxSpec(
     'Bass 增强',
-    enabled: _enBassBoost,
-    toggle: _tgBassBoost,
-    flags: [_FxFlag('动态回弹', get: _getBassDynamic, set: _setBassDynamic)],
+    enabled: (s) => s.bassBoostEnabled,
+    toggle: (s) => s.copyWith(bassBoostEnabled: !s.bassBoostEnabled),
+    flags: [
+      _FxFlag(
+        '动态回弹',
+        (s) => s.bassBoostDynamic,
+        (s, v) => s.copyWith(bassBoostDynamic: v),
+      ),
+    ],
     params: [
       _FxParam(
         '增益',
-        min: 0,
-        max: 15,
-        divisions: 30,
-        fmt: _fmtDb1,
-        get: _getBassGain,
-        set: _setBassGain,
+        0,
+        15,
+        30,
+        _fmtDb1,
+        (s) => s.bassBoostGain,
+        (s, v) => s.copyWith(bassBoostGain: v),
       ),
     ],
   ),
   _FxSpec(
     '高音增强',
-    enabled: _enTreble,
-    toggle: _tgTreble,
+    enabled: (s) => s.trebleEnabled,
+    toggle: (s) => s.copyWith(trebleEnabled: !s.trebleEnabled),
     params: [
       _FxParam(
         '增益',
-        min: 0,
-        max: 15,
-        divisions: 30,
-        fmt: _fmtDb1,
-        get: _getTrebleGain,
-        set: _setTrebleGain,
+        0,
+        15,
+        30,
+        _fmtDb1,
+        (s) => s.trebleGain,
+        (s, v) => s.copyWith(trebleGain: v),
       ),
     ],
   ),
   _FxSpec(
     '失真',
-    enabled: _enDistortion,
-    toggle: _tgDistortion,
+    enabled: (s) => s.distortionEnabled,
+    toggle: (s) => s.copyWith(distortionEnabled: !s.distortionEnabled),
     choices: [
       _FxChoice(
         '类型',
-        options: [('soft', '软失真'), ('hard', '硬失真')],
-        get: _getDistortionType,
-        set: _setDistortionType,
+        [('soft', '软失真'), ('hard', '硬失真')],
+        (s) => s.distortionType,
+        (s, v) => s.copyWith(distortionType: v),
       ),
     ],
     params: [
       _FxParam(
         '程度',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtPct,
-        get: _getDistortionAmount,
-        set: _setDistortionAmount,
+        0,
+        100,
+        100,
+        _fmtPct,
+        (s) => s.distortionAmount,
+        (s, v) => s.copyWith(distortionAmount: v),
       ),
     ],
   ),
   _FxSpec(
     '延迟回声',
-    enabled: _enDelay,
-    toggle: _tgDelay,
+    enabled: (s) => s.delayEnabled,
+    toggle: (s) => s.copyWith(delayEnabled: !s.delayEnabled),
     choices: [
       _FxChoice(
         '类型',
-        options: [('single', '单声道'), ('pingpong', '双声道')],
-        get: _getDelayType,
-        set: _setDelayType,
+        [('single', '单声道'), ('pingpong', '双声道')],
+        (s) => s.delayType,
+        (s, v) => s.copyWith(delayType: v),
       ),
     ],
     params: [
       _FxParam(
         '时间',
-        min: 10,
-        max: 1000,
-        divisions: 99,
-        fmt: _fmtMs,
-        get: _getDelayTime,
-        set: _setDelayTime,
+        10,
+        1000,
+        99,
+        _fmtMs,
+        (s) => s.delayTime,
+        (s, v) => s.copyWith(delayTime: v),
       ),
       _FxParam(
         '反馈',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtPct,
-        get: _getDelayFeedback,
-        set: _setDelayFeedback,
+        0,
+        100,
+        100,
+        _fmtPct,
+        (s) => s.delayFeedback,
+        (s, v) => s.copyWith(delayFeedback: v),
       ),
       _FxParam(
         '混合',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtPct,
-        get: _getDelayMix,
-        set: _setDelayMix,
+        0,
+        100,
+        100,
+        _fmtPct,
+        (s) => s.delayMix,
+        (s, v) => s.copyWith(delayMix: v),
       ),
     ],
   ),
   _FxSpec(
     '镶边',
-    enabled: _enFlanger,
-    toggle: _tgFlanger,
+    enabled: (s) => s.flangerEnabled,
+    toggle: (s) => s.copyWith(flangerEnabled: !s.flangerEnabled),
     params: [
       _FxParam(
         '速率',
-        min: 0.1,
-        max: 5,
-        divisions: 49,
-        fmt: _fmtHz2,
-        get: _getFlangerRate,
-        set: _setFlangerRate,
+        0.1,
+        5,
+        49,
+        _fmtHz2,
+        (s) => s.flangerRate,
+        (s, v) => s.copyWith(flangerRate: v),
       ),
       _FxParam(
         '深度',
-        min: 0,
-        max: 20,
-        divisions: 20,
-        fmt: _fmt1,
-        get: _getFlangerDepth,
-        set: _setFlangerDepth,
+        0,
+        20,
+        20,
+        _fmt1,
+        (s) => s.flangerDepth,
+        (s, v) => s.copyWith(flangerDepth: v),
       ),
       _FxParam(
         '反馈',
-        min: 0,
-        max: 90,
-        divisions: 90,
-        fmt: _fmtPct,
-        get: _getFlangerFeedback,
-        set: _setFlangerFeedback,
+        0,
+        90,
+        90,
+        _fmtPct,
+        (s) => s.flangerFeedback,
+        (s, v) => s.copyWith(flangerFeedback: v),
       ),
       _FxParam(
         '混合',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtPct,
-        get: _getFlangerMix,
-        set: _setFlangerMix,
+        0,
+        100,
+        100,
+        _fmtPct,
+        (s) => s.flangerMix,
+        (s, v) => s.copyWith(flangerMix: v),
       ),
     ],
   ),
   _FxSpec(
     '相位',
-    enabled: _enPhaser,
-    toggle: _tgPhaser,
+    enabled: (s) => s.phaserEnabled,
+    toggle: (s) => s.copyWith(phaserEnabled: !s.phaserEnabled),
     params: [
       _FxParam(
         '速率',
-        min: 0.1,
-        max: 5,
-        divisions: 49,
-        fmt: _fmtHz2,
-        get: _getPhaserRate,
-        set: _setPhaserRate,
+        0.1,
+        5,
+        49,
+        _fmtHz2,
+        (s) => s.phaserRate,
+        (s, v) => s.copyWith(phaserRate: v),
       ),
       _FxParam(
         '深度',
-        min: 0,
-        max: 20,
-        divisions: 20,
-        fmt: _fmt1,
-        get: _getPhaserDepth,
-        set: _setPhaserDepth,
+        0,
+        20,
+        20,
+        _fmt1,
+        (s) => s.phaserDepth,
+        (s, v) => s.copyWith(phaserDepth: v),
       ),
       _FxParam(
         '反馈',
-        min: 0,
-        max: 90,
-        divisions: 90,
-        fmt: _fmtPct,
-        get: _getPhaserFeedback,
-        set: _setPhaserFeedback,
+        0,
+        90,
+        90,
+        _fmtPct,
+        (s) => s.phaserFeedback,
+        (s, v) => s.copyWith(phaserFeedback: v),
       ),
       _FxParam(
         '混合',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtPct,
-        get: _getPhaserMix,
-        set: _setPhaserMix,
+        0,
+        100,
+        100,
+        _fmtPct,
+        (s) => s.phaserMix,
+        (s, v) => s.copyWith(phaserMix: v),
       ),
     ],
   ),
   _FxSpec(
     '压缩器',
-    enabled: _enCompressor,
-    toggle: _tgCompressor,
+    enabled: (s) => s.compressorEnabled,
+    toggle: (s) => s.copyWith(compressorEnabled: !s.compressorEnabled),
     params: [
       _FxParam(
         '阈值',
-        min: -60,
-        max: 0,
-        divisions: 60,
-        fmt: _fmtDb0,
-        get: _getCompThreshold,
-        set: _setCompThreshold,
+        -60,
+        0,
+        60,
+        _fmtDb0,
+        (s) => s.compressorThreshold,
+        (s, v) => s.copyWith(compressorThreshold: v),
       ),
       _FxParam(
         '比率',
-        min: 1,
-        max: 20,
-        divisions: 19,
-        fmt: _fmtRatio,
-        get: _getCompRatio,
-        set: _setCompRatio,
+        1,
+        20,
+        19,
+        _fmtRatio,
+        (s) => s.compressorRatio,
+        (s, v) => s.copyWith(compressorRatio: v),
       ),
       _FxParam(
         '起音',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtMs,
-        get: _getCompAttack,
-        set: _setCompAttack,
+        0,
+        100,
+        100,
+        _fmtMs,
+        (s) => s.compressorAttack,
+        (s, v) => s.copyWith(compressorAttack: v),
       ),
       _FxParam(
         '释放',
-        min: 10,
-        max: 1000,
-        divisions: 99,
-        fmt: _fmtMs,
-        get: _getCompRelease,
-        set: _setCompRelease,
+        10,
+        1000,
+        99,
+        _fmtMs,
+        (s) => s.compressorRelease,
+        (s, v) => s.copyWith(compressorRelease: v),
       ),
     ],
   ),
   _FxSpec(
     '噪声门',
-    enabled: _enNoiseGate,
-    toggle: _tgNoiseGate,
+    enabled: (s) => s.noiseGateEnabled,
+    toggle: (s) => s.copyWith(noiseGateEnabled: !s.noiseGateEnabled),
     params: [
       _FxParam(
         '阈值',
-        min: -90,
-        max: 0,
-        divisions: 90,
-        fmt: _fmtDb0,
-        get: _getNoiseGateThreshold,
-        set: _setNoiseGateThreshold,
+        -90,
+        0,
+        90,
+        _fmtDb0,
+        (s) => s.noiseGateThreshold,
+        (s, v) => s.copyWith(noiseGateThreshold: v),
       ),
     ],
   ),
   _FxSpec(
     '限制器',
-    enabled: _enLimiter,
-    toggle: _tgLimiter,
+    enabled: (s) => s.limiterEnabled,
+    toggle: (s) => s.copyWith(limiterEnabled: !s.limiterEnabled),
     params: [
       _FxParam(
         '阈值',
-        min: -12,
-        max: 0,
-        divisions: 12,
-        fmt: _fmtDb0,
-        get: _getLimiterThreshold,
-        set: _setLimiterThreshold,
+        -12,
+        0,
+        12,
+        _fmtDb0,
+        (s) => s.limiterThreshold,
+        (s, v) => s.copyWith(limiterThreshold: v),
       ),
     ],
   ),
   _FxSpec(
     '谐波激励器',
-    enabled: _enExciter,
-    toggle: _tgExciter,
+    enabled: (s) => s.exciterEnabled,
+    toggle: (s) => s.copyWith(exciterEnabled: !s.exciterEnabled),
     params: [
       _FxParam(
         '强度',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtPct,
-        get: _getExciterAmount,
-        set: _setExciterAmount,
+        0,
+        100,
+        100,
+        _fmtPct,
+        (s) => s.exciterAmount,
+        (s, v) => s.copyWith(exciterAmount: v),
       ),
       _FxParam(
         '频率',
-        min: 1000,
-        max: 8000,
-        divisions: 70,
-        fmt: _fmtHz0,
-        get: _getExciterFreq,
-        set: _setExciterFreq,
+        1000,
+        8000,
+        70,
+        _fmtHz0,
+        (s) => s.exciterFrequency,
+        (s, v) => s.copyWith(exciterFrequency: v),
       ),
     ],
   ),
   _FxSpec(
     '次谐波低音',
-    enabled: _enSubBass,
-    toggle: _tgSubBass,
+    enabled: (s) => s.subBassEnabled,
+    toggle: (s) => s.copyWith(subBassEnabled: !s.subBassEnabled),
     params: [
       _FxParam(
         '强度',
-        min: 0,
-        max: 100,
-        divisions: 100,
-        fmt: _fmtPct,
-        get: _getSubBassAmount,
-        set: _setSubBassAmount,
+        0,
+        100,
+        100,
+        _fmtPct,
+        (s) => s.subBassAmount,
+        (s, v) => s.copyWith(subBassAmount: v),
       ),
       _FxParam(
         '频率',
-        min: 40,
-        max: 200,
-        divisions: 32,
-        fmt: _fmtHz0,
-        get: _getSubBassFreq,
-        set: _setSubBassFreq,
+        40,
+        200,
+        32,
+        _fmtHz0,
+        (s) => s.subBassFrequency,
+        (s, v) => s.copyWith(subBassFrequency: v),
       ),
     ],
   ),
   _FxSpec(
     'Lo-Fi',
-    enabled: _enLoFi,
-    toggle: _tgLoFi,
+    enabled: (s) => s.loFiEnabled,
+    toggle: (s) => s.copyWith(loFiEnabled: !s.loFiEnabled),
     params: [
       _FxParam(
         '采样率',
-        min: 2000,
-        max: 22050,
-        divisions: 25,
-        fmt: _fmtHz0,
-        get: _getLoFiRate,
-        set: _setLoFiRate,
+        2000,
+        22050,
+        25,
+        _fmtHz0,
+        (s) => s.loFiSampleRate,
+        (s, v) => s.copyWith(loFiSampleRate: v),
       ),
       _FxParam(
         '位深',
-        min: 4,
-        max: 16,
-        divisions: 12,
-        fmt: _fmtBit,
-        get: _getLoFiBit,
-        set: _setLoFiBit,
+        4,
+        16,
+        12,
+        _fmtBit,
+        (s) => s.loFiBitDepth,
+        (s, v) => s.copyWith(loFiBitDepth: v),
       ),
     ],
   ),
   _FxSpec(
     '立体声拓宽',
-    enabled: _enStereoWiden,
-    toggle: _tgStereoWiden,
+    enabled: (s) => s.stereoWidenEnabled,
+    toggle: (s) => s.copyWith(stereoWidenEnabled: !s.stereoWidenEnabled),
     params: [
       _FxParam(
         '宽度',
-        min: 0,
-        max: 3,
-        divisions: 20,
-        fmt: _fmtX2,
-        get: _getStereoWiden,
-        set: _setStereoWiden,
+        0,
+        3,
+        20,
+        _fmtX2,
+        (s) => s.stereoWidenAmount,
+        (s, v) => s.copyWith(stereoWidenAmount: v),
       ),
     ],
   ),
-  _FxSpec('单声道合并', enabled: _enMonoMerge, toggle: _tgMonoMerge),
-  _FxSpec('左右交换', enabled: _enChannelSwap, toggle: _tgChannelSwap),
-  _FxSpec('V4A 增强', enabled: _enV4a, toggle: _tgV4a),
+  _FxSpec(
+    '单声道合并',
+    enabled: (s) => s.monoMerge,
+    toggle: (s) => s.copyWith(monoMerge: !s.monoMerge),
+  ),
+  _FxSpec(
+    '左右交换',
+    enabled: (s) => s.channelSwap,
+    toggle: (s) => s.copyWith(channelSwap: !s.channelSwap),
+  ),
+  _FxSpec(
+    'V4A 增强',
+    enabled: (s) => s.v4aEnabled,
+    toggle: (s) => s.copyWith(v4aEnabled: !s.v4aEnabled),
+  ),
 ];
-
-bool _enVocalRemoval(SoundEffectSettings s) => s.vocalRemoval;
-SoundEffectSettings _tgVocalRemoval(SoundEffectSettings s) =>
-    s.copyWith(vocalRemoval: !s.vocalRemoval);
-bool _enVibrato(SoundEffectSettings s) => s.vibratoEnabled;
-SoundEffectSettings _tgVibrato(SoundEffectSettings s) =>
-    s.copyWith(vibratoEnabled: !s.vibratoEnabled);
-double _getVibratoRate(SoundEffectSettings s) => s.vibratoRate;
-SoundEffectSettings _setVibratoRate(SoundEffectSettings s, double v) =>
-    s.copyWith(vibratoRate: v);
-double _getVibratoDepth(SoundEffectSettings s) => s.vibratoDepth;
-SoundEffectSettings _setVibratoDepth(SoundEffectSettings s, double v) =>
-    s.copyWith(vibratoDepth: v);
-bool _enTremolo(SoundEffectSettings s) => s.tremoloEnabled;
-SoundEffectSettings _tgTremolo(SoundEffectSettings s) =>
-    s.copyWith(tremoloEnabled: !s.tremoloEnabled);
-double _getTremoloRate(SoundEffectSettings s) => s.tremoloRate;
-SoundEffectSettings _setTremoloRate(SoundEffectSettings s, double v) =>
-    s.copyWith(tremoloRate: v);
-double _getTremoloDepth(SoundEffectSettings s) => s.tremoloDepth;
-SoundEffectSettings _setTremoloDepth(SoundEffectSettings s, double v) =>
-    s.copyWith(tremoloDepth: v);
-bool _enBassBoost(SoundEffectSettings s) => s.bassBoostEnabled;
-SoundEffectSettings _tgBassBoost(SoundEffectSettings s) =>
-    s.copyWith(bassBoostEnabled: !s.bassBoostEnabled);
-bool _getBassDynamic(SoundEffectSettings s) => s.bassBoostDynamic;
-SoundEffectSettings _setBassDynamic(SoundEffectSettings s, bool v) =>
-    s.copyWith(bassBoostDynamic: v);
-double _getBassGain(SoundEffectSettings s) => s.bassBoostGain;
-SoundEffectSettings _setBassGain(SoundEffectSettings s, double v) =>
-    s.copyWith(bassBoostGain: v);
-bool _enTreble(SoundEffectSettings s) => s.trebleEnabled;
-SoundEffectSettings _tgTreble(SoundEffectSettings s) =>
-    s.copyWith(trebleEnabled: !s.trebleEnabled);
-double _getTrebleGain(SoundEffectSettings s) => s.trebleGain;
-SoundEffectSettings _setTrebleGain(SoundEffectSettings s, double v) =>
-    s.copyWith(trebleGain: v);
-bool _enDistortion(SoundEffectSettings s) => s.distortionEnabled;
-SoundEffectSettings _tgDistortion(SoundEffectSettings s) =>
-    s.copyWith(distortionEnabled: !s.distortionEnabled);
-String _getDistortionType(SoundEffectSettings s) => s.distortionType;
-SoundEffectSettings _setDistortionType(SoundEffectSettings s, String v) =>
-    s.copyWith(distortionType: v);
-double _getDistortionAmount(SoundEffectSettings s) => s.distortionAmount;
-SoundEffectSettings _setDistortionAmount(SoundEffectSettings s, double v) =>
-    s.copyWith(distortionAmount: v);
-bool _enDelay(SoundEffectSettings s) => s.delayEnabled;
-SoundEffectSettings _tgDelay(SoundEffectSettings s) =>
-    s.copyWith(delayEnabled: !s.delayEnabled);
-String _getDelayType(SoundEffectSettings s) => s.delayType;
-SoundEffectSettings _setDelayType(SoundEffectSettings s, String v) =>
-    s.copyWith(delayType: v);
-double _getDelayTime(SoundEffectSettings s) => s.delayTime;
-SoundEffectSettings _setDelayTime(SoundEffectSettings s, double v) =>
-    s.copyWith(delayTime: v);
-double _getDelayFeedback(SoundEffectSettings s) => s.delayFeedback;
-SoundEffectSettings _setDelayFeedback(SoundEffectSettings s, double v) =>
-    s.copyWith(delayFeedback: v);
-double _getDelayMix(SoundEffectSettings s) => s.delayMix;
-SoundEffectSettings _setDelayMix(SoundEffectSettings s, double v) =>
-    s.copyWith(delayMix: v);
-bool _enFlanger(SoundEffectSettings s) => s.flangerEnabled;
-SoundEffectSettings _tgFlanger(SoundEffectSettings s) =>
-    s.copyWith(flangerEnabled: !s.flangerEnabled);
-double _getFlangerRate(SoundEffectSettings s) => s.flangerRate;
-SoundEffectSettings _setFlangerRate(SoundEffectSettings s, double v) =>
-    s.copyWith(flangerRate: v);
-double _getFlangerDepth(SoundEffectSettings s) => s.flangerDepth;
-SoundEffectSettings _setFlangerDepth(SoundEffectSettings s, double v) =>
-    s.copyWith(flangerDepth: v);
-double _getFlangerFeedback(SoundEffectSettings s) => s.flangerFeedback;
-SoundEffectSettings _setFlangerFeedback(SoundEffectSettings s, double v) =>
-    s.copyWith(flangerFeedback: v);
-double _getFlangerMix(SoundEffectSettings s) => s.flangerMix;
-SoundEffectSettings _setFlangerMix(SoundEffectSettings s, double v) =>
-    s.copyWith(flangerMix: v);
-bool _enPhaser(SoundEffectSettings s) => s.phaserEnabled;
-SoundEffectSettings _tgPhaser(SoundEffectSettings s) =>
-    s.copyWith(phaserEnabled: !s.phaserEnabled);
-double _getPhaserRate(SoundEffectSettings s) => s.phaserRate;
-SoundEffectSettings _setPhaserRate(SoundEffectSettings s, double v) =>
-    s.copyWith(phaserRate: v);
-double _getPhaserDepth(SoundEffectSettings s) => s.phaserDepth;
-SoundEffectSettings _setPhaserDepth(SoundEffectSettings s, double v) =>
-    s.copyWith(phaserDepth: v);
-double _getPhaserFeedback(SoundEffectSettings s) => s.phaserFeedback;
-SoundEffectSettings _setPhaserFeedback(SoundEffectSettings s, double v) =>
-    s.copyWith(phaserFeedback: v);
-double _getPhaserMix(SoundEffectSettings s) => s.phaserMix;
-SoundEffectSettings _setPhaserMix(SoundEffectSettings s, double v) =>
-    s.copyWith(phaserMix: v);
-bool _enCompressor(SoundEffectSettings s) => s.compressorEnabled;
-SoundEffectSettings _tgCompressor(SoundEffectSettings s) =>
-    s.copyWith(compressorEnabled: !s.compressorEnabled);
-double _getCompThreshold(SoundEffectSettings s) => s.compressorThreshold;
-SoundEffectSettings _setCompThreshold(SoundEffectSettings s, double v) =>
-    s.copyWith(compressorThreshold: v);
-double _getCompRatio(SoundEffectSettings s) => s.compressorRatio;
-SoundEffectSettings _setCompRatio(SoundEffectSettings s, double v) =>
-    s.copyWith(compressorRatio: v);
-double _getCompAttack(SoundEffectSettings s) => s.compressorAttack;
-SoundEffectSettings _setCompAttack(SoundEffectSettings s, double v) =>
-    s.copyWith(compressorAttack: v);
-double _getCompRelease(SoundEffectSettings s) => s.compressorRelease;
-SoundEffectSettings _setCompRelease(SoundEffectSettings s, double v) =>
-    s.copyWith(compressorRelease: v);
-bool _enNoiseGate(SoundEffectSettings s) => s.noiseGateEnabled;
-SoundEffectSettings _tgNoiseGate(SoundEffectSettings s) =>
-    s.copyWith(noiseGateEnabled: !s.noiseGateEnabled);
-double _getNoiseGateThreshold(SoundEffectSettings s) => s.noiseGateThreshold;
-SoundEffectSettings _setNoiseGateThreshold(SoundEffectSettings s, double v) =>
-    s.copyWith(noiseGateThreshold: v);
-bool _enLimiter(SoundEffectSettings s) => s.limiterEnabled;
-SoundEffectSettings _tgLimiter(SoundEffectSettings s) =>
-    s.copyWith(limiterEnabled: !s.limiterEnabled);
-double _getLimiterThreshold(SoundEffectSettings s) => s.limiterThreshold;
-SoundEffectSettings _setLimiterThreshold(SoundEffectSettings s, double v) =>
-    s.copyWith(limiterThreshold: v);
-bool _enExciter(SoundEffectSettings s) => s.exciterEnabled;
-SoundEffectSettings _tgExciter(SoundEffectSettings s) =>
-    s.copyWith(exciterEnabled: !s.exciterEnabled);
-double _getExciterAmount(SoundEffectSettings s) => s.exciterAmount;
-SoundEffectSettings _setExciterAmount(SoundEffectSettings s, double v) =>
-    s.copyWith(exciterAmount: v);
-double _getExciterFreq(SoundEffectSettings s) => s.exciterFrequency;
-SoundEffectSettings _setExciterFreq(SoundEffectSettings s, double v) =>
-    s.copyWith(exciterFrequency: v);
-bool _enSubBass(SoundEffectSettings s) => s.subBassEnabled;
-SoundEffectSettings _tgSubBass(SoundEffectSettings s) =>
-    s.copyWith(subBassEnabled: !s.subBassEnabled);
-double _getSubBassAmount(SoundEffectSettings s) => s.subBassAmount;
-SoundEffectSettings _setSubBassAmount(SoundEffectSettings s, double v) =>
-    s.copyWith(subBassAmount: v);
-double _getSubBassFreq(SoundEffectSettings s) => s.subBassFrequency;
-SoundEffectSettings _setSubBassFreq(SoundEffectSettings s, double v) =>
-    s.copyWith(subBassFrequency: v);
-bool _enLoFi(SoundEffectSettings s) => s.loFiEnabled;
-SoundEffectSettings _tgLoFi(SoundEffectSettings s) =>
-    s.copyWith(loFiEnabled: !s.loFiEnabled);
-double _getLoFiRate(SoundEffectSettings s) => s.loFiSampleRate;
-SoundEffectSettings _setLoFiRate(SoundEffectSettings s, double v) =>
-    s.copyWith(loFiSampleRate: v);
-double _getLoFiBit(SoundEffectSettings s) => s.loFiBitDepth;
-SoundEffectSettings _setLoFiBit(SoundEffectSettings s, double v) =>
-    s.copyWith(loFiBitDepth: v);
-bool _enStereoWiden(SoundEffectSettings s) => s.stereoWidenEnabled;
-SoundEffectSettings _tgStereoWiden(SoundEffectSettings s) =>
-    s.copyWith(stereoWidenEnabled: !s.stereoWidenEnabled);
-double _getStereoWiden(SoundEffectSettings s) => s.stereoWidenAmount;
-SoundEffectSettings _setStereoWiden(SoundEffectSettings s, double v) =>
-    s.copyWith(stereoWidenAmount: v);
-bool _enMonoMerge(SoundEffectSettings s) => s.monoMerge;
-SoundEffectSettings _tgMonoMerge(SoundEffectSettings s) =>
-    s.copyWith(monoMerge: !s.monoMerge);
-bool _enChannelSwap(SoundEffectSettings s) => s.channelSwap;
-SoundEffectSettings _tgChannelSwap(SoundEffectSettings s) =>
-    s.copyWith(channelSwap: !s.channelSwap);
-bool _enV4a(SoundEffectSettings s) => s.v4aEnabled;
-SoundEffectSettings _tgV4a(SoundEffectSettings s) =>
-    s.copyWith(v4aEnabled: !s.v4aEnabled);
 
 String _fmtPct(double v) => '${v.round()}%';
 String _fmtHz0(double v) => '${v.round()} Hz';

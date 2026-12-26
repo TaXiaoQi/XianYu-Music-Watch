@@ -23,10 +23,6 @@ class PluginCatalogService extends PluginCatalogServiceCore {
         sources: sources,
       );
 
-  /// 同步判断输入是否像歌单分享链接或纯数字歌单 ID（Watch 既有同步签名）。
-  static bool looksLikeSheetLinkOrId(String keyword) =>
-      looksLikeSheetLinkOrIdFallback(keyword);
-
   static QueueItem toQueueItem(PluginSource source, PluginSearchResult r) =>
       QueueItem(
         path: 'plugin://${source.id}/${r.songmid}',

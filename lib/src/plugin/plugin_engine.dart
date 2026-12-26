@@ -130,8 +130,6 @@ class PluginEngine {
   static void ensureErrorPatterns() => _PluginFormatRules.ensureErrorPatterns();
 
   String _resolveId(String pluginId) => _aliases[pluginId] ?? pluginId;
-  bool isReady(String pluginId) => _ready.contains(_resolveId(pluginId));
-
   Map<String, dynamic>? metadataOf(String pluginId) =>
       _metadata[_resolveId(pluginId)];
 

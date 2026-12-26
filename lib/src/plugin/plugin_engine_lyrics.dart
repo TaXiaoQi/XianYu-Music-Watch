@@ -203,17 +203,6 @@ extension PluginEngineLyrics on PluginEngine {
     }
   }
 
-  Future<void> destroyAll() async {
-    _ready.clear();
-    _metadata.clear();
-    _aliases.clear();
-    try {
-      await frb.pluginEngineDestroyAll(dataDir: dataDir);
-    } catch (e) {
-      AppLog.debug('plugin', '销毁全部插件实例失败: $e');
-    }
-  }
-
   // ==================== 工具 ====================
 
   void _emitLogs(List<EngineLog> logs) {

@@ -4,8 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/json_parse.dart';
 import '../core/settings.dart';
-import 'settings_section_map.generated.dart'
-    show kCoreCommonSettingKeys, coreSectionAffected;
+import 'settings_section_map.generated.dart' show kCoreCommonSettingKeys;
 
 // ==================== 设置同步三层模型 ====================
 //
@@ -29,11 +28,6 @@ import 'settings_section_map.generated.dart'
 ///   - onlineFailureBehavior 各端枚举值不一致（watch 'autoswitch' vs 桌面 'stop'），
 ///     暂不进公共层，留平台层
 const List<String> kCommonSettingKeys = kCoreCommonSettingKeys;
-
-bool isCommonSettingKey(String key) => kCommonSettingKeys.contains(key);
-
-/// 设置键 → 受影响分节（Core section_affected 单点，供账本写入路由）。
-List<String> watchSectionAffected(String key) => coreSectionAffected(key);
 
 bool? _bOf(Object? v) => v is bool ? v : null;
 int? _iOf(Object? v) => v is num ? v.toInt() : null;

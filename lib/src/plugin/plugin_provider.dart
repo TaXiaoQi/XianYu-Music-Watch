@@ -473,26 +473,6 @@ class PluginManager extends StateNotifier<PluginListState> {
     });
   }
 
-  Future<void> toggleAll(bool enabled) {
-    return _serializedListWrite(() async {
-      await _ensureLoaded();
-      final changed = state.sources.where((s) => s.enabled != enabled).toList();
-      if (changed.isEmpty) return;
-      final engine = await _getEngine();
-      final list = state.sources
-          .map((s) => s.copyWith(enabled: enabled))
-          .toList();
-      await engine.store.saveSources(list);
-      state = PluginListState(sources: list);
-      for (final s in changed) {
-        if (!enabled) {
-          await engine.destroy(s.id);
-        }
-        bakaManager.clearCache(s.id);
-      }
-    });
-  }
-
   Future<void> remove(String id) {
     return _serializedListWrite(() async {
       await _ensureLoaded();
@@ -503,27 +483,6 @@ class PluginManager extends StateNotifier<PluginListState> {
       await engine.store.saveSources(list);
       state = PluginListState(sources: list);
       bakaManager.clearCache(id);
-    });
-  }
-
-  Future<void> reorder(List<String> orderedIds) {
-    return _serializedListWrite(() async {
-      await _ensureLoaded();
-      final engine = await _getEngine();
-      final current = state.sources;
-      final idToIndex = <String, int>{
-        for (var i = 0; i < orderedIds.length; i++) orderedIds[i]: i,
-      };
-      final remapped = current
-          .map(
-            (s) => idToIndex.containsKey(s.id)
-                ? s.copyWith(sortOrder: idToIndex[s.id])
-                : s,
-          )
-          .toList();
-      final list = sortPluginSources(remapped);
-      await engine.store.saveSources(list);
-      state = PluginListState(sources: list);
     });
   }
 
@@ -542,62 +501,6 @@ class PluginManager extends StateNotifier<PluginListState> {
       await engine.store.saveSources(list);
       state = PluginListState(sources: list);
     });
-  }
-
-  Future<bool> reload(String id) async {
-    final engine = await _getEngine();
-    final source = state.sources.where((s) => s.id == id).toList();
-    if (source.isEmpty) return false;
-    final info = await engine.ensureLoaded(source.first);
-    return info != null;
-  }
-
-  Future<void> updateScript(String oldId, String newScript) async {
-    await _ensureLoaded();
-    final oldSource = state.sources.where((s) => s.id == oldId).toList();
-    if (oldSource.isEmpty) throw PluginEngineException(tr('插件不存在'));
-    final engine = await _getEngine();
-    final newSource = await installFromScript(
-      newScript,
-      nameOverride: oldSource.first.name,
-      sourceUrl: oldSource.first.sourceUrl,
-    );
-    if (newSource.id == oldId) return;
-    // 更新换 id 后保持原插件在列表中的排序位置，避免更新即沉底
-    final oldIndex = state.sources.indexWhere((s) => s.id == oldId);
-    final oldOrder = oldIndex >= 0
-        ? (state.sources[oldIndex].sortOrder ?? oldIndex)
-        : null;
-    await engine.destroy(oldId);
-    await engine.store.deleteScript(oldId);
-    final list = state.sources.where((s) => s.id != oldId).toList();
-    await engine.store.saveSources(list);
-    state = PluginListState(sources: list);
-    if (oldOrder != null) {
-      await inheritSortOrder(newSource.id, oldOrder);
-    }
-    bakaManager.clearCache(oldId);
-    if (newSource.id != oldId) bakaManager.clearCache(newSource.id);
-  }
-
-  Future<List<PluginUserVar>> getUserVars(String pluginId) async {
-    final engine = await _getEngine();
-    final source = state.sources.where((s) => s.id == pluginId).toList();
-    if (source.isEmpty) return const [];
-    return getPluginUserVars(engine, source.first);
-  }
-
-  Future<void> saveUserVars(String pluginId, Map<String, String> values) async {
-    final engine = await _getEngine();
-    await _ref
-        .read(pluginUserVarValuesProvider.notifier)
-        .save(pluginId, values);
-    await syncBilibiliCookiesFromVars(pluginId, values);
-    await engine.destroy(pluginId);
-    final source = state.sources.where((s) => s.id == pluginId).toList();
-    if (source.isNotEmpty && source.first.enabled) {
-      await engine.ensureLoaded(source.first);
-    }
   }
 
   Future<void> syncBilibiliCookiesFromVars(
