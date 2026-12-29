@@ -25,24 +25,11 @@ part 'daily_recommend_models.dart';
 
 const _searchLimit = 20;
 const _searchConcurrency = 4;
-const _maxCandidates = 90;
+const _maxCandidates = 300;
 const _minDurationMs = 45000;
-const _cacheKey = 'daily_recommend_v3';
+const _cacheKey = 'daily_recommend_v4';
 
-// ─── 工具函数（与桌面端 dailyRecommend.ts 对齐） ─────────────────
-
-int _imul(int a, int b) => ((a * b) & 0xFFFFFFFF).toSigned(32);
-
-double Function() _mulberry32(int seed) {
-  var a = seed.toUnsigned(32);
-  return () {
-    a = (a + 0x6D2B79F5) & 0xFFFFFFFF;
-    var t = a.toSigned(32);
-    t = _imul(t ^ (t >>> 15), t | 1);
-    t = (t + _imul(t ^ (t >>> 7), t | 61)) ^ t;
-    return ((t ^ (t >>> 14)) & 0xFFFFFFFF) / 4294967296;
-  };
-}
+// ─── 工具函数 ────────────────────────────────────────────────────
 
 String _normalizeText(String input) {
   // 强归一单点实现在 Rust core（match_norm::strong_norm），失败回退本地实现。
@@ -85,35 +72,7 @@ String _localDateKey() {
       '${now.day.toString().padLeft(2, '0')}';
 }
 
-/// 用 Core shuffle_picked 对索引洗牌并按序取回（Core 优先，失败回退
-/// 本地 _mulberry32 Fisher-Yates）。
-List<T> _shuffleViaCore<T>(List<T> items, int seed, {int? take}) {
-  try {
-    final indices = List<int>.generate(items.length, (i) => i);
-    final out = shufflePicked(
-      itemsJson: jsonEncode(indices),
-      seed: seed,
-      count: take ?? items.length,
-    );
-    if (out != null) {
-      final arr = decodeJsonList(out).cast<int>();
-      return [for (final i in arr) items[i]];
-    }
-  } catch (_) {
-    // 测试环境或 native 库未加载：本地实现
-  }
-  final rand = _mulberry32(seed);
-  final pool = List<T>.from(items);
-  for (var i = pool.length - 1; i > 0; i--) {
-    final j = (rand() * (i + 1)).floor();
-    final tmp = pool[i];
-    pool[i] = pool[j];
-    pool[j] = tmp;
-  }
-  return pool;
-}
-
-// ─── 算法执行 ────────────────────────────────────────────────────
+// ─── 候选收集与服务端统一打分 ────────────────────────────────────
 
 class _PluginSearchTask {
   final DailyRecommendStrategy strategy;
@@ -122,27 +81,53 @@ class _PluginSearchTask {
   const _PluginSearchTask(this.strategy, this.query, this.plugin);
 }
 
-typedef _Collected = ({DailyRecommendItem item, double score});
+typedef _Collected = ({
+  DailyRecommendItem item,
+  DailyRecommendStrategy strategy,
+  String source,
+  String sourceId,
+  int rank,
+});
 
-Future<List<DailyRecommendItem>> _executeAlgorithm(
+String _candidateSource(PluginSource plugin, Map<String, dynamic> song) {
+  if (plugin.format.usesMfSandbox) return plugin.id;
+  final src = song['source']?.toString().trim() ?? '';
+  if (src.isNotEmpty) return src;
+  return lxPlatformCodeOf(plugin) ?? plugin.id;
+}
+
+String _candidateSourceId(Map<String, dynamic> song) {
+  for (final key in const ['songmid', 'id', 'songId']) {
+    final v = song[key]?.toString().trim() ?? '';
+    if (v.isNotEmpty) return v;
+  }
+  return '';
+}
+
+int _candidateDurationMs(DailyRecommendItem item) {
+  if (item.durationMs > 0) return item.durationMs;
+  for (final key in const ['durationMs', 'dt', 'duration']) {
+    final v = item.song[key];
+    if (v is num && v > 0) return v.toInt();
+  }
+  return 0;
+}
+
+String _clip(String s, int maxLen) =>
+    s.length <= maxLen ? s : s.substring(0, maxLen);
+
+String _candidateKey(
+  String songName,
+  String singer,
+  String sourceId,
+  String strategyId,
+) => '$songName\u001F$singer\u001F$sourceId\u001F$strategyId';
+
+Future<List<_Collected>> _collectCandidates(
   DailyRecommendAlgorithm algorithm,
   PluginEngine engine,
   List<PluginSource> pluginSources,
 ) async {
-  final exclusionSet = <String>{};
-  for (final e in algorithm.exclusions) {
-    if (e.title.isEmpty) continue;
-    // 排除键单点实现在 Rust core（recommend_exclusion_key），失败回退本地组合。
-    try {
-      exclusionSet.add(recommendExclusionKey(title: e.title, artist: e.artist));
-    } catch (_) {
-      // 测试环境或 native 库未加载：本地实现
-      exclusionSet.add(
-        '${_normalizeText(e.title)}|${_normalizeText(_firstArtist(e.artist))}',
-      );
-    }
-  }
-
   final enabledPlugins = pluginSources.where((s) => s.enabled).toList();
   final playable = <PluginSource>[];
   for (final p in enabledPlugins) {
@@ -150,25 +135,17 @@ Future<List<DailyRecommendItem>> _executeAlgorithm(
   }
   final collected = <_Collected>[];
   if (playable.isEmpty) return const [];
-  await _searchAll(engine, algorithm, playable, exclusionSet, collected);
-
-  final best = <String, _Collected>{};
-  for (final c in collected) {
-    final key = c.item.dedupKey;
-    if (key == null) continue;
-    final prev = best[key];
-    if (prev == null || c.score > prev.score) best[key] = c;
+  await _searchAll(engine, algorithm, playable, collected);
+  if (collected.length > _maxCandidates) {
+    return collected.sublist(0, _maxCandidates);
   }
-
-  final candidates = best.values.map((v) => v.item).toList();
-  return _shuffleViaCore(candidates, algorithm.dailySeed, take: _maxCandidates);
+  return collected;
 }
 
 Future<void> _searchAll(
   PluginEngine engine,
   DailyRecommendAlgorithm algorithm,
   List<PluginSource> plugins,
-  Set<String> exclusionSet,
   List<_Collected> collected,
 ) async {
   final tasks = <_PluginSearchTask>[];
@@ -190,16 +167,13 @@ Future<void> _searchAll(
         for (var rank = 0; rank < results.length; rank++) {
           final r = results[rank];
           final item = _fromPluginResult(task.plugin, r, task.strategy);
-          if (!_accept(
-            item,
-            durationMs: item.durationMs,
-            exclusionSet: exclusionSet,
-          )) {
-            continue;
-          }
+          if (!_accept(item, durationMs: item.durationMs)) continue;
           collected.add((
             item: item,
-            score: task.strategy.weight * 0.6 + (1 - rank / _searchLimit) * 0.4,
+            strategy: task.strategy,
+            source: _candidateSource(task.plugin, item.song),
+            sourceId: _candidateSourceId(item.song),
+            rank: rank,
           ));
         }
       } catch (e) {
@@ -255,34 +229,96 @@ DailyRecommendItem _fromPluginResult(
 bool _accept(
   DailyRecommendItem item, {
   required int durationMs,
-  required Set<String> exclusionSet,
 }) {
   if (item.title.isEmpty || item.artist.isEmpty) return false;
   if (durationMs > 0 && durationMs < _minDurationMs) return false;
-  final key = item.dedupKey;
-  if (key == null) return false;
-  if (exclusionSet.contains(key)) return false;
   return true;
 }
 
-List<DailyRecommendItem> _pickBatch(
-  List<DailyRecommendItem> candidates,
+/// 将候选按收集顺序提交服务端 score_daily_recommend，并按服务端
+/// 返回的 items 顺序无损映射回本地播放对象（不排序/去重/洗牌）。
+Future<List<DailyRecommendItem>> _scoreCandidatesOnServer(
+  AuthNotifier authNotifier,
+  String ciyuanxiId,
   DailyRecommendAlgorithm algorithm,
-  int batch,
-) {
-  // 种子规则单点实现在 Rust core（recommend::pick_batch_seed），失败回退本地运算。
-  int seed;
-  try {
-    seed = pickBatchSeed(dailySeed: algorithm.dailySeed, batch: batch);
-  } catch (_) {
-    // 测试环境或 native 库未加载：本地实现
-    seed = algorithm.dailySeed + batch * 7919;
+  List<_Collected> candidates,
+) async {
+  if (candidates.isEmpty) return const [];
+  final payloads = <Map<String, dynamic>>[
+    for (final c in candidates)
+      {
+        'song_name': _clip(c.item.title, 200),
+        'singer': _clip(c.item.artist, 200),
+        'album': c.item.album,
+        'duration_ms': _candidateDurationMs(c.item),
+        'cover_url': c.item.coverUrl ?? '',
+        'source': c.source,
+        'source_id': _clip(c.sourceId, 128),
+        'strategy_id': _clip(c.strategy.id, 32),
+        'rank': c.rank,
+        'weight': c.strategy.weight,
+      },
+  ];
+  final limit = math.min(50, math.max(1, algorithm.targetCount));
+  final data = await authNotifier.requestAction('score_daily_recommend', {
+    'ciyuanxi_id': ciyuanxiId,
+    'limit': limit,
+    'include_pool': false,
+    'candidates': payloads,
+  });
+
+  final byFull = <String, List<DailyRecommendItem>>{};
+  final byTitleArtist = <String, List<DailyRecommendItem>>{};
+  for (final c in candidates) {
+    final name = _clip(c.item.title, 200);
+    final singer = _clip(c.item.artist, 200);
+    final full = _candidateKey(
+      name,
+      singer,
+      _clip(c.sourceId, 128),
+      _clip(c.strategy.id, 32),
+    );
+    byFull.putIfAbsent(full, () => []).add(c.item);
+    byTitleArtist.putIfAbsent('$name\u001F$singer', () => []).add(c.item);
   }
-  return _shuffleViaCore(
-    candidates,
-    seed,
-    take: math.max(1, algorithm.targetCount),
-  );
+  final fullCursor = <String, int>{};
+  final taCursor = <String, int>{};
+
+  DailyRecommendItem? takeFrom(
+    Map<String, List<DailyRecommendItem>> pools,
+    Map<String, int> cursors,
+    String key,
+  ) {
+    final list = pools[key];
+    if (list == null) return null;
+    final i = cursors[key] ?? 0;
+    if (i >= list.length) return null;
+    cursors[key] = i + 1;
+    return list[i];
+  }
+
+  final ordered = <DailyRecommendItem>[];
+  for (final raw in jsonListOrNull(data['items']) ?? const []) {
+    final m = asJsonMapOrNull(raw);
+    if (m == null) continue;
+    final name = _clip(jsonStringOrNull(m['song_name']) ?? '', 200);
+    final singer = _clip(jsonStringOrNull(m['singer']) ?? '', 200);
+    final sourceId = _clip(jsonStringOrNull(m['source_id']) ?? '', 128);
+    final strategyId = _clip(jsonStringOrNull(m['strategy_id']) ?? '', 32);
+    final hit =
+        takeFrom(
+          byFull,
+          fullCursor,
+          _candidateKey(name, singer, sourceId, strategyId),
+        ) ??
+        takeFrom(
+          byTitleArtist,
+          taCursor,
+          '$name\u001F$singer',
+        );
+    if (hit != null) ordered.add(hit);
+  }
+  return ordered;
 }
 
 // ─── Provider ────────────────────────────────────────────────────
@@ -292,8 +328,32 @@ final dailyRecommendProvider =
       DailyRecommendNotifier.new,
     );
 
-/// 每日推荐控制器：候选池搜索、算法选曲、缓存与播放。
+/// 每日推荐控制器：候选收集与服务端统一打分、缓存与播放。
 class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
+  Future<({List<DailyRecommendItem> items, DailyRecommendAlgorithm algorithm})>
+  _loadFromServer(String ciyuanxiId) async {
+    final authNotifier = ref.read(authProvider.notifier);
+    final data = await authNotifier.requestAction(
+      'get_daily_recommend',
+      {'ciyuanxi_id': ciyuanxiId},
+    );
+    final algorithm = DailyRecommendAlgorithm.fromJson(data);
+    final engine = await ref.read(pluginEngineProvider.future);
+    final pluginSources = ref.read(pluginManagerProvider).sources;
+    final candidates = await _collectCandidates(
+      algorithm,
+      engine,
+      pluginSources,
+    );
+    final items = await _scoreCandidatesOnServer(
+      authNotifier,
+      ciyuanxiId,
+      algorithm,
+      candidates,
+    );
+    return (items: items, algorithm: algorithm);
+  }
+
   @override
   Future<DailyRecommendState> build() async {
     final auth = ref.watch(authProvider);
@@ -308,11 +368,7 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
     if (cached != null &&
         cached.ciyuanxiId == ciyuanxiId &&
         cached.date == today) {
-      final items = _pickBatch(
-        cached.candidates,
-        cached.algorithm,
-        cached.batch,
-      );
+      final items = cached.items;
       unawaited(_backfillWyCovers(items));
       return DailyRecommendState(
         items: items,
@@ -326,29 +382,20 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
       return const DailyRecommendState();
     }
 
-    final data = await ref.read(authProvider.notifier).requestAction(
-      'get_daily_recommend',
-      {'ciyuanxi_id': ciyuanxiId},
-    );
-    final algorithm = DailyRecommendAlgorithm.fromJson(data);
-    final engine = await ref.read(pluginEngineProvider.future);
-    final candidates = await _executeAlgorithm(
-      algorithm,
-      engine,
-      pluginSources,
-    );
-    if (candidates.isNotEmpty) {
+    final result = await _loadFromServer(ciyuanxiId);
+    final algorithm = result.algorithm;
+    final items = result.items;
+    if (items.isNotEmpty) {
       await _saveCache(
         _DailyCache(
           ciyuanxiId: ciyuanxiId,
           date: today,
           batch: 0,
           algorithm: algorithm,
-          candidates: candidates,
+          items: items,
         ),
       );
     }
-    final items = _pickBatch(candidates, algorithm, 0);
     unawaited(_backfillWyCovers(items));
     return DailyRecommendState(items: items, algorithm: algorithm);
   }
@@ -431,20 +478,24 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
       state = await AsyncValue.guard(build);
       return;
     }
+    final result = await _loadFromServer(ciyuanxiId);
     final nextBatch = cached.batch + 1;
-    await _saveCache(
-      _DailyCache(
-        ciyuanxiId: ciyuanxiId,
-        date: today,
-        batch: nextBatch,
-        algorithm: cached.algorithm,
-        candidates: cached.candidates,
-      ),
-    );
+    if (result.items.isNotEmpty) {
+      await _saveCache(
+        _DailyCache(
+          ciyuanxiId: ciyuanxiId,
+          date: today,
+          batch: nextBatch,
+          algorithm: result.algorithm,
+          items: result.items,
+        ),
+      );
+    }
+    unawaited(_backfillWyCovers(result.items));
     state = AsyncData(
       DailyRecommendState(
-        items: _pickBatch(cached.candidates, cached.algorithm, nextBatch),
-        algorithm: cached.algorithm,
+        items: result.items,
+        algorithm: result.algorithm,
         batch: nextBatch,
       ),
     );

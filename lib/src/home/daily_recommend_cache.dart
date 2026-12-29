@@ -7,13 +7,13 @@ class _DailyCache {
   final String date;
   final int batch;
   final DailyRecommendAlgorithm algorithm;
-  final List<DailyRecommendItem> candidates;
+  final List<DailyRecommendItem> items;
   const _DailyCache({
     required this.ciyuanxiId,
     required this.date,
     required this.batch,
     required this.algorithm,
-    required this.candidates,
+    required this.items,
   });
 
   Map<String, dynamic> toJson() => {
@@ -21,8 +21,8 @@ class _DailyCache {
     'date': date,
     'batch': batch,
     'algorithm': algorithm.raw,
-    'candidates': [
-      for (final c in candidates)
+    'items': [
+      for (final c in items)
         {
           'song': c.song,
           'reason': c.reason,
@@ -43,7 +43,7 @@ class _DailyCache {
       // 解析兜底：缓存算法结构异常按无缓存处理
       return null;
     }
-    final candidates = (jsonListOrNull(j['candidates']) ?? const [])
+    final items = (jsonListOrNull(j['items']) ?? const [])
         .map(asJsonMap)
         .map(
           (e) => DailyRecommendItem(
@@ -56,13 +56,13 @@ class _DailyCache {
         )
         .where((c) => c.song.isNotEmpty && c.pluginId.isNotEmpty)
         .toList();
-    if (candidates.isEmpty) return null;
+    if (items.isEmpty) return null;
     return _DailyCache(
       ciyuanxiId: jsonStringOrNull(j['ciyuanxiId']) ?? '',
       date: jsonStringOrNull(j['date']) ?? '',
       batch: jsonNumOrNull(j['batch'])?.toInt() ?? 0,
       algorithm: algorithm,
-      candidates: candidates,
+      items: items,
     );
   }
 }
