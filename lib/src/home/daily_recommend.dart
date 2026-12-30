@@ -252,6 +252,81 @@ bool _accept(DailyRecommendItem item, {required int durationMs}) {
   return true;
 }
 
+int _releaseNumToSeconds(int n) {
+  if (n <= 0) return 0;
+  if (n > 100000000000) return n ~/ 1000;
+  if (n >= 1900 && n <= 2100) {
+    return DateTime.utc(n).millisecondsSinceEpoch ~/ 1000;
+  }
+  if (n >= 946684800) return n;
+  return 0;
+}
+
+/// 从候选原始 song Map 中提取发行时间（UTC epoch 秒；无裸类型强转，缺失返回 0）。
+int _extractReleaseTs(Object? rawSong) {
+  if (rawSong is! Map) return 0;
+  const keys = <String>[
+    'publishTime',
+    'publish_time',
+    'releaseDate',
+    'release_date',
+    'releaseTime',
+    'release_time',
+    'date',
+    'year',
+  ];
+  for (final k in keys) {
+    final v = rawSong[k];
+    if (v is num) {
+      final ts = _releaseNumToSeconds(v.toInt());
+      if (ts > 0) return ts;
+    } else if (v is String) {
+      final s = v.trim();
+      final n = int.tryParse(s);
+      if (n != null) {
+        final ts = _releaseNumToSeconds(n);
+        if (ts > 0) return ts;
+      } else {
+        final m = RegExp(
+          r'(\d{4})[年\-/.](\d{1,2})[月\-/.](\d{1,2})',
+        ).firstMatch(s);
+        if (m != null) {
+          final y = int.tryParse(m.group(1) ?? '') ?? 0;
+          final mo = int.tryParse(m.group(2) ?? '') ?? 0;
+          final d = int.tryParse(m.group(3) ?? '') ?? 0;
+          if (y >= 1900 &&
+              y <= 2100 &&
+              mo >= 1 &&
+              mo <= 12 &&
+              d >= 1 &&
+              d <= 31) {
+            return DateTime.utc(y, mo, d).millisecondsSinceEpoch ~/ 1000;
+          }
+        }
+      }
+    }
+  }
+  return 0;
+}
+
+Map<String, dynamic> _candidatePayload(_Collected c) {
+  final payload = <String, dynamic>{
+    'song_name': _clip(c.item.title, 200),
+    'singer': _clip(c.item.artist, 200),
+    'album': c.item.album,
+    'duration_ms': _candidateDurationMs(c.item),
+    'cover_url': c.item.coverUrl ?? '',
+    'source': c.source,
+    'source_id': _clip(c.sourceId, 128),
+    'strategy_id': _clip(c.strategy.id, 32),
+    'rank': c.rank,
+    'weight': c.strategy.weight,
+  };
+  final releaseTs = _extractReleaseTs(c.item.song);
+  if (releaseTs > 0) payload['release_ts'] = releaseTs;
+  return payload;
+}
+
 /// 将候选按收集顺序提交服务端 score_daily_recommend，并按服务端
 /// 返回的 items 顺序无损映射回本地播放对象（不排序/去重/洗牌）。
 Future<List<DailyRecommendItem>> _scoreCandidatesOnServer(
@@ -262,19 +337,7 @@ Future<List<DailyRecommendItem>> _scoreCandidatesOnServer(
 ) async {
   if (candidates.isEmpty) return const [];
   final payloads = <Map<String, dynamic>>[
-    for (final c in candidates)
-      {
-        'song_name': _clip(c.item.title, 200),
-        'singer': _clip(c.item.artist, 200),
-        'album': c.item.album,
-        'duration_ms': _candidateDurationMs(c.item),
-        'cover_url': c.item.coverUrl ?? '',
-        'source': c.source,
-        'source_id': _clip(c.sourceId, 128),
-        'strategy_id': _clip(c.strategy.id, 32),
-        'rank': c.rank,
-        'weight': c.strategy.weight,
-      },
+    for (final c in candidates) _candidatePayload(c),
   ];
   final limit = math.min(50, math.max(1, algorithm.targetCount));
   final data = await authNotifier
