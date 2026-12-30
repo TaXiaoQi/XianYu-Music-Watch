@@ -76,3 +76,11 @@ app.*.map.json
 
 /ohos/signing.local.json
 signing.local.json
+
+# AI 项目记忆文件（仅本地生效，不同步 GitHub）
+/AGENTS.md
+/CLAUDE.md
+
+# 本机 NDK 工具链路径配置与预编译 native 库（构建钩子 rustHook 会在缺失时自动重编）
+/rust/.cargo/
+/android/app/src/main/jniLibs/
