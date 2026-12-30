@@ -24,10 +24,13 @@ part 'daily_recommend_models.dart';
 // ─── 常量 ────────────────────────────────────────────────────────
 
 const _searchLimit = 20;
-const _searchConcurrency = 4;
+const _searchConcurrency = 8;
 const _maxCandidates = 300;
 const _minDurationMs = 45000;
 const _cacheKey = 'daily_recommend_v4';
+const _searchTimeout = Duration(seconds: 6);
+const _collectBudget = Duration(seconds: 12);
+const _scoreTimeout = Duration(seconds: 15);
 
 // ─── 工具函数 ────────────────────────────────────────────────────
 
@@ -129,17 +132,15 @@ Future<List<_Collected>> _collectCandidates(
   List<PluginSource> pluginSources,
 ) async {
   final enabledPlugins = pluginSources.where((s) => s.enabled).toList();
-  final playable = <PluginSource>[];
-  for (final p in enabledPlugins) {
-    if (await engine.canPlayMusic(p)) playable.add(p);
-  }
+  if (enabledPlugins.isEmpty) return const [];
+  // 不再前置逐个探活：搜索成功即视为可用，避免串行加载/探测阻塞主链路。
   final collected = <_Collected>[];
-  if (playable.isEmpty) return const [];
-  await _searchAll(engine, algorithm, playable, collected);
-  if (collected.length > _maxCandidates) {
-    return collected.sublist(0, _maxCandidates);
+  await _searchAll(engine, algorithm, enabledPlugins, collected);
+  final snapshot = List<_Collected>.of(collected);
+  if (snapshot.length > _maxCandidates) {
+    return snapshot.sublist(0, _maxCandidates);
   }
-  return collected;
+  return snapshot;
 }
 
 Future<void> _searchAll(
@@ -157,13 +158,16 @@ Future<void> _searchAll(
       );
     }
   }
+  if (tasks.isEmpty) return;
 
+  final deadline = DateTime.now().add(_collectBudget);
   var cursor = 0;
   Future<void> worker() async {
-    while (cursor < tasks.length) {
+    while (cursor < tasks.length && DateTime.now().isBefore(deadline)) {
       final task = tasks[cursor++];
       try {
         final results = await _searchPlugin(engine, task.plugin, task.query);
+        if (!DateTime.now().isBefore(deadline)) break;
         for (var rank = 0; rank < results.length; rank++) {
           final r = results[rank];
           final item = _fromPluginResult(task.plugin, r, task.strategy);
@@ -183,7 +187,18 @@ Future<void> _searchAll(
   }
 
   final workerCount = math.min(_searchConcurrency, tasks.length);
-  await Future.wait([for (var i = 0; i < workerCount; i++) worker()]);
+  final budget = Completer<void>();
+  final timer = Timer(_collectBudget, () {
+    if (!budget.isCompleted) budget.complete();
+  });
+  try {
+    await Future.any([
+      Future.wait([for (var i = 0; i < workerCount; i++) worker()]),
+      budget.future,
+    ]);
+  } finally {
+    timer.cancel();
+  }
 }
 
 Future<List<PluginSearchResult>> _searchPlugin(
@@ -192,24 +207,29 @@ Future<List<PluginSearchResult>> _searchPlugin(
   String keyword,
 ) async {
   if (plugin.format.usesMfSandbox) {
-    return PluginCatalogService(engine, [
-      plugin,
-    ]).searchMusic(plugin, keyword, limit: _searchLimit);
+    return PluginCatalogService(
+      engine,
+      [plugin],
+    ).searchMusic(plugin, keyword, limit: _searchLimit).timeout(_searchTimeout);
   }
   final sourceKeys = plugin.sources.isEmpty
       ? <String>['default']
       : plugin.sources;
-  final merged = <PluginSearchResult>[];
-  for (final key in sourceKeys) {
-    try {
-      merged.addAll(
-        await engine.searchInPlugin(plugin, key, keyword, limit: _searchLimit),
-      );
-    } catch (e) {
-      AppLog.debug('home', '${plugin.name}/$key 搜索失败: $e');
-    }
-  }
-  return merged;
+  // 同一插件的多个音源并行搜索，各自 6s 超时；超时/失败只丢弃该音源结果。
+  final groups = await Future.wait([
+    for (final key in sourceKeys)
+      () async {
+        try {
+          return await engine
+              .searchInPlugin(plugin, key, keyword, limit: _searchLimit)
+              .timeout(_searchTimeout);
+        } catch (e) {
+          AppLog.debug('home', '${plugin.name}/$key 搜索失败: $e');
+          return const <PluginSearchResult>[];
+        }
+      }(),
+  ]);
+  return [for (final group in groups) ...group];
 }
 
 DailyRecommendItem _fromPluginResult(
@@ -226,10 +246,7 @@ DailyRecommendItem _fromPluginResult(
   );
 }
 
-bool _accept(
-  DailyRecommendItem item, {
-  required int durationMs,
-}) {
+bool _accept(DailyRecommendItem item, {required int durationMs}) {
   if (item.title.isEmpty || item.artist.isEmpty) return false;
   if (durationMs > 0 && durationMs < _minDurationMs) return false;
   return true;
@@ -260,12 +277,14 @@ Future<List<DailyRecommendItem>> _scoreCandidatesOnServer(
       },
   ];
   final limit = math.min(50, math.max(1, algorithm.targetCount));
-  final data = await authNotifier.requestAction('score_daily_recommend', {
-    'ciyuanxi_id': ciyuanxiId,
-    'limit': limit,
-    'include_pool': false,
-    'candidates': payloads,
-  });
+  final data = await authNotifier
+      .requestAction('score_daily_recommend', {
+        'ciyuanxi_id': ciyuanxiId,
+        'limit': limit,
+        'include_pool': false,
+        'candidates': payloads,
+      })
+      .timeout(_scoreTimeout);
 
   final byFull = <String, List<DailyRecommendItem>>{};
   final byTitleArtist = <String, List<DailyRecommendItem>>{};
@@ -311,11 +330,7 @@ Future<List<DailyRecommendItem>> _scoreCandidatesOnServer(
           fullCursor,
           _candidateKey(name, singer, sourceId, strategyId),
         ) ??
-        takeFrom(
-          byTitleArtist,
-          taCursor,
-          '$name\u001F$singer',
-        );
+        takeFrom(byTitleArtist, taCursor, '$name\u001F$singer');
     if (hit != null) ordered.add(hit);
   }
   return ordered;
@@ -330,13 +345,20 @@ final dailyRecommendProvider =
 
 /// 每日推荐控制器：候选收集与服务端统一打分、缓存与播放。
 class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
+  int _runId = 0;
+  bool _disposed = false;
+
+  bool _isRunCurrent(int runId) => !_disposed && runId == _runId;
+
+  bool _isCurrentUser(String ciyuanxiId) =>
+      (ref.read(authProvider).user?.ciyuanxiId?.trim() ?? '') == ciyuanxiId;
+
   Future<({List<DailyRecommendItem> items, DailyRecommendAlgorithm algorithm})>
   _loadFromServer(String ciyuanxiId) async {
     final authNotifier = ref.read(authProvider.notifier);
-    final data = await authNotifier.requestAction(
-      'get_daily_recommend',
-      {'ciyuanxi_id': ciyuanxiId},
-    );
+    final data = await authNotifier.requestAction('get_daily_recommend', {
+      'ciyuanxi_id': ciyuanxiId,
+    });
     final algorithm = DailyRecommendAlgorithm.fromJson(data);
     final engine = await ref.read(pluginEngineProvider.future);
     final pluginSources = ref.read(pluginManagerProvider).sources;
@@ -356,6 +378,12 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
 
   @override
   Future<DailyRecommendState> build() async {
+    ref.onDispose(() {
+      _disposed = true;
+      _runId++;
+    });
+    _disposed = false;
+    final runId = ++_runId;
     final auth = ref.watch(authProvider);
     final ciyuanxiId = auth.user?.ciyuanxiId?.trim() ?? '';
     if (ciyuanxiId.isEmpty) {
@@ -365,6 +393,9 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
 
     final today = _localDateKey();
     final cached = await _loadCache();
+    if (!_isRunCurrent(runId)) {
+      return state.valueOrNull ?? const DailyRecommendState();
+    }
     if (cached != null &&
         cached.ciyuanxiId == ciyuanxiId &&
         cached.date == today) {
@@ -378,11 +409,37 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
     }
 
     final pluginSources = ref.watch(pluginManagerProvider).sources;
+    final historical =
+        cached != null &&
+            cached.ciyuanxiId == ciyuanxiId &&
+            cached.items.isNotEmpty
+        ? cached
+        : null;
+    if (historical != null) {
+      final items = historical.items;
+      unawaited(_backfillWyCovers(items));
+      if (pluginSources.any((s) => s.enabled)) {
+        unawaited(
+          Future<void>.delayed(Duration.zero, () {
+            if (!_isRunCurrent(runId)) return Future<void>.value();
+            return _refreshFromServer(ciyuanxiId, runId: runId, silent: true);
+          }),
+        );
+      }
+      return DailyRecommendState(
+        items: items,
+        algorithm: historical.algorithm,
+        batch: historical.batch,
+      );
+    }
     if (!pluginSources.any((s) => s.enabled)) {
       return const DailyRecommendState();
     }
 
     final result = await _loadFromServer(ciyuanxiId);
+    if (!_isRunCurrent(runId)) {
+      return state.valueOrNull ?? const DailyRecommendState();
+    }
     final algorithm = result.algorithm;
     final items = result.items;
     if (items.isNotEmpty) {
@@ -466,39 +523,57 @@ class DailyRecommendNotifier extends AsyncNotifier<DailyRecommendState> {
     }
   }
 
-  Future<void> refresh() async {
-    final ciyuanxiId = ref.read(authProvider).user?.ciyuanxiId?.trim() ?? '';
-    if (ciyuanxiId.isEmpty) return;
-    final today = _localDateKey();
-    final cached = await _loadCache();
-    if (cached == null ||
-        cached.ciyuanxiId != ciyuanxiId ||
-        cached.date != today) {
-      state = const AsyncLoading();
-      state = await AsyncValue.guard(build);
-      return;
-    }
-    final result = await _loadFromServer(ciyuanxiId);
-    final nextBatch = cached.batch + 1;
-    if (result.items.isNotEmpty) {
-      await _saveCache(
-        _DailyCache(
-          ciyuanxiId: ciyuanxiId,
-          date: today,
-          batch: nextBatch,
-          algorithm: result.algorithm,
+  Future<void> _refreshFromServer(
+    String ciyuanxiId, {
+    required int runId,
+    required bool silent,
+  }) async {
+    try {
+      final cached = await _loadCache();
+      final result = await _loadFromServer(ciyuanxiId);
+      if (!_isRunCurrent(runId) || !_isCurrentUser(ciyuanxiId)) return;
+      final current = state.valueOrNull;
+      // 空结果既不覆盖缓存，也不清掉已展示的旧列表。
+      if (result.items.isEmpty && (current?.items.isNotEmpty ?? false)) return;
+      final nextBatch = (current?.batch ?? cached?.batch ?? 0) + 1;
+      if (result.items.isNotEmpty) {
+        await _saveCache(
+          _DailyCache(
+            ciyuanxiId: ciyuanxiId,
+            date: _localDateKey(),
+            batch: nextBatch,
+            algorithm: result.algorithm,
+            items: result.items,
+          ),
+        );
+      }
+      if (!_isRunCurrent(runId) || !_isCurrentUser(ciyuanxiId)) return;
+      unawaited(_backfillWyCovers(result.items));
+      state = AsyncData(
+        DailyRecommendState(
           items: result.items,
+          algorithm: result.algorithm,
+          batch: nextBatch,
         ),
       );
+    } catch (e, st) {
+      if (!_isRunCurrent(runId)) return;
+      AppLog.warn('home', '刷新每日推荐失败，保留当前列表: $e');
+      final current = state.valueOrNull;
+      if (silent || (current != null && current.items.isNotEmpty)) return;
+      state = AsyncError(e, st);
     }
-    unawaited(_backfillWyCovers(result.items));
-    state = AsyncData(
-      DailyRecommendState(
-        items: result.items,
-        algorithm: result.algorithm,
-        batch: nextBatch,
-      ),
-    );
+  }
+
+  /// 手动刷新始终完整重走服务端流程；静默刷新由旧缓存首屏在后台触发。
+  Future<void> refresh({bool silent = false}) async {
+    final ciyuanxiId = ref.read(authProvider).user?.ciyuanxiId?.trim() ?? '';
+    if (ciyuanxiId.isEmpty) return;
+    final runId = ++_runId;
+    if (!silent && (state.valueOrNull?.items.isEmpty ?? true)) {
+      state = const AsyncLoading();
+    }
+    await _refreshFromServer(ciyuanxiId, runId: runId, silent: silent);
   }
 
   Future<void> play(int index) async {
