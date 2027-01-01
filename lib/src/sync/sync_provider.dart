@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,24 +7,10 @@ import '../auth/auth_provider.dart';
 import '../cloud/cloud_credentials_store.dart';
 import '../cloud/cloud_folder_selection_store.dart';
 import '../core/application_logger.dart';
-import '../core/db_path.dart';
-import '../core/json_parse.dart';
 import '../core/settings.dart';
-import '../favorites/favorites_provider.dart';
 import '../i18n/i18n.dart';
-import '../plugin/plugin_provider.dart';
-import '../plugin/plugin_subscriptions.dart';
-import '../plugin/plugin_sync_crypto.dart';
-import '../plugin/plugin_update_tombstones.dart';
-import '../plugin/plugin_user_vars.dart';
-import '../rust/api.dart' as rust;
-import 'playlist_store.dart';
 import 'settings_sync.dart';
-
-part 'sync_favorites.dart';
-part 'sync_playlists.dart';
-part 'sync_plugins.dart';
-part 'sync_settings.dart';
+import 'sync_v3_watch.dart';
 
 /// 账号云同步状态快照。
 class SyncState {
@@ -59,7 +44,9 @@ class SyncState {
   );
 }
 
-/// 账号云同步控制器（设置/凭据/收藏/插件/歌单编排）。
+/// 账号云同步控制器：主同步链路统一走 Sync V3 记录级增量同步
+/// （收藏/歌单/歌单曲目/插件/订阅/设置/网盘凭据由 `runWatchV3Sync` 处理），
+/// 旧的 V2 整包快照拉推已移除，避免新旧快照互相覆盖导致数据回跳。
 class SyncNotifier extends StateNotifier<SyncState> {
   SyncNotifier(this._ref) : super(const SyncState()) {
     unawaited(_init());
@@ -69,10 +56,10 @@ class SyncNotifier extends StateNotifier<SyncState> {
         unawaited(syncOnLoginSuccess());
         _startAutoTimer();
       } else if (wasIn && !next.isLoggedIn) {
-        unawaited(_onLogout());
+        _onLogout();
       }
     });
-    // 网盘凭据变更（绑定/解绑/轮换）→ 防抖后自动上传
+    // 网盘凭据变更（绑定/解绑/轮换）→ 防抖后走 V3 上传
     CloudCredentialsStore.instance.onPersisted = _scheduleCloudCredsUpload;
     // 网盘目录选择变更（同步合并）→ 随凭据密封串一并上传
     CloudFolderSelectionStore.instance.onPersisted = _scheduleCloudCredsUpload;
@@ -82,11 +69,9 @@ class SyncNotifier extends StateNotifier<SyncState> {
 
   final Ref _ref;
   static const _autoKey = 'watch_sync_auto_v1';
-  static const _loginSyncedKey = 'watch_sync_login_synced_v1';
-  static const _syncedFavKey = 'watch_synced_fav_paths_v1';
-  static const _cloudPluginIdsKey = 'watch_sync_cloud_plugin_ids_v1';
 
   bool _loginSyncInProgress = false;
+  bool _v3Running = false;
   bool _pendingCredsUpload = false;
   Timer? _autoTimer;
   Timer? _cloudCredsUploadTimer;
@@ -131,23 +116,30 @@ class SyncNotifier extends StateNotifier<SyncState> {
 
   Future<void> _autoTick() async {
     if (state.syncing || !_ref.read(authProvider).isLoggedIn) return;
-    // 凭据先拉后传：其他端（手机/桌面）绑定/轮换的变更按周期到达本端；
-    // LWW 门控在 _syncCloudCredsDownload 内部（本地较新跳过、无变化不落盘），
-    // 密封串仅 KB 级，小时级周期不增加可感知流量
     try {
-      await _syncCloudCredsDownload();
       await syncUpload();
     } catch (e) {
       AppLog.warn('sync', '自动同步失败（下个周期重试）: $e');
     }
   }
 
+  /// Sync V3 记录级增量同步：登录/冷启动恢复、周期定时与手动同步的唯一
+  /// 账号同步实现。独立防重入，异常不外抛（记录日志由下次触发重试），
+  /// 不影响 phone link 与收听统计上报。
+  Future<void> runV3Safe() async {
+    if (_v3Running || !_ref.read(authProvider).isLoggedIn) return;
+    _v3Running = true;
+    try {
+      await runWatchV3Sync(_ref);
+    } catch (e) {
+      AppLog.warn('sync', 'Sync V3 增量同步失败（下次触发重试）: $e');
+    } finally {
+      _v3Running = false;
+    }
+  }
+
   Future<void> syncOnLoginSuccess() async {
     if (!state.autoSync || _loginSyncInProgress) return;
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_loginSyncedKey) == true) {
-      return;
-    }
     _loginSyncInProgress = true;
     try {
       await syncAll();
@@ -156,19 +148,17 @@ class SyncNotifier extends StateNotifier<SyncState> {
     }
   }
 
-  Future<void> _onLogout() async {
+  void _onLogout() {
     _autoTimer?.cancel();
     _autoTimer = null;
     _cloudCredsUploadTimer?.cancel();
     _cloudCredsUploadTimer = null;
     _pendingCredsUpload = false;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_loginSyncedKey);
-    await prefs.remove(_syncedFavKey);
     state = SyncState(autoSync: state.autoSync);
   }
 
-  /// 凭据落盘触发：防抖 3s 合并短时间内的多次变更（如连续绑定多盘）。
+  /// 凭据落盘触发：防抖 3s 合并短时间内的多次变更（如连续绑定多盘），
+  /// 触发 V3 统一推送（cloud_creds 域与其它域共享游标/状态）。
   void _scheduleCloudCredsUpload() {
     if (_loginSyncInProgress) return; // 登录同步流程内会统一上传，避免重复
     _cloudCredsUploadTimer?.cancel();
@@ -186,23 +176,11 @@ class SyncNotifier extends StateNotifier<SyncState> {
 
   Future<void> _runScheduledCloudCredsUpload() async {
     try {
-      await _syncCloudCredsUpload();
+      await runV3Safe();
     } catch (e) {
-      AppLog.warn('sync', '网盘凭据自动上传失败（下次触发重试）: $e');
+      AppLog.warn('sync', '网盘凭据自动同步失败（下次触发重试）: $e');
     }
   }
-
-  Future<Map<String, dynamic>> _action(
-    String action,
-    Map<String, dynamic> body,
-  ) async {
-    if (!_ref.read(authProvider).isLoggedIn) {
-      throw AuthException(tr('请先登录'));
-    }
-    return _ref.read(authProvider.notifier).requestAction(action, body);
-  }
-
-  String? get _ciyuanxiId => _ref.read(authProvider).user?.ciyuanxiId;
 
   Future<void> _runSteps(
     String doneLabel,
@@ -225,10 +203,6 @@ class SyncNotifier extends StateNotifier<SyncState> {
         );
       }
     }
-    final prefs = await SharedPreferences.getInstance();
-    if (errors.isEmpty) {
-      await prefs.setBool(_loginSyncedKey, true);
-    }
     final joiner = I18n.mode == I18nMode.en ? '; ' : '；';
     state = state.copyWith(
       syncing: false,
@@ -246,38 +220,15 @@ class SyncNotifier extends StateNotifier<SyncState> {
     }
   }
 
-  Future<void> syncDownload() => _runSteps(tr('下载完成'), [
-    (tr('设置下载'), _syncSettingsDownload),
-    (tr('收藏下载'), _syncFavoritesDownload),
-    (tr('插件下载'), _syncPluginsDownload),
-    (tr('歌单下载'), _syncPlaylistsDownload),
-    (tr('网盘账号下载'), _syncCloudCredsDownload),
-  ]);
+  /// 手动「下载」：V3 增量同步本身含拉取（push 后按游标 pull），只走 V3。
+  Future<void> syncDownload() =>
+      _runSteps(tr('下载完成'), [(tr('增量同步'), runV3Safe)]);
 
-  Future<void> syncUpload() => _runSteps(tr('上传完成'), [
-    (tr('收藏上传'), _syncFavoritesUpload),
-    (tr('插件上传'), _syncPluginsUpload),
-    (tr('网盘账号上传'), _syncCloudCredsUpload),
-    (tr('设置上传'), _syncSettingsUpload),
-  ]);
+  /// 手动「上传」：V3 增量同步先推 outbox 再拉取，只走 V3。
+  Future<void> syncUpload() => _runSteps(tr('上传完成'), [(tr('增量同步'), runV3Safe)]);
 
-  Future<void> syncAll() => _runSteps(tr('全量同步完成'), [
-    (tr('网盘账号下载'), _syncCloudCredsDownload), // 凭据先拉：登录即得手机端绑定
-    (tr('设置下载'), _syncSettingsDownload),
-    (tr('收藏下载'), _syncFavoritesDownload),
-    (tr('插件下载'), _syncPluginsDownload),
-    (tr('歌单下载'), _syncPlaylistsDownload),
-    (tr('收藏上传'), _syncFavoritesUpload),
-    (tr('插件上传'), _syncPluginsUpload),
-    (tr('网盘账号上传'), _syncCloudCredsUpload),
-    (tr('设置上传'), _syncSettingsUpload),
-  ]);
-
-  static String _encodeRevBase64(String s) =>
-      String.fromCharCodes(base64Encode(utf8.encode(s)).codeUnits.reversed);
-
-  static String _decodeRevBase64(String s) =>
-      utf8.decode(base64Decode(String.fromCharCodes(s.codeUnits.reversed)));
+  /// 登录自动同步 / 手动全量：V3 单链路完成推送与增量拉取。
+  Future<void> syncAll() => _runSteps(tr('全量同步完成'), [(tr('增量同步'), runV3Safe)]);
 }
 
 // ─── 共享小工具 ───────────────────────────────────────────
@@ -291,28 +242,6 @@ bool _isHttpUrl(String s) =>
 // 仅供测试：Core sync_fingerprint 单点 fixture 锁定入口
 bool pluginHasHttpSourceForTest(String sourceUrl, String filePath) =>
     _isHttpUrl(sourceUrl) || _isHttpUrl(filePath);
-
-Map<String, dynamic> _asMap(Object? v) =>
-    v is Map ? v.cast<String, dynamic>() : const {};
-
-String? _httpCover(Object? v) {
-  final s = v?.toString() ?? '';
-  return s.startsWith('http://') || s.startsWith('https://') ? s : null;
-}
-
-String? _lxSourceOf(String path) {
-  if (!path.startsWith('lx://')) return null;
-  final rest = path.substring('lx://'.length);
-  final slash = rest.indexOf('/');
-  return slash <= 0 ? null : rest.substring(0, slash);
-}
-
-String? _lxSongmidOf(String path) {
-  if (!path.startsWith('lx://')) return null;
-  final rest = path.substring('lx://'.length);
-  final slash = rest.indexOf('/');
-  return slash < 0 ? null : rest.substring(slash + 1);
-}
 
 final syncProvider = StateNotifierProvider<SyncNotifier, SyncState>(
   SyncNotifier.new,

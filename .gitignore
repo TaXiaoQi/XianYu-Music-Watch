@@ -84,3 +84,5 @@ signing.local.json
 # 本机 NDK 工具链路径配置与预编译 native 库（构建钩子 rustHook 会在缺失时自动重编）
 /rust/.cargo/
 /android/app/src/main/jniLibs/
+
+/ohos/.sign/
