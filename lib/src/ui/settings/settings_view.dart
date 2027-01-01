@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:xianyu_client_shared/storage_models.dart';
 
 import '../../auth/auth_provider.dart';
 import '../../backup/watch_backup.dart';
@@ -12,6 +13,7 @@ import '../../core/haptics.dart';
 import '../../core/json_parse.dart';
 import '../../core/safe_url.dart';
 import '../../core/settings.dart';
+import '../../core/storage_management_service.dart';
 import '../../i18n/i18n.dart';
 import '../../library/library_provider.dart';
 import '../../link/link_provider.dart';
@@ -36,6 +38,7 @@ part 'settings_backup_logs.dart';
 part 'settings_common_widgets.dart';
 part 'settings_library_pages.dart';
 part 'settings_playback_pages.dart';
+part 'settings_storage_page.dart';
 
 const String kWatchProjectUrl =
     'https://github.com/TaXiaoQi/XianYu-Music-Watch';
@@ -78,6 +81,16 @@ class SettingsView extends ConsumerWidget {
         onTap: () => Navigator.of(
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => const _LibraryPage())),
+      ),
+      _categoryRow(
+        s: s,
+        color: kTeal,
+        icon: Icons.storage_rounded,
+        title: tr('存储空间'),
+        subtitle: tr('分类缓存清理 / 数据库压缩'),
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const _StoragePage())),
       ),
       _categoryRow(
         s: s,

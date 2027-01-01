@@ -6,7 +6,7 @@
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `audio_head_entry_to_dto`, `open_scan_conn`, `open_stats_conn`, `parse_remote_source`, `stats_schema_ready`
+// These functions are ignored because they are not marked as `pub`: `audio_head_entry_to_dto`, `open_scan_conn`, `open_stats_conn`, `parse_remote_source`, `parse_storage_paths`, `stats_schema_ready`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LxToplistDetailResult`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
 
@@ -1081,6 +1081,43 @@ Future<bool> audioHeadPrefetch({
   url: url,
   headers: headers,
   maxBytes: maxBytes,
+);
+
+/// 汇总各缓存分类占用（后台线程执行）。
+Future<String> storageReport({required String pathsJson}) =>
+    RustLib.instance.api.crateApiStorageReport(pathsJson: pathsJson);
+
+/// 清理指定缓存分类（`cover_cache` 联动封面索引；`library_db` 拒绝清理）。
+Future<String> clearStorageCategory({
+  required String pathsJson,
+  required String categoryId,
+}) => RustLib.instance.api.crateApiClearStorageCategory(
+  pathsJson: pathsJson,
+  categoryId: categoryId,
+);
+
+/// 一键清理全部可安全清理的缓存（不包含曲库数据库本体）。
+Future<String> clearAllStorageCaches({required String pathsJson}) =>
+    RustLib.instance.api.crateApiClearAllStorageCaches(pathsJson: pathsJson);
+
+/// 曲库数据库 VACUUM 压缩（维护操作，返回压缩前后体积 JSON）。
+Future<String> vacuumLibraryDb({required String dbPath}) =>
+    RustLib.instance.api.crateApiVacuumLibraryDb(dbPath: dbPath);
+
+/// 解析插件原始 JSON 的发行时间秒级时间戳（Core `recommend_match` 单一实现，无则 0）。
+PlatformInt64 recommendExtractReleaseTs({required String rawJson}) =>
+    RustLib.instance.api.crateApiRecommendExtractReleaseTs(rawJson: rawJson);
+
+/// 猜你喜欢候选最佳可播匹配下标（Core `recommend_match` 单一实现），无匹配返回 -1。
+/// `candidates_json` 为 `[{title,artist,duration_ms}]` 数组字符串。
+PlatformInt64 recommendPickGuessMatchIndex({
+  required String targetTitle,
+  required String targetSinger,
+  required String candidatesJson,
+}) => RustLib.instance.api.crateApiRecommendPickGuessMatchIndex(
+  targetTitle: targetTitle,
+  targetSinger: targetSinger,
+  candidatesJson: candidatesJson,
 );
 
 /// 音频头缓存条目快照（FRB 传输用，字段与 Dart AudioHeadEntry 对齐）。

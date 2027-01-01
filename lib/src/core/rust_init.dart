@@ -8,6 +8,7 @@ import 'package:xianyu_client_shared/cloud_bridge.dart';
 
 import '../rust/api.dart' as api;
 import '../rust/frb_generated.dart' as frb;
+import 'storage_management_service.dart';
 
 final rustInitProvider = FutureProvider<void>((ref) async {
   final knownPlatform =
@@ -49,4 +50,5 @@ final rustInitProvider = FutureProvider<void>((ref) async {
     fetchPlaylist: api.fetchPlaylistFromSource,
     verifyFallbackConfig: api.verifyFallbackConfigSignature,
   );
+  bindStorageManagementBridge();
 });

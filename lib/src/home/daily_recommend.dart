@@ -17,6 +17,7 @@ import '../plugin/plugin_engine.dart';
 import '../plugin/plugin_models.dart';
 import '../plugin/plugin_provider.dart';
 import '../rust/api.dart';
+import 'guess_like_rules.dart' show extractReleaseTimestamp;
 
 part 'daily_recommend_cache.dart';
 part 'daily_recommend_models.dart';
@@ -252,63 +253,6 @@ bool _accept(DailyRecommendItem item, {required int durationMs}) {
   return true;
 }
 
-int _releaseNumToSeconds(int n) {
-  if (n <= 0) return 0;
-  if (n > 100000000000) return n ~/ 1000;
-  if (n >= 1900 && n <= 2100) {
-    return DateTime.utc(n).millisecondsSinceEpoch ~/ 1000;
-  }
-  if (n >= 946684800) return n;
-  return 0;
-}
-
-/// 从候选原始 song Map 中提取发行时间（UTC epoch 秒；无裸类型强转，缺失返回 0）。
-int _extractReleaseTs(Object? rawSong) {
-  if (rawSong is! Map) return 0;
-  const keys = <String>[
-    'publishTime',
-    'publish_time',
-    'releaseDate',
-    'release_date',
-    'releaseTime',
-    'release_time',
-    'date',
-    'year',
-  ];
-  for (final k in keys) {
-    final v = rawSong[k];
-    if (v is num) {
-      final ts = _releaseNumToSeconds(v.toInt());
-      if (ts > 0) return ts;
-    } else if (v is String) {
-      final s = v.trim();
-      final n = int.tryParse(s);
-      if (n != null) {
-        final ts = _releaseNumToSeconds(n);
-        if (ts > 0) return ts;
-      } else {
-        final m = RegExp(
-          r'(\d{4})[年\-/.](\d{1,2})[月\-/.](\d{1,2})',
-        ).firstMatch(s);
-        if (m != null) {
-          final y = int.tryParse(m.group(1) ?? '') ?? 0;
-          final mo = int.tryParse(m.group(2) ?? '') ?? 0;
-          final d = int.tryParse(m.group(3) ?? '') ?? 0;
-          if (y >= 1900 &&
-              y <= 2100 &&
-              mo >= 1 &&
-              mo <= 12 &&
-              d >= 1 &&
-              d <= 31) {
-            return DateTime.utc(y, mo, d).millisecondsSinceEpoch ~/ 1000;
-          }
-        }
-      }
-    }
-  }
-  return 0;
-}
-
 Map<String, dynamic> _candidatePayload(_Collected c) {
   final payload = <String, dynamic>{
     'song_name': _clip(c.item.title, 200),
@@ -322,7 +266,7 @@ Map<String, dynamic> _candidatePayload(_Collected c) {
     'rank': c.rank,
     'weight': c.strategy.weight,
   };
-  final releaseTs = _extractReleaseTs(c.item.song);
+  final releaseTs = extractReleaseTimestamp(c.item.song);
   if (releaseTs > 0) payload['release_ts'] = releaseTs;
   return payload;
 }
